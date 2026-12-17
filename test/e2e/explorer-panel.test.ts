@@ -1758,21 +1758,29 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('[data-testid="autotest-export-reports-batch"]').selectOption('json');
       const reportsFetch = JSON.parse(readFileSync((await (await reportsDownload).path())!, 'utf8')) as {
         generator: string;
-        tables: Array<{ title: string; rows: Array<{ case_id: string }> }>;
+        tables: Array<{
+          title: string;
+          columns: Array<{ key: string }>;
+          rows: Array<Record<string, unknown>>;
+        }>;
       };
       assert.equal(reportsFetch.generator, 'dsh-autotest');
       assert.ok((reportsFetch.tables[0]?.rows.length ?? 0) >= 1);
       assert.ok(reportsFetch.tables.some((table) => table.title.includes('步骤')));
-      assert.ok(reportsFetch.tables.some((table) => table.title.includes('timeline')));
-      assert.ok(reportsFetch.tables.some((table) => table.title.includes('artifacts')));
+      assert.ok(reportsFetch.tables.some((table) => table.title.includes('证据详情')));
+      assert.ok(reportsFetch.tables.some((table) => table.title.includes('证据附件')));
+      const reportTitles = reportsFetch.tables.flatMap((table) => table.columns.map((column) => column.key));
+      assert.ok(reportTitles.includes('evidence_count'));
+      assert.ok(!reportTitles.includes('assertions'));
+      assert.ok(!reportTitles.includes('metrics'));
       const shareDownload = page.waitForEvent('download', { timeout: 10_000 });
       await page.locator('[data-testid="autotest-export-reports"]').first().selectOption('share');
       const sharedHtml = readFileSync((await (await shareDownload).path())!, 'utf8');
       assert.ok(sharedHtml.includes('<!doctype html>'));
       assert.ok(sharedHtml.includes('dsh-autotest'));
       assert.ok(!sharedHtml.includes('<script'));
-      assert.ok(sharedHtml.includes('Evidence timeline'));
-      assert.ok(sharedHtml.includes('Evidence artifacts'));
+      assert.ok(sharedHtml.includes('证据详情'));
+      assert.ok(sharedHtml.includes('证据附件'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'), null, {
         timeout: 10_000,
       });
@@ -2014,6 +2022,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       const casesExcel = readFileSync((await (await casesDownload).path())!, 'utf8');
       assert.ok(casesExcel.includes('<?mso-application progid="Excel.Sheet"?>'));
       assert.ok(casesExcel.includes('E2E 长时任务'));
+      assert.ok(casesExcel.includes('快速巡检'));
 
       // 用例库 CRUD：新增 → 编辑 → 非法 DSL 拒绝且不覆盖 → 二次确认删除。
       await page.getByRole('button', { name: /新增用例/ }).click();
