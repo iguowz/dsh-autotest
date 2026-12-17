@@ -9,6 +9,17 @@ export const PERMISSIVE = new Set([
 ]);
 export const WEAK_BUILD_ONLY = new Map([
   ['lightningcss', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-android-arm64', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-darwin-arm64', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-darwin-x64', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-freebsd-x64', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-linux-arm-gnueabihf', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-linux-arm64-gnu', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-linux-arm64-musl', { version: '1.33.0', license: 'MPL-2.0' }],
+  // 覆盖率门禁在 Linux CI 安装该平台可选二进制，按相同精确版本纳入已审计的开发期构建范围。
+  ['lightningcss-linux-x64-gnu', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-linux-x64-musl', { version: '1.33.0', license: 'MPL-2.0' }],
+  ['lightningcss-win32-arm64-msvc', { version: '1.33.0', license: 'MPL-2.0' }],
   ['lightningcss-win32-x64-msvc', { version: '1.33.0', license: 'MPL-2.0' }],
 ]);
 export const FORBIDDEN_TRACKED_PATH =

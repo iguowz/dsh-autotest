@@ -32,7 +32,27 @@ describe('license policy', () => {
     expect(validatePackages([{ ...mpl, name: 'other-mpl' }], new Set())[0]?.reason).toBe(
       'weak-copyleft-not-reviewed',
     );
-    expect([...WEAK_BUILD_ONLY.keys()]).toEqual(['lightningcss', 'lightningcss-win32-x64-msvc']);
+    // Linux CI 会安装对应平台的可选二进制包，必须与主包使用同一精确版本审计策略。
+    const linux = { name: 'lightningcss-linux-x64-gnu', version: '1.33.0', license: 'MPL-2.0' };
+    expect(validatePackages([linux], new Set())).toEqual([]);
+    expect(validatePackages([linux], new Set([linux.name]))[0]?.reason).toBe('weak-copyleft-in-production');
+    expect(validatePackages([{ ...linux, version: '1.34.0' }], new Set())[0]?.reason).toBe(
+      'weak-copyleft-not-reviewed',
+    );
+    expect([...WEAK_BUILD_ONLY.keys()]).toEqual([
+      'lightningcss',
+      'lightningcss-android-arm64',
+      'lightningcss-darwin-arm64',
+      'lightningcss-darwin-x64',
+      'lightningcss-freebsd-x64',
+      'lightningcss-linux-arm-gnueabihf',
+      'lightningcss-linux-arm64-gnu',
+      'lightningcss-linux-arm64-musl',
+      'lightningcss-linux-x64-gnu',
+      'lightningcss-linux-x64-musl',
+      'lightningcss-win32-arm64-msvc',
+      'lightningcss-win32-x64-msvc',
+    ]);
   });
   it('fails closed for unknown licenses and computes production scope from actual package names', () => {
     expect(
