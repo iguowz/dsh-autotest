@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
 import { runCli } from '../../src/transports/cli/run-case.js';
 import { createTestHarness, waitUntil, type Harness } from '../support/engine-harness.js';
 
@@ -59,7 +61,12 @@ describe('CLI run-case', () => {
     expect(out.join('')).toContain('Usage:');
     out.length = 0;
     expect(await runCli(['--version'], { io, createRuntime })).toBe(0);
-    expect(out.join('').trim()).toBe('0.1.0');
+    // 版本号从运行时常量与 package.json 对照，避免升级发布时测试硬编码过期。
+    const packageVersion = (
+      JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as { version: string }
+    ).version;
+    expect(PLUGIN_VERSION).toBe(packageVersion);
+    expect(out.join('').trim()).toBe(packageVersion);
     expect(started).toBe(false);
   });
 

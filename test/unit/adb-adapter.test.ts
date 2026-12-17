@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { defaultConfig } from '../../src/config/validate-config.js';
 import type { ResolvedConfig } from '../../src/contracts/config.js';
 import { AutomationError } from '../../src/contracts/errors.js';
+import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
 import type {
   ActionCommandDispatch,
   AdapterActOutcome,
@@ -663,7 +664,8 @@ describe('AdbAdapter probe & listTargets', () => {
     expect(probe.adapter_id).toBe(ADB_ADAPTER_ID);
     expect(probe.kind).toBe('android');
     expect(probe.available).toBe(true);
-    expect(probe.adapter_version).toBe('0.1.0');
+    // 适配器探测版本来自 PLUGIN_VERSION，跟随包版本升级而不是硬编码旧版本。
+    expect(probe.adapter_version).toBe(PLUGIN_VERSION);
     expect(probe.probed_at_ms).toBe(clock.wall_now_ms());
     for (const cap of [
       'screenshot',

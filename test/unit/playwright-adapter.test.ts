@@ -3,6 +3,7 @@ import { validateConfig, defaultConfig } from '../../src/config/validate-config.
 import { encodePng } from '../../src/core/image-codec.js';
 import { sha256 } from '../../src/core/canonical.js';
 import { Redactor } from '../../src/core/redactor.js';
+import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
 import type { ResolvedConfig } from '../../src/contracts/config.js';
 import type {
   AdapterActOutcome,
@@ -1451,7 +1452,8 @@ describe('playwright adapter probe, targets and lifecycle (fake Playwright)', ()
   it('launches Chromium owned, creates an about:blank page, keeps target IDs stable and closes on dispose', async () => {
     const s = await setupAdapter();
     expect(s.probe.available).toBe(true);
-    expect(s.probe.adapter_version).toBe('0.1.0');
+    // 探测版本随插件版本常量变化，避免发布新版本后断言过期。
+    expect(s.probe.adapter_version).toBe(PLUGIN_VERSION);
     expect(s.probe.capabilities).toEqual(
       expect.arrayContaining([
         'screenshot',

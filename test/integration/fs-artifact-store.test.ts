@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
 import { AutomationError } from '../../src/contracts/errors.js';
 import type {
   CaseStepResult,
@@ -201,12 +202,12 @@ function beginInput(caseId: string, overrides: Partial<BeginEvidenceInput> = {})
     case_hash: CASE_HASH,
     dsl_version: 1,
     started_at: BASE_NOW - 1000,
-    plugin_version: '0.1.0',
+    plugin_version: PLUGIN_VERSION,
     principal_id: 'principal-1',
     target_id: 'android-01',
     evidence_policy: { ...POLICY },
     redaction: { ...REDACTION },
-    generator: { name: 'dsh-autotest', version: '0.1.0' },
+    generator: { name: 'dsh-autotest', version: PLUGIN_VERSION },
     ...overrides,
   };
 }
@@ -247,7 +248,7 @@ function makeFinalize(
     case_name: '登录回归',
     case_hash: CASE_HASH,
     dsl_version: 1,
-    plugin_version: '0.1.0',
+    plugin_version: PLUGIN_VERSION,
     status,
     finish_reason: finishReason,
     started_at: startedAt,
@@ -746,13 +747,13 @@ describe('FsArtifactStore evidence lifecycle', () => {
       state: 'in_progress',
       complete: false,
       started_at: startedAt,
-      plugin_version: '0.1.0',
+      plugin_version: PLUGIN_VERSION,
       principal_id: 'principal-1',
       target_id: 'android-01',
     });
     expect(run['evidence_policy']).toEqual(POLICY);
     expect(run['redaction']).toEqual(REDACTION);
-    expect(run['generator']).toEqual({ name: 'dsh-autotest', version: '0.1.0' });
+    expect(run['generator']).toEqual({ name: 'dsh-autotest', version: PLUGIN_VERSION });
     expect((await fs.lstat(path.join(caseDir, '.work'))).isDirectory()).toBe(true);
 
     const jpeg = bytesOf(200, 11);
@@ -843,7 +844,7 @@ describe('FsArtifactStore evidence lifecycle', () => {
       complete: true,
       case_id: caseId,
       case_status: 'passed',
-      generator: { name: 'dsh-autotest', version: '0.1.0' },
+      generator: { name: 'dsh-autotest', version: PLUGIN_VERSION },
       redaction: REDACTION,
       omitted: [{ reason: 'case_budget', path_or_pattern: 'steps/002_before.jpg', step: 2 }],
       truncated: [{ path: 'trees/001.safe.json', reason: 'tree_truncated' }],
