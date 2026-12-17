@@ -31,9 +31,9 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 - Node.js `>=26.13.1` (built-in `node:sqlite`)
 - pnpm `10.28.0` (development and lockfile)
 - Optional peers: `@deepseek-ai/dsh-tools`, `playwright`
-- Android channels require ADB and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services.
+- Android channels require ADB/uiautodev/uiautomator2 and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services.
 
-Key runtime dependency: `@modelcontextprotocol/server` (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete component and license notices.
+Key runtime dependency: `@modelcontextprotocol/server` (MIT).
 
 ## Installation and deployment
 

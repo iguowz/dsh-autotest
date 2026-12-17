@@ -30,7 +30,6 @@ export function evaluatePackContents(files, pkg) {
     'package.json',
     'LICENSE',
     'README.md',
-    'THIRD_PARTY_NOTICES.md',
     'cordis.patch.yml',
     'skills/dsh-autotest/SKILL.md',
     'assets/readme/workbench-overview.png',
@@ -52,6 +51,10 @@ export function evaluatePackContents(files, pkg) {
       file.startsWith('coverage/') ||
       file.startsWith('test-results/') ||
       file.startsWith('node_modules/') ||
+      /lightningcss/i.test(file) ||
+      /\.(?:apk|aab|ipa|class|jar|aar|exe|dll|so|dylib|xcodeproj|xcworkspace|mobileprovision|p12|jks|keystore)$/i.test(
+        file,
+      ) ||
       /\.(?:map|tsbuildinfo|log|sqlite3)$/i.test(file) ||
       file.startsWith('.client-build/')
     ) {
@@ -62,6 +65,18 @@ export function evaluatePackContents(files, pkg) {
     problems.push('files 声明了 README.md，但发布包中不存在');
   }
   return { files: normalized, problems };
+}
+export function evaluateVendorBanner(text) {
+  const required = [
+    'dsh-autotest standalone browser vendor',
+    'React, ReactDOM and scheduler runtime code',
+    'Copyright (c) Meta Platforms, Inc. and affiliates',
+    'Licensed under MIT',
+    'assets/licenses/React-LICENSE.txt',
+  ];
+  return required
+    .filter((marker) => !text.includes(marker))
+    .map((marker) => `vendor.js 缺少第三方许可声明：${marker}`);
 }
 
 async function main() {
@@ -75,6 +90,12 @@ async function main() {
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.endsWith('/'));
   const result = evaluatePackContents(files, pkg);
+  const vendorFile = path.resolve(path.dirname(packageJsonPath), 'dist', 'standalone', 'vendor.js');
+  try {
+    result.problems.push(...evaluateVendorBanner(await readFile(vendorFile, 'utf8')));
+  } catch {
+    result.problems.push('无法读取 dist/standalone/vendor.js 验证内嵌第三方声明');
+  }
   if (result.problems.length > 0) {
     console.error(result.problems.join('\n'));
     process.exitCode = 1;

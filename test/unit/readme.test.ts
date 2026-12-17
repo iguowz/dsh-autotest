@@ -63,14 +63,8 @@ describe('bilingual README and project presentation', () => {
   });
 
   it('documents UI asset provenance and uses only system/generic fonts with original SVG geometry', () => {
-    const notice = readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8');
     const client = readFileSync(path.resolve('src/client/index.tsx'), 'utf8');
     const icon = readFileSync(path.resolve('icon.svg'), 'utf8');
-    expect(notice).toContain('没有打包、下载或内嵌任何字体文件');
-    expect(notice).toContain('ui-monospace, monospace');
-    expect(notice).toContain('Apache-2.0');
-    expect(zh).toContain('THIRD_PARTY_NOTICES.md');
-    expect(en).toContain('THIRD_PARTY_NOTICES.md');
     expect(client).not.toMatch(/SFMono-Regular|Consolas/);
     expect(client).not.toMatch(
       /@font-face|fonts\.googleapis|fonts\.gstatic|fontawesome|simple-icons|lucide-react/,
@@ -78,24 +72,12 @@ describe('bilingual README and project presentation', () => {
     expect(icon).not.toMatch(/<image|<use|href=|url\(/i);
     expect(icon).toContain('aria-label="DSH AutoTest"');
   });
-  it('documents every external channel license and ignores third-party binaries/copyleft material', () => {
-    const external = readFileSync(path.resolve('EXTERNAL_TOOL_LICENSES.md'), 'utf8');
+  it('ignores local license audit documents and third-party binaries/copyleft material', () => {
     const ignore = readFileSync(path.resolve('.gitignore'), 'utf8');
-    for (const token of [
-      'Android ADB',
-      'uiautodev',
-      'uiautomator2',
-      'Playwright Web',
-      'Android WebView CDP',
-      'Appium',
-      'WebDriverAgent',
-    ]) {
-      expect(external).toContain(token);
-    }
-    expect(external).toContain('Android SDK 软件许可协议');
-    expect(external).toContain('BSD-3-Clause');
-    expect(external).toContain('Apache-2.0');
     for (const pattern of [
+      '/LICENSE_AUDIT.md',
+      '/EXTERNAL_TOOL_LICENSES.md',
+      '/THIRD_PARTY_NOTICES.md',
       '/copyleft/',
       '/third_party/',
       '/vendor/',
@@ -107,9 +89,10 @@ describe('bilingual README and project presentation', () => {
     ]) {
       expect(ignore).toContain(pattern);
     }
-    expect(readFileSync(path.resolve('LICENSE_AUDIT.md'), 'utf8')).toContain('EXTERNAL_TOOL_LICENSES.md');
-    expect(readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8')).toContain(
-      'EXTERNAL_TOOL_LICENSES.md',
-    );
+    for (const content of [zh, en]) {
+      expect(content).not.toContain('THIRD_PARTY_NOTICES.md');
+      expect(content).not.toContain('LICENSE_AUDIT.md');
+      expect(content).not.toContain('EXTERNAL_TOOL_LICENSES.md');
+    }
   });
 });

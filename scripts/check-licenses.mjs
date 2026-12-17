@@ -1,15 +1,10 @@
 #!/usr/bin/env node
-// 审计已安装上游包的许可证元数据：宽松许可通过，MPL-2.0 仅允许开发期 CSS 工具，其余需人工复核。
+// 审计安装图许可证并区分生产/开发闭包；同时阻止 copyleft 或外部工具产物被提交。
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { WEAK_BUILD_ONLY, validatePackages, validateTrackedPaths } from './license-policy.mjs';
 
-const PERMISSIVE = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'BlueOak-1.0.0']);
-// MPL-2.0 是文件级弱 copyleft：仅用于 devDependency 构建工具，不进入发布 dist 的运行依赖闭包。
-const WEAK_BUILD_ONLY = new Map([
-  ['lightningcss', 'MPL-2.0'],
-  ['lightningcss-win32-x64-msvc', 'MPL-2.0'],
-]);
 const root = 'node_modules/.pnpm';
 if (!fs.existsSync(root)) {
   console.error('license:check 需要已安装依赖（pnpm install --frozen-lockfile）');
@@ -25,8 +20,7 @@ function inspect(file) {
   }
   if (typeof pkg.name !== 'string' || typeof pkg.version !== 'string') return;
   const license = typeof pkg.license === 'string' ? pkg.license : 'MISSING';
-  const key = `${pkg.name}@${pkg.version}`;
-  found.set(key, { name: pkg.name, version: pkg.version, license });
+  found.set(`${pkg.name}@${pkg.version}`, { name: pkg.name, version: pkg.version, license });
 }
 for (const dir of fs.readdirSync(root)) {
   const modules = path.join(root, dir, 'node_modules');
@@ -38,36 +32,52 @@ for (const dir of fs.readdirSync(root)) {
     } else inspect(path.join(modules, entry, 'package.json'));
   }
 }
-const problems = [];
-const counts = new Map();
-for (const item of found.values()) {
-  const normalized = item.license.replace(/^\((.*)\)$/, '$1');
-  counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-  if (PERMISSIVE.has(normalized)) continue;
-  if (WEAK_BUILD_ONLY.get(item.name) === normalized) continue;
-  problems.push(item);
-}
 const packages = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
-// 防止 copyleft/外部工具源码、驱动与二进制被误纳入版本控制。
-const trackedProblems = [];
+const counts = new Map();
+for (const item of packages) counts.set(item.license, (counts.get(item.license) ?? 0) + 1);
+// 生产闭包由 pnpm 实际解析结果决定，不能只靠包名猜测；拿不到生产图时 fail-closed。
+let runtimeNames = new Set();
+let runtimeError = null;
+try {
+  const raw = execSync('pnpm list --prod --depth Infinity --json', {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const parsed = JSON.parse(raw);
+  const roots = Array.isArray(parsed) ? parsed : [parsed];
+  for (const project of roots) {
+    const walk = (deps) => {
+      if (deps === null || typeof deps !== 'object') return;
+      for (const [name, value] of Object.entries(deps)) {
+        runtimeNames.add(name);
+        if (value !== null && typeof value === 'object') walk(value.dependencies);
+      }
+    };
+    walk(project.dependencies);
+  }
+  if (runtimeNames.size === 0) runtimeError = '生产依赖闭包为空，疑似 pnpm list 解析失败';
+} catch (error) {
+  runtimeError = `无法读取 pnpm 生产闭包: ${error instanceof Error ? error.message : 'unknown'}`;
+}
+const problems = validatePackages(packages, runtimeNames);
+if (runtimeError !== null)
+  problems.push({ name: 'workspace', version: '-', license: '-', reason: runtimeError });
+let trackedProblems;
 try {
   const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
-  const forbiddenPath =
-    /^(node_modules|dist|coverage|test-results|artifacts|\.client-build|copyleft|third_party|vendor|\.playwright|ms-playwright|\.browsers|platform-tools|adb|wda)\//;
-  const forbiddenExt = /\.(?:apk|aab|ipa|class|jar|aar|exe|dll|so|dylib)$/i;
-  for (const file of tracked) {
-    if (forbiddenPath.test(file) || forbiddenExt.test(file)) trackedProblems.push(file);
-  }
+  trackedProblems = validateTrackedPaths(tracked);
 } catch {
-  // 无 Git 元数据的发布 tarball 中无法做 tracked 检查；不把它写成已通过。
-  trackedProblems.push('git metadata unavailable');
+  trackedProblems = ['git metadata unavailable'];
 }
+const ok = problems.length === 0 && trackedProblems.length === 0;
 if (process.argv.includes('--json')) {
   console.log(
     JSON.stringify(
       {
-        ok: problems.length === 0 && trackedProblems.length === 0,
+        ok,
         total: packages.length,
+        runtimePackages: runtimeNames.size,
         counts: Object.fromEntries([...counts].sort()),
         problems,
         trackedProblems,
@@ -77,18 +87,22 @@ if (process.argv.includes('--json')) {
     ),
   );
 } else {
-  console.log(`license:check · ${packages.length} packages`);
+  console.log(
+    `license:check · ${packages.length} packages · production closure ${runtimeNames.size} packages`,
+  );
   for (const [license, count] of [...counts].sort()) console.log(`  ${license}: ${count}`);
-  console.log(`  Weak-copyleft build-only reviewed: ${[...WEAK_BUILD_ONLY.keys()].join(', ')}`);
+  console.log(
+    `  Weak-copyleft dev-only reviewed versions: ${[...WEAK_BUILD_ONLY].map(([name, info]) => `${name}@${info.version}`).join(', ')}`,
+  );
   if (problems.length > 0)
     console.error(
-      `未批准的许可证元数据: ${problems.map((p) => `${p.name}@${p.version} (${p.license})`).join(', ')}`,
+      `许可证问题: ${problems.map((p) => `${p.name}@${p.version} (${p.license}) [${p.reason}]`).join(', ')}`,
     );
   if (trackedProblems.length > 0)
     console.error(`禁止入库的 copyleft/外部工具文件: ${trackedProblems.join(', ')}`);
-  else
+  if (ok)
     console.log(
-      'OK: no unreviewed license expressions; no GPL/AGPL/SSPL in installed graph; no forbidden tracked binaries/vendor files.',
+      'OK: production closure contains only approved licenses; no copyleft/third-party binaries tracked.',
     );
 }
-process.exitCode = problems.length === 0 && trackedProblems.length === 0 ? 0 : 1;
+process.exitCode = ok ? 0 : 1;

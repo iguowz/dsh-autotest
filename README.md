@@ -31,9 +31,9 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 - Node.js `>=26.13.1`（内置 `node:sqlite`）
 - pnpm `10.28.0`（开发与锁文件）
 - 可选 peer：`@deepseek-ai/dsh-tools`、`playwright`
-- Android 通道需要 ADB 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务。
+- Android 通道需要 ADB/uiautodev/uiautomator2 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务。
 
-运行时关键依赖：`@modelcontextprotocol/server`（MIT）。完整第三方组件与许可证声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+运行时关键依赖：`@modelcontextprotocol/server`（MIT）。
 
 ## 安装与部署
 

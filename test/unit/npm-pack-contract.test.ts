@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error 发布辅助脚本为原生 ESM，不随 TypeScript 构建生成声明文件。
-import { evaluatePackContents } from '../../scripts/npm-pack-contract.mjs';
+import { evaluatePackContents, evaluateVendorBanner } from '../../scripts/npm-pack-contract.mjs';
 
 const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
   bin: Record<string, string>;
@@ -13,7 +13,6 @@ const validFiles = [
   'package/package.json',
   'package/LICENSE',
   'package/README.md',
-  'package/THIRD_PARTY_NOTICES.md',
   'package/cordis.patch.yml',
   'package/icon.svg',
   'package/locale/en.json',
@@ -31,6 +30,14 @@ const validFiles = [
 ];
 
 describe('npm pack contract', () => {
+  it('requires the embedded React runtime to carry third-party license markers', () => {
+    const banner =
+      '/*! dsh-autotest standalone browser vendor · Contains React, ReactDOM and scheduler runtime code. ' +
+      'Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under MIT. ' +
+      'Full notices: assets/licenses/React-LICENSE.txt */';
+    expect(evaluateVendorBanner(banner)).toEqual([]);
+    expect(evaluateVendorBanner('/*! minified code */').length).toBeGreaterThan(0);
+  });
   it('accepts the minimal runtime package and requires every exports/bin target', () => {
     const result = evaluatePackContents(validFiles, pkg);
     expect(result.problems).toEqual([]);

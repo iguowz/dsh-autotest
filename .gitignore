@@ -50,7 +50,25 @@ desktop.ini
 *.dll
 *.so
 *.dylib
+/WebDriverAgent/
+/.appium-home/
+Podfile.lock
+*.xcodeproj
+*.xcworkspace
+*.mobileprovision
+*.p12
+*.jks
+*.keystore
+
+# 保留应随包分发的第三方许可证全文（上面的通配规则不得吞掉它们）
+!assets/licenses/
+!assets/licenses/*-LICENSE.txt
 
 # 本地文档按用户要求不纳入版本控制
 *.md
 /docs/
+
+# 许可证审计声明仅本地保留，不纳入版本控制或 npm 包
+/LICENSE_AUDIT.md
+/EXTERNAL_TOOL_LICENSES.md
+/THIRD_PARTY_NOTICES.md
