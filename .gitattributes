@@ -1,0 +1,15 @@
+# 文本文件统一 LF；二进制按二进制处理。
+* text=auto eol=lf
+*.ts text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.svg text eol=lf
+*.sqlite binary
+*.sqlite3 binary
+*.db binary
+*.jpg binary
+*.jpeg binary
+*.png binary

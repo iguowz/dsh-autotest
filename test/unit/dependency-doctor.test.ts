@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { validateConfig } from '../../src/config/validate-config.js';
+import { collectDependencyReport, nodeVersionAtLeast } from '../../src/core/dependency-doctor.js';
+import { runDoctor } from '../../src/transports/cli/run-doctor.js';
+
+describe('dependency doctor', () => {
+  const config = validateConfig({});
+  const resolveAll = () => true;
+  const adbOk = () => ({ ok: true, detail: 'Android Debug Bridge version 1.0.41' });
+
+  it('compares minimum Node versions numerically', () => {
+    expect(nodeVersionAtLeast('26.13.1')).toBe(true);
+    expect(nodeVersionAtLeast('v27.0.0')).toBe(true);
+    expect(nodeVersionAtLeast('26.9.9')).toBe(false);
+    expect(nodeVersionAtLeast('22.99.0')).toBe(false);
+  });
+
+  it('reports required dependency failures and optional peer warnings distinctly', () => {
+    const report = collectDependencyReport({
+      config,
+      nodeVersion: '22.0.0',
+      probe: true,
+      resolveModule: (name) => name !== '@deepseek-ai/dsh-tools',
+      commandProbe: () => ({ ok: false, detail: 'ENOENT' }),
+    });
+    expect(report.ok).toBe(false);
+    expect(report.status).toBe('fail');
+    expect(report.checks.find((item) => item.id === 'runtime.node')).toMatchObject({ status: 'fail' });
+    expect(report.checks.find((item) => item.id === 'tool.adb')).toMatchObject({ status: 'fail' });
+    expect(report.checks.find((item) => item.id === 'dependency.@deepseek-ai/dsh-tools')).toMatchObject({
+      status: 'warn',
+      required: false,
+    });
+  });
+
+  it('passes with healthy runtime/modules/ADB and can skip external commands offline', () => {
+    const healthy = collectDependencyReport({
+      config,
+      nodeVersion: '26.13.1',
+      probe: true,
+      resolveModule: resolveAll,
+      commandProbe: adbOk,
+    });
+    expect(healthy.ok).toBe(true);
+    expect(healthy.status).toBe('pass');
+    expect(healthy.checks.find((item) => item.id === 'tool.adb')?.detail).toContain('Android Debug Bridge');
+    const offline = collectDependencyReport({
+      config: validateConfig({ features: { local_ai: true, target_explorer_ui: true, mcp_bridge: true } }),
+      nodeVersion: '26.13.1',
+      probe: false,
+      resolveModule: resolveAll,
+      commandProbe: () => {
+        throw new Error('offline must not execute commands');
+      },
+    });
+    expect(offline.ok).toBe(true);
+    expect(offline.checks.find((item) => item.id === 'tool.adb')?.status).toBe('warn');
+    expect(offline.checks.find((item) => item.id === 'feature.local_ai')?.summary).toContain('enabled');
+  });
+
+  it('emits token-friendly CLI JSON with exit code reflecting required checks only', async () => {
+    let stdout = '';
+    const code = await runDoctor(['--json', '--offline'], {
+      env: {},
+      io: { stdout: (text) => (stdout += text), stderr: () => undefined },
+    });
+    expect(code).toBe(0);
+    const report = JSON.parse(stdout) as {
+      plugin: string;
+      ok: boolean;
+      checks: unknown[];
+      summary: { pass: number };
+    };
+    expect(report.plugin).toBe('dsh-autotest');
+    expect(report.ok).toBe(true);
+    expect(report.checks.length).toBeGreaterThan(5);
+    let help = '';
+    expect(
+      await runDoctor(['--help'], {
+        io: { stdout: (text) => (help += text), stderr: () => undefined },
+      }),
+    ).toBe(0);
+    expect(help).toContain('dsh-autotest doctor');
+  });
+});

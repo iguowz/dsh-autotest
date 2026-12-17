@@ -1,0 +1,600 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { AutomationError } from '../../src/contracts/errors.js';
+import type { CaseResult } from '../../src/contracts/types.js';
+import { createTestHarness, settle, type Harness } from '../support/engine-harness.js';
+
+async function driveCase(
+  h: Harness,
+  promise: Promise<CaseResult>,
+  maxSteps = 800,
+  advanceClock = true,
+): Promise<CaseResult> {
+  let done = false;
+  let value: CaseResult | undefined;
+  let failure: unknown;
+  void promise.then(
+    (result) => {
+      value = result;
+      done = true;
+    },
+    (error) => {
+      failure = error;
+      done = true;
+    },
+  );
+  for (let i = 0; i < maxSteps && !done; i += 1) {
+    await settle(6);
+    // Real evidence writes use fsync; after the case releases its resources there
+    // is no reason to advance the fake clock while those real I/O promises settle.
+    await new Promise<void>((resolve) => setTimeout(resolve, 3));
+    if (done) break;
+    const runtime = h.engine.core.runtimes.get('android-fake-1');
+    if (advanceClock && runtime?.state === 'active') h.clock.advance(100);
+  }
+  if (!done) throw new Error('case drive did not settle in fake-clock steps');
+  if (failure !== undefined) throw failure;
+  return value as CaseResult;
+}
+
+const FULL_CAPS = [
+  'screenshot',
+  'ui_tree',
+  'input',
+  'gesture',
+  'text_input',
+  'set_text',
+  'key_events',
+  'launch',
+  'install',
+  'uninstall',
+  'navigate',
+  'with_origin',
+  'frame_tree',
+  'coordinate_transform',
+  'foreground_app',
+] as const;
+
+describe('CaseRunner DSL execution and evidence modes', () => {
+  it('executes every linear step action, assertion form and metrics step, producing complete redacted evidence', async () => {
+    const apkDir = await mkdtemp(path.join(tmpdir(), 'dsh-auto-case-apk-'));
+    const apkPath = path.join(apkDir, 'app.apk');
+    await writeFile(apkPath, 'dummy-apk');
+    const h = await createTestHarness({
+      adapter: { capabilities: [...FULL_CAPS] },
+      config: {
+        safety: { allow_install: true, allow_uninstall: true, allowed_apk_dirs: [apkDir] },
+        targets: { android: { non_ascii_input: 'adb_keyboard' } },
+      },
+    });
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '全动作用例',
+              description: '覆盖线性步骤矩阵',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'each_step', metrics: true },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'click',
+                  action: 'click',
+                  by: { type: 'id', value: 'btn_login' },
+                  wait: { stable: false },
+                },
+                {
+                  id: 'swipe',
+                  action: 'swipe',
+                  from: { x: 1, y: 2 },
+                  to: { x: 9, y: 10 },
+                  duration_ms: 100,
+                  wait: { stable: false },
+                },
+                {
+                  id: 'input',
+                  action: 'input',
+                  by: { type: 'id', value: 'input_user' },
+                  text: 'abc123',
+                  wait: { stable: false },
+                },
+                {
+                  id: 'settext',
+                  action: 'set_text',
+                  by: { type: 'id', value: 'input_user' },
+                  text: '中文😀',
+                  wait: { stable: false },
+                },
+                { id: 'key', action: 'key', key: 'enter', wait: { stable: false } },
+                { id: 'home', action: 'home', wait: { stable: false } },
+                { id: 'back', action: 'back', wait: { stable: false } },
+                {
+                  id: 'launch',
+                  action: 'launch',
+                  app: 'com.example.app',
+                  activity: '.MainActivity',
+                  wait: { stable: false },
+                },
+                {
+                  id: 'install',
+                  action: 'install',
+                  app: 'com.example.app',
+                  apk_path: apkPath,
+                  wait: { stable: false },
+                },
+                {
+                  id: 'uninstall',
+                  action: 'uninstall',
+                  app: 'com.example.app',
+                  keep_data: true,
+                  wait: { stable: false },
+                },
+                {
+                  id: 'navigate',
+                  action: 'navigate',
+                  url: 'https://example.com/next',
+                  wait: { stable: false },
+                },
+                { id: 'switch', action: 'switch_context', frame_path: ['main'] },
+                {
+                  id: 'single',
+                  action: 'assert',
+                  that: 'element_exists',
+                  by: { type: 'id', value: 'btn_login' },
+                },
+                {
+                  id: 'batch',
+                  action: 'assert',
+                  assertions: [
+                    {
+                      id: 'a1',
+                      that: 'text_contains',
+                      by: { type: 'text', value: '欢迎使用' },
+                      expected: '欢迎',
+                    },
+                    {
+                      id: 'a2',
+                      that: 'count',
+                      by: { type: 'role', value: 'button' },
+                      expected: 1,
+                      op: 'gte',
+                    },
+                  ],
+                  continue_on_failure: false,
+                },
+                { id: 'metrics', action: 'metrics', scope: 'target', duration_ms: 1000 },
+              ],
+            },
+            evidence: { metrics: true },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(result.exit_code).toBe(0);
+      expect(result.finish_reason).toBe('completed');
+      expect(result.step_count).toBe(16);
+      expect(result.passed_steps).toBe(16);
+      expect(result.failed_steps).toBe(0);
+      expect(result.not_run_steps).toBe(0);
+      expect(result.failed_step).toBeNull();
+      expect(result.steps[3]!.input_summary).toEqual({ text_length: 6, redacted: true });
+      expect(result.steps[4]!.input_summary).toEqual({ text_length: 3, redacted: true });
+      expect(result.steps[13]!.assertions?.[0]!.passed).toBe(true);
+      expect(result.steps[14]!.assertions?.every((item) => item.passed)).toBe(true);
+      expect(result.steps[15]!.metrics).toBeTruthy();
+      expect(result.lease?.released).toBe(true);
+      expect(result.evidence.evidence_status).toBe('complete');
+      expect(result.evidence.complete).toBe(true);
+      expect(result.evidence.artifact_count).toBeGreaterThan(10);
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths).toContain('steps/001_after.jpg');
+      expect(paths).toContain('steps/002_before.jpg');
+      const treePath = paths.find((p) => p.startsWith('trees/') && p.endsWith('.safe.json'));
+      expect(treePath).toBeTruthy();
+      expect(paths).toContain('metrics.jsonl');
+      expect(paths).toContain('report.json');
+      expect(paths).toContain('summary.md');
+      expect(paths).toContain('health.json');
+      const treeText = new TextDecoder().decode(
+        (await h.artifacts.read('automation://evidence/' + result.case_id + '/' + treePath!)).bytes,
+      );
+      expect(treeText).not.toContain('hunter2-secret');
+      expect(treeText).toContain('[REDACTED]');
+      const metricsText = new TextDecoder().decode(
+        (await h.artifacts.read('automation://evidence/' + result.case_id + '/metrics.jsonl')).bytes,
+      );
+      expect(metricsText).toContain('"step":16');
+      const reportText = new TextDecoder().decode(
+        (await h.artifacts.read(result.evidence.report_uri!)).bytes,
+      );
+      expect(reportText).not.toContain('hunter2-secret');
+      expect(reportText).not.toContain('中文😀');
+      const evidence = await h.engine.evidence.getEvidence(
+        'parent',
+        { case_id: result.case_id },
+        new AbortController().signal,
+      );
+      expect(evidence.integrity.verified).toBe(true);
+      // The default listing cap is 50; this run has more artifacts because of each_step evidence.
+      expect(evidence.artifacts.truncated).toBe(true);
+      const all = await h.engine.evidence.getEvidence(
+        'parent',
+        { case_id: result.case_id, limit: 200 },
+        new AbortController().signal,
+      );
+      expect(all.artifacts.truncated).toBe(false);
+      expect(all.artifacts.items).toHaveLength(result.evidence.artifact_count!);
+      const limited = await h.engine.evidence.getEvidence(
+        'parent',
+        { case_id: result.case_id, limit: 2 },
+        new AbortController().signal,
+      );
+      expect(limited.artifacts.items).toHaveLength(2);
+      expect(limited.artifacts.truncated).toBe(true);
+      expect(h.adapter.actCalls.length).toBe(11);
+    } finally {
+      await h.close();
+      await rm(apkDir, { recursive: true, force: true });
+    }
+  });
+
+  it('retries retryable read errors with the same step config, but never retries deterministic assertion failures', async () => {
+    const h = await createTestHarness();
+    try {
+      const observation = h.engine.observation;
+      const original = observation.assertBatch.bind(observation);
+      let attempts = 0;
+      observation.assertBatch = (async (...args: Parameters<typeof original>) => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw new AutomationError('FRAME_STALE', 'transient frame stale', { retryable: true });
+        }
+        return original(...args);
+      }) as typeof observation.assertBatch;
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '读步骤重试',
+              target: 'android-fake-1',
+              steps: [
+                {
+                  action: 'assert',
+                  retry: { max_attempts: 2, backoff_ms: 10 },
+                  that: 'element_exists',
+                  by: { type: 'id', value: 'btn_login' },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(attempts).toBe(2);
+      expect(result.steps[0]!.attempts).toBe(2);
+      expect(result.steps[0]!.status).toBe('passed');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('stops on assertion failure, marks remaining assertions/steps not_run, and finalizes on_failure evidence with failure context', async () => {
+    const h = await createTestHarness();
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '断言失败取证',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'on_failure', structures: 'on_failure' },
+              steps: [
+                {
+                  action: 'wait_stable',
+                  quiet_ms: 0,
+                },
+                {
+                  action: 'assert',
+                  assertions: [
+                    { id: 'fail', that: 'element_exists', by: { type: 'id', value: 'no_such_element' } },
+                    { id: 'skipped', that: 'element_exists', by: { type: 'id', value: 'btn_login' } },
+                  ],
+                  continue_on_failure: false,
+                },
+                { action: 'home' },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('failed');
+      expect(result.exit_code).toBe(3);
+      expect(result.finish_reason).toBe('assertion_failed');
+      expect(result.error?.code).toBe('CASE_FAILED');
+      expect(result.failed_step).toBe(2);
+      expect(result.passed_steps).toBe(1);
+      expect(result.failed_steps).toBe(1);
+      expect(result.not_run_steps).toBe(1);
+      expect(result.steps[1]!.assertions?.[0]).toMatchObject({ passed: false, reason: 'element_not_found' });
+      expect(result.steps[1]!.assertions?.[1]).toMatchObject({ passed: false, reason: 'not_run' });
+      expect(result.steps[2]!.status).toBe('not_run');
+      expect(result.evidence.evidence_status).toBe('complete');
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths).toContain('failure/context.json');
+      expect(paths).toContain('failure/last_static.jpg');
+      expect(paths).toContain('failure/last_static.safe.json');
+      expect(paths.some((p) => p.startsWith('steps/002_'))).toBe(true);
+      expect(read.report.failure_context?.failed_step).toBe(2);
+      expect(read.report.failure_context?.last_static?.available).toBe(true);
+      const summary = new TextDecoder().decode(
+        (await h.artifacts.read('automation://evidence/' + result.case_id + '/summary.md')).bytes,
+      );
+      expect(summary).toContain('assertion_failed');
+      expect(summary).toContain('失败上下文');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('cancels a running case via the caller signal with exit 5 and no unstarted steps', async () => {
+    const h = await createTestHarness();
+    try {
+      const controller = new AbortController();
+      const promise = h.engine.cases.run(
+        'parent',
+        {
+          case: {
+            dsl_version: 1,
+            name: '取消用例',
+            target: 'android-fake-1',
+            steps: [{ action: 'wait_stable', quiet_ms: 1000, timeout_ms: 10_000 }, { action: 'home' }],
+          },
+        },
+        controller.signal,
+      );
+      // Wait until attach completed and wait_stable has taken its STATIC holder,
+      // then cancel while the step is waiting for a frame (no fake clock advance).
+      let inStep = false;
+      for (let i = 0; i < 300 && !inStep; i += 1) {
+        await settle(10);
+        await new Promise<void>((resolve) => setTimeout(resolve, 2));
+        const rt = h.engine.core.runtimes.get('android-fake-1');
+        inStep = rt?.state === 'active' && rt.holders.size >= 2;
+      }
+      expect(inStep).toBe(true);
+      controller.abort(new Error('user cancelled'));
+      const result = await driveCase(h, promise, 800, false);
+      expect(result.status).toBe('cancelled');
+      expect(result.exit_code).toBe(5);
+      expect(result.finish_reason).toBe('cancelled');
+      expect(result.error?.code).toBe('CASE_CANCELLED');
+      expect(result.steps[0]!.status).toBe('cancelled');
+      expect(result.steps[1]!.status).toBe('not_run');
+      expect(result.evidence.evidence_status).toBe('complete');
+      const read = await h.artifacts.readCase(result.case_id);
+      expect(read.report.finish_reason).toBe('cancelled');
+      expect(read.report.failure_context?.failed_step).toBe(1);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('reports startup failures as structured failed results with complete incomplete-context evidence', async () => {
+    const h = await createTestHarness({ config: { safety: { allowed_packages: ['com.other.allowed'] } } });
+    try {
+      // The FakeAdapter target is bound to com.example.app, so attach is denied by policy.
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '启动失败',
+              target: 'android-fake-1',
+              steps: [{ action: 'home' }],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('failed');
+      expect(result.finish_reason).toBe('startup_failed');
+      expect(result.error?.code).toBe('PERMISSION_DENIED');
+      expect(result.exit_code).toBe(3);
+      expect(result.steps[0]!.status).toBe('not_run');
+      expect(result.evidence.evidence_status).toBe('complete');
+      const read = await h.artifacts.readCase(result.case_id);
+      expect(read.report.failure_context).not.toBeNull();
+      expect(read.report.failure_context?.last_static).toBeNull();
+      expect(read.manifest.files.map((f) => f.path)).toContain('failure/context.json');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('fails a step with CASE_TIMEOUT when its remaining budget cannot satisfy quiet_ms, and enforces total case timeout', async () => {
+    const h = await createTestHarness();
+    try {
+      const stepTimeout = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '步骤超时',
+              target: 'android-fake-1',
+              steps: [{ action: 'wait_stable', quiet_ms: 5000, timeout_ms: 1000 }],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(stepTimeout.status).toBe('failed');
+      expect(stepTimeout.exit_code).toBe(3);
+      expect(stepTimeout.finish_reason).toBe('timeout');
+      expect(stepTimeout.steps[0]!.error_code).toBe('CASE_TIMEOUT');
+      expect(stepTimeout.evidence.evidence_status).toBe('complete');
+      // A case with a step budget too short for its wait: fake clock is advanced by driveCase so timeout is reached.
+      const caseTimeout = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '总超时',
+              target: 'android-fake-1',
+              timeout_ms: 1000,
+              steps: [{ action: 'metrics', duration_ms: 5000 }, { action: 'home' }],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(caseTimeout.status).toBe('failed');
+      expect(caseTimeout.finish_reason).toBe('timeout');
+      expect(caseTimeout.steps[0]!.error_code).toBe('CASE_TIMEOUT');
+      expect(caseTimeout.steps[1]!.status).toBe('not_run');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('detects heartbeat lease loss during a long step, aborts it and finalizes with lease_lost', async () => {
+    const h = await createTestHarness();
+    try {
+      const manager = h.engine.core.leaseManager;
+      const originalRenew = manager.renew.bind(manager);
+      let renewCalls = 0;
+      manager.renew = ((input: Parameters<typeof originalRenew>[0]) => {
+        renewCalls += 1;
+        if (renewCalls >= 1) {
+          throw new AutomationError('LEASE_EXPIRED', 'simulated lease loss', { retryable: false });
+        }
+        return originalRenew(input);
+      }) as typeof manager.renew;
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '租约丢失',
+              target: 'android-fake-1',
+              steps: [{ action: 'metrics', duration_ms: 15_000 }, { action: 'home' }],
+            },
+          },
+          new AbortController().signal,
+        ),
+        260,
+      );
+      expect(renewCalls).toBe(1);
+      expect(result.status).toBe('failed');
+      expect(result.finish_reason).toBe('lease_lost');
+      expect(result.error?.code).toBe('LEASE_EXPIRED');
+      expect(result.exit_code).toBe(4);
+      expect(result.steps[0]!.error_code).toBe('LEASE_EXPIRED');
+      expect(result.steps[1]!.status).toBe('not_run');
+      expect(result.lease?.released).toBe(true);
+      expect(result.evidence.evidence_status).toBe('complete');
+      const read = await h.artifacts.readCase(result.case_id);
+      expect(read.report.finish_reason).toBe('lease_lost');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('supports evidence mode none without writing step artifacts', async () => {
+    const h = await createTestHarness();
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '无步骤附件',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'none', structures: 'none', metrics: false },
+              steps: [
+                { action: 'assert', that: 'element_exists', by: { type: 'id', value: 'btn_login' } },
+                { action: 'metrics' },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths.some((p) => p.startsWith('steps/'))).toBe(false);
+      expect(paths.some((p) => p.startsWith('trees/'))).toBe(false);
+      expect(paths).not.toContain('metrics.jsonl');
+      expect(paths).toContain('report.json');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('reads and serializes a reused static frame only once for per-step evidence', async () => {
+    const h = await createTestHarness();
+    try {
+      const readSpy = vi.spyOn(h.artifacts, 'read');
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '复用静态帧证据',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'each_step' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                { action: 'assert', that: 'element_exists', by: { type: 'id', value: 'btn_login' } },
+                { action: 'assert', that: 'element_exists', by: { type: 'id', value: 'input_user' } },
+                { action: 'assert', that: 'element_exists', by: { type: 'text', value: '欢迎使用' } },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      const frameReads = readSpy.mock.calls
+        .map((call) => String(call[0]))
+        .filter((uri) => uri.startsWith('automation://frames/'));
+      expect(frameReads.length).toBeGreaterThan(0);
+      expect(new Set(frameReads).size).toBe(frameReads.length);
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths.filter((filePath) => filePath.startsWith('steps/')).length).toBeGreaterThanOrEqual(2);
+      expect(paths.filter((filePath) => filePath.startsWith('trees/')).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await h.close();
+    }
+  });
+});

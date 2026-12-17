@@ -1,0 +1,120 @@
+{
+  "name": "dsh-autotest",
+  "version": "0.1.0",
+  "description": "Host-driven multi-channel UI automation for DSH: Android ADB, Playwright Web, and Android WebView CDP.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iguowz/dsh-autotest.git"
+  },
+  "homepage": "https://github.com/iguowz/dsh-autotest#readme",
+  "bugs": {
+    "url": "https://github.com/iguowz/dsh-autotest/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "ui-automation",
+    "android",
+    "playwright",
+    "webview",
+    "mcp",
+    "testing"
+  ],
+  "engines": {
+    "node": ">=26.13.1",
+    "dsh": "^0.3.0-rc.2"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "exports": {
+    ".": "./dist/index.js",
+    "./client": "./dist/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "bin": {
+    "dsh-autotest": "./dist/transports/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets/readme/*.png",
+    "skills/dsh-autotest/SKILL.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "vitest run --project unit",
+    "test:contract": "vitest run --project contract",
+    "test:integration": "vitest run --project integration",
+    "test:security": "vitest run --project security",
+    "test:integration:drivers": "node scripts/run-gated.mjs DSH_AUTO_IT_DRIVERS drivers",
+    "test:e2e": "node scripts/run-gated.mjs DSH_AUTO_E2E e2e",
+    "test:performance": "node scripts/run-gated.mjs DSH_AUTO_PERF performance",
+    "test:soak": "node scripts/run-gated.mjs DSH_AUTO_SOAK soak",
+    "test:soak:host": "node scripts/dsh-host-soak.mjs",
+    "test:host": "node scripts/run-gated.mjs DSH_AUTO_HOST host",
+    "profile:device": "node scripts/profile-real-device.mjs",
+    "test:coverage": "vitest run --coverage --maxWorkers=2 --project unit --project contract --project integration --project security && node scripts/check-coverage-groups.mjs",
+    "test": "pnpm test:unit && pnpm test:contract && pnpm test:integration && pnpm test:security",
+    "build": "tsc -p tsconfig.build.json && pnpm build:client",
+    "build:client": "vite build --config vite.client.config.mjs && node scripts/wrap-client.mjs",
+    "clean:dist": "node scripts/clean.mjs dist .client-build",
+    "clean": "node scripts/clean.mjs dist .client-build coverage test-results",
+    "prepack": "pnpm clean:dist && pnpm build",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
+    "playwright": ">=1.40.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@eslint/js": "10.0.1",
+    "@modelcontextprotocol/client": "2.2.0",
+    "@types/node": "26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "fast-check": "4.11.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.2.0"
+  }
+}

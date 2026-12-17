@@ -1,0 +1,122 @@
+{
+  "dsl_version": 1,
+  "name": "哔哩哔哩搜索主链路（真机）",
+  "description": "未登录首页打开搜索，输入 Python 并提交，校验搜索结果容器与视频卡片，再逐级返回首页；仅只读搜索，不点赞、不投币、不评论。",
+  "target": {
+    "kind": "android",
+    "transport": "uiautodev",
+    "package": "tv.danmaku.bili"
+  },
+  "timeout_ms": 180000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "steps": [
+    { "id": "ready", "action": "wait_stable", "quiet_ms": 800, "timeout_ms": 25000 },
+    {
+      "id": "assert-home",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        { "id": "foreground-home", "that": "foreground_app", "expected": "tv.danmaku.bili" },
+        {
+          "id": "search-entry",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/expand_search" }
+        }
+      ]
+    },
+    {
+      "id": "open-search",
+      "action": "click",
+      "by": { "type": "id", "value": "tv.danmaku.bili:id/expand_search" },
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "search-input-ready",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "search-box",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/search_src_text" }
+        },
+        {
+          "id": "search-button",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/action_search" }
+        }
+      ]
+    },
+    {
+      "id": "type-keyword",
+      "action": "input",
+      "by": { "type": "id", "value": "tv.danmaku.bili:id/search_src_text" },
+      "text": "Python",
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "submit-search",
+      "action": "click",
+      "by": { "type": "id", "value": "tv.danmaku.bili:id/action_search" },
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 35000 }
+    },
+    {
+      "id": "results-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        { "id": "foreground-results", "that": "foreground_app", "expected": "tv.danmaku.bili" },
+        {
+          "id": "results-layout",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/search_result_layout" }
+        },
+        {
+          "id": "query-field",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/search_fake_text" }
+        },
+        {
+          "id": "result-cards",
+          "that": "count",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/title" },
+          "expected": 1,
+          "op": "gte"
+        },
+        { "id": "comprehensive-tab", "that": "element_exists", "by": { "type": "text", "value": "综合" } }
+      ]
+    },
+    {
+      "id": "back-to-suggestions",
+      "action": "back",
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "back-to-home",
+      "action": "back",
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "restored-home",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        { "id": "foreground-final", "that": "foreground_app", "expected": "tv.danmaku.bili" },
+        {
+          "id": "search-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/expand_search" }
+        },
+        {
+          "id": "avatar-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/avatar_layout" }
+        }
+      ]
+    }
+  ]
+}

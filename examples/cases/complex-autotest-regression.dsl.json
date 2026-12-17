@@ -1,0 +1,162 @@
+{
+  "dsl_version": 1,
+  "name": "复杂登录回归（测试夹具）",
+  "description": "面向 FakeAdapter 的多阶段回归：稳定等待、批量断言、带重试点击、输入/替换、按键、双向滑动、指标采集与最终校验；验证步骤证据、脱敏和可复制定位元数据。",
+  "target": "android-fake-1",
+  "timeout_ms": 120000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "steps": [
+    {
+      "id": "ready-wait",
+      "action": "wait_stable",
+      "quiet_ms": 300,
+      "timeout_ms": 8000
+    },
+    {
+      "id": "initial-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground",
+          "that": "foreground_app",
+          "expected": "com.example.app"
+        },
+        {
+          "id": "login-visible",
+          "that": "element_visible",
+          "by": { "type": "id", "value": "btn_login" }
+        },
+        {
+          "id": "login-enabled",
+          "that": "element_enabled",
+          "by": { "type": "id", "value": "btn_login" }
+        },
+        {
+          "id": "username-ready",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "input_user" }
+        },
+        {
+          "id": "textboxes",
+          "that": "count",
+          "by": { "type": "role", "value": "textbox" },
+          "expected": 2,
+          "op": "gte"
+        },
+        {
+          "id": "welcome-text",
+          "that": "text_contains",
+          "by": { "type": "text", "value": "欢迎使用" },
+          "expected": "欢迎"
+        }
+      ]
+    },
+    {
+      "id": "click-login",
+      "action": "click",
+      "by": { "type": "id", "value": "btn_login" },
+      "retry": { "max_attempts": 2, "backoff_ms": 100 },
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 8000 }
+    },
+    {
+      "id": "wait-after-click",
+      "action": "wait_stable",
+      "quiet_ms": 300,
+      "timeout_ms": 8000
+    },
+    {
+      "id": "mutation-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "mutation-visible",
+          "that": "element_exists",
+          "by": { "type": "text", "value": "已操作" }
+        },
+        {
+          "id": "old-text-gone",
+          "that": "element_not_exists",
+          "by": { "type": "text", "value": "欢迎使用" }
+        }
+      ]
+    },
+    {
+      "id": "input-username",
+      "action": "input",
+      "by": { "type": "id", "value": "input_user" },
+      "text": "complex-user",
+      "retry": { "max_attempts": 2, "backoff_ms": 100 },
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 8000 }
+    },
+    {
+      "id": "wait-after-input",
+      "action": "wait_stable",
+      "quiet_ms": 300,
+      "timeout_ms": 8000
+    },
+    {
+      "id": "replace-secret",
+      "action": "set_text",
+      "by": { "type": "id", "value": "input_pass" },
+      "text": "S3cret-Complex-Pass!",
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 8000 }
+    },
+    {
+      "id": "submit-enter",
+      "action": "key",
+      "key": "enter",
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 5000 }
+    },
+    {
+      "id": "swipe-up",
+      "action": "swipe",
+      "from": { "x": 32, "y": 80 },
+      "to": { "x": 32, "y": 20 },
+      "duration_ms": 300,
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 8000 }
+    },
+    {
+      "id": "swipe-down",
+      "action": "swipe",
+      "from": { "x": 32, "y": 20 },
+      "to": { "x": 32, "y": 80 },
+      "duration_ms": 300,
+      "wait": { "stable": true, "quiet_ms": 300, "timeout_ms": 8000 }
+    },
+    {
+      "id": "collect-metrics",
+      "action": "metrics",
+      "scope": "target",
+      "duration_ms": 300,
+      "timeout_ms": 5000
+    },
+    {
+      "id": "final-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "still-mutated",
+          "that": "element_exists",
+          "by": { "type": "text", "value": "已操作" }
+        },
+        {
+          "id": "login-still-present",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "btn_login" }
+        },
+        {
+          "id": "foreground-stable",
+          "that": "foreground_app",
+          "expected": "com.example.app"
+        }
+      ]
+    }
+  ]
+}

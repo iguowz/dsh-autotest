@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { listAutomationTools } from '../../src/transports/dsh-tools/register.js';
+import {
+  AUTOMATION_MCP_INSTRUCTIONS,
+  automationMcpToolDefinition,
+  automationToolOutputSchema,
+} from '../../src/transports/mcp/schema.js';
+
+describe('MCP tool metadata projection', () => {
+  const specs = listAutomationTools({ local_ai: true });
+
+  it('covers every core and LocalAI tool with unique titles and safe annotations', () => {
+    expect(specs).toHaveLength(19);
+    const definitions = specs.map((spec) => automationMcpToolDefinition(spec, `auto_${spec.name}`));
+    expect(new Set(definitions.map((definition) => definition.name)).size).toBe(19);
+    expect(new Set(definitions.map((definition) => definition.title)).size).toBe(19);
+    // 工具目录会在 MCP 会话中重复传输；压缩重复描述，给 AI 留出更多任务上下文预算。
+    expect(JSON.stringify(definitions).length).toBeLessThanOrEqual(29_500);
+    for (const definition of definitions) {
+      expect(definition.description.length).toBeGreaterThan(20);
+      expect(definition.inputSchema.type).toBe('object');
+      expect(definition.outputSchema.type).toBe('object');
+      expect(JSON.stringify(definition)).not.toContain('"type":"json"');
+      expect(JSON.stringify(definition)).not.toContain('"required":true');
+      for (const hint of Object.values(definition.annotations)) expect(typeof hint).toBe('boolean');
+      // 只读工具不能同时声明破坏性；写工具必须明确允许或禁止破坏性提示。
+      if (definition.annotations.readOnlyHint) expect(definition.annotations.destructiveHint).toBe(false);
+    }
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('auto_lease');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('SafeError');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('auto_find_element');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('auto_summarize');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('用例生成');
+    expect(
+      definitions.find((definition) => definition.name === 'auto_find_element')?.annotations.readOnlyHint,
+    ).toBe(true);
+  });
+
+  it('describes structured output fields and keeps read-only vs destructive actions distinct', () => {
+    const byName = Object.fromEntries(
+      specs.map((spec) => [spec.name, automationMcpToolDefinition(spec, `auto_${spec.name}`)]),
+    );
+    expect(byName.act?.annotations).toEqual({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: true,
+    });
+    expect(byName.case?.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    });
+    expect(byName.query?.annotations).toMatchObject({
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+    });
+    expect(byName.metrics?.annotations).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(byName.summarize?.annotations.readOnlyHint).toBe(true);
+    const targetsOutput = automationToolOutputSchema(specs.find((spec) => spec.name === 'targets')!);
+    expect(targetsOutput).toMatchObject({
+      type: 'object',
+      properties: { targets: { type: 'array' }, total: { type: 'integer' } },
+    });
+    const actOutput = automationToolOutputSchema(specs.find((spec) => spec.name === 'act')!);
+    expect(actOutput).toMatchObject({
+      type: 'object',
+      properties: { status: { type: 'string' }, idempotent_replay: { type: 'boolean' } },
+    });
+  });
+});

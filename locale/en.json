@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH AutoTest",
+    "description": "Host-driven UI automation across Android ADB, Playwright web, and Android WebView CDP with controlled writes, deterministic assertions, case execution, and verifiable redacted evidence."
+  }
+}

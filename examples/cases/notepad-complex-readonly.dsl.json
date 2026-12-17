@@ -1,0 +1,145 @@
+{
+  "dsl_version": 1,
+  "name": "备忘录复杂只读巡检（真机）",
+  "description": "面向真实 Android 备忘录的非破坏性复杂回归：多条件结构断言、连续双向滑动、稳定帧等待、目标指标采集与最终复核；不点击新建/删除，不修改既有笔记内容。",
+  "target": {
+    "kind": "android",
+    "package": "com.example.android.notepad"
+  },
+  "timeout_ms": 120000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "steps": [
+    {
+      "id": "ready-wait",
+      "action": "wait_stable",
+      "quiet_ms": 500,
+      "timeout_ms": 15000
+    },
+    {
+      "id": "initial-structure",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground-notes",
+          "that": "foreground_app",
+          "expected": "com.example.android.notepad"
+        },
+        {
+          "id": "list-visible",
+          "that": "element_visible",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/notes_listview" }
+        },
+        {
+          "id": "new-note-button",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/fab_add" }
+        },
+        {
+          "id": "more-menu",
+          "that": "element_visible",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/notepad_menu_more" }
+        },
+        {
+          "id": "note-cards",
+          "that": "count",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/card_view" },
+          "expected": 1,
+          "op": "gte"
+        }
+      ]
+    },
+    {
+      "id": "swipe-list-up",
+      "action": "swipe",
+      "from": { "x": 540, "y": 1700 },
+      "to": { "x": 540, "y": 700 },
+      "duration_ms": 500,
+      "wait": { "stable": true, "quiet_ms": 500, "timeout_ms": 15000 }
+    },
+    {
+      "id": "wait-after-up",
+      "action": "wait_stable",
+      "quiet_ms": 400,
+      "timeout_ms": 15000
+    },
+    {
+      "id": "after-up-check",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground-after-up",
+          "that": "foreground_app",
+          "expected": "com.example.android.notepad"
+        },
+        {
+          "id": "list-after-up",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/notes_listview" }
+        },
+        {
+          "id": "cards-after-up",
+          "that": "count",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/card_view" },
+          "expected": 1,
+          "op": "gte"
+        }
+      ]
+    },
+    {
+      "id": "swipe-list-down",
+      "action": "swipe",
+      "from": { "x": 540, "y": 700 },
+      "to": { "x": 540, "y": 1700 },
+      "duration_ms": 500,
+      "wait": { "stable": true, "quiet_ms": 500, "timeout_ms": 15000 }
+    },
+    {
+      "id": "wait-after-down",
+      "action": "wait_stable",
+      "quiet_ms": 400,
+      "timeout_ms": 15000
+    },
+    {
+      "id": "collect-target-metrics",
+      "action": "metrics",
+      "scope": "target",
+      "duration_ms": 1000,
+      "timeout_ms": 5000
+    },
+    {
+      "id": "final-structure",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground-final",
+          "that": "foreground_app",
+          "expected": "com.example.android.notepad"
+        },
+        {
+          "id": "list-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/notes_listview" }
+        },
+        {
+          "id": "new-note-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/fab_add" }
+        },
+        {
+          "id": "cards-final",
+          "that": "count",
+          "by": { "type": "id", "value": "com.example.android.notepad:id/card_view" },
+          "expected": 1,
+          "op": "gte"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error 发布辅助脚本为原生 ESM，不随 TypeScript 构建生成声明文件。
+import { evaluatePackContents } from '../../scripts/npm-pack-contract.mjs';
+
+const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
+  bin: Record<string, string>;
+  files: string[];
+};
+
+const validFiles = [
+  'package/package.json',
+  'package/LICENSE',
+  'package/README.md',
+  'package/THIRD_PARTY_NOTICES.md',
+  'package/cordis.patch.yml',
+  'package/icon.svg',
+  'package/locale/en.json',
+  'package/locale/zh.json',
+  'package/dist/index.js',
+  'package/dist/client.js',
+  'package/dist/transports/cli/main.js',
+  'package/assets/readme/workbench-overview.png',
+  'package/skills/dsh-autotest/SKILL.md',
+];
+
+describe('npm pack contract', () => {
+  it('accepts the minimal runtime package and requires every exports/bin target', () => {
+    const result = evaluatePackContents(validFiles, pkg);
+    expect(result.problems).toEqual([]);
+    expect(result.files).toContain('dist/transports/cli/main.js');
+    expect(result.files.every((file: string) => !file.endsWith('.map'))).toBe(true);
+  });
+
+  it('rejects source maps, source/tests/coverage and missing runtime targets', () => {
+    const result = evaluatePackContents(
+      [
+        'package/package.json',
+        'package/dist/index.js.map',
+        'package/src/index.ts',
+        'package/test/unit/example.test.ts',
+        'package/coverage/index.html',
+        'package/test-results/run.log',
+      ],
+      pkg,
+    );
+    expect(result.problems).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('缺少 exports 目标'),
+        expect.stringContaining('缺少 bin 目标'),
+        expect.stringContaining('发布包缺少必要文件'),
+        expect.stringContaining('发布包包含不应发布的文件：dist/index.js.map'),
+        expect.stringContaining('发布包包含不应发布的文件：src/index.ts'),
+        expect.stringContaining('发布包包含不应发布的文件：test/unit/example.test.ts'),
+        expect.stringContaining('发布包包含不应发布的文件：coverage/index.html'),
+        expect.stringContaining('发布包包含不应发布的文件：test-results/run.log'),
+      ]),
+    );
+  });
+
+  it('publishes the runtime skill and never declares local-only README as mandatory', () => {
+    expect(pkg.files).toContain('dist');
+    expect(pkg.files).toContain('skills/dsh-autotest/SKILL.md');
+    expect(pkg.files).toContain('assets/readme/*.png');
+    expect(pkg.files).not.toContain('README.md');
+    expect(pkg.files).not.toContain('docs');
+  });
+});

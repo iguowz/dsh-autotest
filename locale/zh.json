@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH 自动化",
+    "description": "宿主侧直驱的 Android ADB、Playwright Web 与 Android WebView CDP 界面自动化：受控写入、确定性断言、用例执行与可校验的脱敏证据。"
+  }
+}

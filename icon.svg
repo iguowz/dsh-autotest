@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DSH AutoTest">
+  <rect width="64" height="64" rx="14" fill="#111827"/>
+  <rect x="17" y="11" width="30" height="42" rx="5" fill="none" stroke="#60a5fa" stroke-width="3"/>
+  <circle cx="32" cy="27" r="6" fill="#60a5fa"/>
+  <path d="M23 44c2-6 16-6 18 0" fill="none" stroke="#a7f3d0" stroke-width="3" stroke-linecap="round"/>
+</svg>

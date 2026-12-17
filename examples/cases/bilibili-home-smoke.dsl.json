@@ -1,0 +1,115 @@
+{
+  "dsl_version": 1,
+  "name": "哔哩哔哩首页冒烟（真机）",
+  "description": "未登录首页：校验前台包、搜索入口、登录入口与推荐卡片，滚动一次推荐流（顶部栏按设计折叠，校验频道标签与卡片仍可见）并回滚恢复；不执行任何账号写操作。",
+  "target": {
+    "kind": "android",
+    "transport": "uiautodev",
+    "package": "tv.danmaku.bili"
+  },
+  "timeout_ms": 180000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "steps": [
+    {
+      "id": "ready",
+      "action": "wait_stable",
+      "quiet_ms": 800,
+      "timeout_ms": 25000
+    },
+    {
+      "id": "home-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground",
+          "that": "foreground_app",
+          "expected": "tv.danmaku.bili"
+        },
+        {
+          "id": "search-entry",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/expand_search" }
+        },
+        {
+          "id": "avatar-entry",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/avatar_layout" }
+        },
+        {
+          "id": "feed-cards",
+          "that": "count",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/title" },
+          "expected": 1,
+          "op": "gte"
+        }
+      ]
+    },
+    {
+      "id": "scroll-feed",
+      "action": "swipe",
+      "from": { "x": 540, "y": 1700 },
+      "to": { "x": 540, "y": 800 },
+      "duration_ms": 500,
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "after-scroll",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground-after",
+          "that": "foreground_app",
+          "expected": "tv.danmaku.bili"
+        },
+        {
+          "id": "feed-tab-after",
+          "that": "element_exists",
+          "by": { "type": "text", "value": "推荐" }
+        },
+        {
+          "id": "cards-after",
+          "that": "count",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/title" },
+          "expected": 1,
+          "op": "gte"
+        }
+      ]
+    },
+    {
+      "id": "restore-feed",
+      "action": "swipe",
+      "from": { "x": 540, "y": 900 },
+      "to": { "x": 540, "y": 1700 },
+      "duration_ms": 500,
+      "wait": { "stable": true, "quiet_ms": 800, "timeout_ms": 30000 }
+    },
+    {
+      "id": "final-contract",
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "foreground-final",
+          "that": "foreground_app",
+          "expected": "tv.danmaku.bili"
+        },
+        {
+          "id": "search-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/expand_search" }
+        },
+        {
+          "id": "avatar-final",
+          "that": "element_exists",
+          "by": { "type": "id", "value": "tv.danmaku.bili:id/avatar_layout" }
+        }
+      ]
+    }
+  ]
+}

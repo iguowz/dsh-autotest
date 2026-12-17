@@ -1,0 +1,35 @@
+export {
+  ADB_ADAPTER_ID,
+  ADB_ADAPTER_VERSION,
+  ADB_CAPTURE_SPACE,
+  ADB_LOCAL_SPACE,
+  ADB_TOUCH_SPACE,
+  AdbAdapter,
+  createAdbAdapter,
+  parseAdbDevices,
+  parseFocusedWindow,
+  parseResumedActivity,
+  readApkManifestPackage,
+  type AdbAdapterHostOverrides,
+  type AdbAdapterInit,
+  type AdbAdapterOptions,
+  type AdbDeviceRecord,
+} from './adb-adapter.js';
+export {
+  UIAUTOMATOR_DEFAULT_MAX_NODES,
+  UIAUTOMATOR_ROLE_MAP_VERSION,
+  UiAutomatorXmlError,
+  buildUiAutomatorStructure,
+  matchLocatorNodes,
+  parseUiAutomatorXml,
+  parseUiBounds,
+  roleForUiClass,
+  type ParsedUiAutomator,
+  type UiStructureContext,
+} from './ui-xml.js';
+export {
+  ApkMetadataError,
+  manifestPackageName,
+  readApkPackageName,
+  type ApkMetadataErrorReason,
+} from './apk.js';

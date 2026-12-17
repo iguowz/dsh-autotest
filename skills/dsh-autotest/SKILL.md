@@ -1,0 +1,117 @@
+---
+name: dsh-autotest
+description: 使用 dsh-autotest MCP 驱动 Android、Web、WebView 或 iOS 目标时加载。涵盖精简元素查找、租约与安全退出、元素记忆纠错、线性 DSL 用例、证据核验与低 token 操作规范。
+---
+
+# dsh-autotest 安全操作技能
+
+## 何时使用
+
+需要发现设备或浏览器、观察实时界面、查找/点击/输入元素、运行 UI 用例或读取自动化证据时使用本技能。单步查询也遵循“先只读、后写入；先定位、后授权”的顺序。
+
+## 不可越过的责任边界
+
+1. **先确认目标**：只操作 `auto_targets` 返回且用户指定/授权的设备、应用或 origin；范围内操作优先。
+2. **写操作必须持租约**：`auto_act` 的 click/input/set_text/swipe 等写入先 `auto_lease(acquire)`，命令使用稳定且唯一的 `cmd_id`。租约属于当前 MCP 调用方，不借用、不伪造 `principal`。
+3. **只读不必租约**：`auto_state`、`auto_find_element`、`auto_query`、`auto_wait_stable`、`auto_evidence` 可直接执行，但仍需 `auto_attach`。
+4. **高风险必须由用户明确授权**：账号登录、支付、发送消息/评论/弹幕、删除数据、安装 APK、越出白名单、共享租约。不要用测试名义绕过；不确定时停下来向用户说明影响和回退办法。
+5. **保留人的退出与纠错能力**：
+   - 用户说停、页面出现意外账号/支付/权限弹窗、租约丢失或被其他调用方占用时立即停止写入，返回明确状态和已完成动作，不自动重放 `ACTION_UNCERTAIN`。
+   - 任务失败后先读步骤错误与证据，不盲目重试有副作用的动作；可回退的只读场景优先。
+   - 操作结束或用户要求退出时，`auto_lease(release)` 释放租约并按需 `auto_attach(detach)` 释放控制附件；不要在后台偷偷继续。
+   - 共享租约仅在用户明确同意时使用，并提示并发写入冲突风险。
+   - 工具未注册、ADB/Playwright 不可用或可选能力未启用时，先调用只读 `auto_doctor(probe?)` 或让用户运行 `dsh-autotest doctor`，按检查表解释缺什么；不要猜测依赖、绕过白名单或自行安装第三方包。
+
+## 低 token 工作流
+
+### 1. 发现与连接
+
+`auto_targets` → `auto_attach(target_id)` → 必要时 `auto_wait_stable`。
+
+不要把整棵 UI 树作为第一步；先用摘要/关键词定位。`auto_health` 只在异常时检查，不要每步轮询。
+
+### 2. 找元素
+
+优先 `auto_find_element`：
+
+```json
+{"target_id":"<id>","query":"顶部的搜索按钮","actionable_only":true,"limit":5,"timeout_ms":15000}
+```
+
+- 它只在脱敏安全树中做确定性过滤/中文模糊匹配，默认排除隐藏、零面积节点；结果至多 10 个紧凑候选，无 xpath/css。
+- 用 `ref` 执行当前帧动作；需要持久化时使用候选 `selector`，并先用 `auto_query` 验证唯一/可见，绝不把 frame-scoped `ref` 写进 DSL。
+- 候选太多时缩小 query、指定 `role` 或 `actionable_only:true`；结果为空先查 `auto_state(mode="auto")` 是否无有效静止帧。
+- 纯语义/抽象描述才用 `auto_summarize` 作为本地小模型或规则兜底，得到建议后必须用 `auto_find_element`/`auto_query` 确认，不能直接授权写操作。
+- `auto_state` / `auto_query` 默认 `compact=true`；只有调试定位元数据才 `compact:false`。树默认 `tree_filter:"actionable"`，不要为找单个按钮拉取全树。
+
+### 3. 元素记忆（成功与失败反馈）
+
+- 查找结果上的 `memory_keys` 是当前帧可复用提示，只读，不增加计数。
+- 需要教学时：
+
+```json
+{"action":"remember","target_id":"<id>","memory_key":"bili.home.search_entry","by":{"type":"id","value":"tv.danmaku.bili:id/expand_search"}}
+```
+
+  `memory_key` 使用稳定 ASCII 语义键；只保存唯一、可见、可点击/可输入、非敏感元素。只有安全树中的稳定定位器会持久化，`ref`、坐标、XPath/CSS、敏感文本永不入库。
+- 动作可同时给 `memory_key` 与 `by`：只有命令终态 applied 成功后才保存/刷新或命中计数；适配器失败、结果不确定、策略拒绝不计命中也不计 miss。
+- 纯记忆定位失败 `element_memory_miss` 会增加 `misses`；连续 3 次后软隔离，返回 `element_memory_stale` 且不派发。不要反复盲试。
+- 纠错：重新 `auto_find_element`，用显式 `by` + 同一 `memory_key` 成功一次，或再次 `auto_memory(action="remember")`，会更新候选并清零失败；也可 `auto_memory(list/forget)` 查看或删除。列表默认不返回候选值/原始敏感文本。
+- 原生页面没有 URL/title 页面身份时，不要依赖纯 role/text 自动隐式复用；优先稳定 id。
+
+### 4. 执行动作
+
+- 先申请独占租约 `auto_lease`：
+
+```json
+{"action":"acquire","target_id":"<id>","mode":"exclusive","ttl_ms":120000}
+```
+
+- 执行：
+
+```json
+{"target_id":"<id>","lease_id":"<lease>","cmd_id":"task-001-tap-search","action":"click","by":{"type":"ref","value":"e7-16"},"wait":{"stable":true,"quiet_ms":800,"timeout_ms":30000}}
+```
+
+- `cmd_id` 在重试同一命令时保持不变以获得幂等回放；参数变化必须用新 cmd_id。**不确定结果永不自动重放**，先观察页面/命令账本再人工决定。
+- 输入文本不会回显或进入证据；不要把密码或验证码写进 `memory_key`、用例名称或日志。
+- 元素暂未出现可交给工具等待；若超时，先读健康/状态再缩小范围，不无限延长超时。
+
+### 5. 生成与运行用例
+
+用例为线性 DSL v1：只允许 `steps`，无变量、条件、循环、脚本。
+
+1. 先以只读断言开始；写操作必须已有用户授权，并在用例内使用稳定定位器或 `memory_key`。
+2. 每个 click/input/set_text 的等待按页面实际设置 `wait.stable=true`、`quiet_ms≈800`、足够 `timeout_ms`（慢 Android 设备约 30000–35000ms）。视频/动画页不要等待整页静止，改用具体断言或只读预览。
+3. 持久化选择器优先顺序：`test_id`/资源 `id` > `accessibility_id` > 稳定 role+name > 短文本；坐标、ref、xpath/css 不作为记忆或长期定位器。
+4. 证据建议 `screenshots:"each_step"`（关键流程）、`structures:"on_failure"`、`metrics:true`；只读/短流程可关闭截图以减 token 与磁盘。
+5. 运行前先校验 DSL；失败时读 `failed_step`、步骤 `error`、断言 `reason`、`memory` 与证据修正，不盲目重跑写步骤。
+6. 读取步骤 `memory` 与顶层 `memory_summary`：`hits/saved/refreshed` 只表示定位器复用成功；后续断言失败不会回滚此前成功，只有记忆定位失败才计入 `misses`。
+
+### 6. 证据与汇报
+
+- 用 `auto_evidence(case_id, limit)` 读取完整性校验后的脱敏证据；不要整包重复转述日志/截图或输出原始安全树。
+- 向用户汇报：目标与范围、关键步骤结果、失败码/原因、可恢复建议、租约是否已释放、是否还有未运行步骤。避免只贴大段 JSON。
+- 对不确定/失败保留证据与状态，不把失败改写成通过；部分完成要明确说明。
+
+### 7. 定时计划与 AI 协作
+
+- 仅当宿主启用 `features.target_explorer_ui=true` 时定时任务服务可用；未启用时 `auto_schedule` 返回 `CAPABILITY_UNSUPPORTED`，不得假装已创建计划。
+- `auto_schedule(action="list")` 查看紧凑计划摘要、下次执行/上次状态；创建或修改用 `save`，新建需 `name/rule/source`，更新用 `schedule_id` 可局部修改。
+- `enable/disable` 暂停或恢复（禁用会清空下次执行时间）；`run_now` 只是立即入队一次，不改变计划启用状态；`delete` 建议带 `expected_revision` 防并发覆盖。
+- 规则为 `daily` 或 `weekdays` + `hour/minute`；来源只允许 `preset:"smoke"` 或仍存在的用例定义 `definition_id`。不要创建过期、补跑或未经用户确认的高风险计划。
+- AI 能管理计划不等于获准操作设备；实际执行仍由任务内用例遵循租约、安全策略与证据边界。删除/禁用前向用户说明影响范围，失败时保留返回的稳定原因码。
+
+## 速查表
+
+| 需求 | 首选工具 | 避免 |
+|---|---|---|
+| 找控件 | `auto_find_element`（紧凑候选） | 直接拉全树、频繁 `auto_query` |
+| 看当前页面 | `auto_state(mode="auto")` 默认 compact | 无脑 `include_tree` |
+| 语义兜底 | `auto_summarize` 后复核 | 把模型建议直接当授权 |
+| 保存元素 | `auto_memory(remember)` / 首次 `auto_act(memory_key+by)` | 保存坐标/ref/xpath/敏感值 |
+| 写动作 | `auto_lease` → `auto_act` 稳定 cmd_id | 无租约写入、重放不确定命令 |
+| 可重放回归 | `auto_case` 线性 DSL | 脚本/循环、把当前 ref 写进 DSL |
+| 核验结果 | `auto_evidence` + 步骤 memory/error | 伪造成功、隐藏冲突/失败 |
+| 定时计划 | `auto_schedule(list/save/enable/disable/run_now/delete)` | 绕过任务校验、伪造已创建 |
+| 退出 | `auto_lease(release)`、`auto_attach(detach)` | 后台继续控制用户设备 |

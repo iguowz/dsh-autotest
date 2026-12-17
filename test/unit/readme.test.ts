@@ -1,0 +1,58 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+describe('bilingual README and project presentation', () => {
+  const zh = readFileSync(path.resolve('README.md'), 'utf8');
+  const en = readFileSync(path.resolve('README.en.md'), 'utf8');
+  const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as { license: string };
+
+  it('defaults to Chinese and offers a reciprocal English switch', () => {
+    expect(zh.startsWith('# dsh-autotest\n\n**简体中文** | [English](README.en.md)')).toBe(true);
+    expect(en.startsWith('# dsh-autotest\n\n[简体中文](README.md) | **English**')).toBe(true);
+  });
+
+  it('shows existing project images in both languages', () => {
+    const images = [
+      ...new Set([...(zh + en).matchAll(/\]\((assets\/readme\/[^)]+)\)/g)].map((match) => match[1]!)),
+    ];
+    expect(images).toEqual(
+      expect.arrayContaining([
+        'assets/readme/workbench-overview.png',
+        'assets/readme/workbench-detail.png',
+        'assets/readme/workbench-tasks.png',
+        'assets/readme/workbench-settings-en.png',
+      ]),
+    );
+    for (const image of images) expect(existsSync(path.resolve(image)), image).toBe(true);
+    expect(zh).toContain('## 项目展示');
+    expect(en).toContain('## Showcase');
+  });
+
+  it('ships a complete MIT license matching package metadata', () => {
+    const license = readFileSync(path.resolve('LICENSE'), 'utf8');
+    expect(pkg.license).toBe('MIT');
+    expect(license).toContain('MIT License');
+    expect(license).toContain('Permission is hereby granted, free of charge');
+    expect(license).toContain('THE SOFTWARE IS PROVIDED "AS IS"');
+    expect(zh).toContain('[MIT](LICENSE)');
+    expect(en).toContain('[MIT](LICENSE)');
+  });
+
+  it('documents UI asset provenance and uses only system/generic fonts with original SVG geometry', () => {
+    const notice = readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8');
+    const client = readFileSync(path.resolve('src/client/index.tsx'), 'utf8');
+    const icon = readFileSync(path.resolve('icon.svg'), 'utf8');
+    expect(notice).toContain('没有打包、下载或内嵌任何字体文件');
+    expect(notice).toContain('ui-monospace, monospace');
+    expect(notice).toContain('Apache-2.0');
+    expect(zh).toContain('THIRD_PARTY_NOTICES.md');
+    expect(en).toContain('THIRD_PARTY_NOTICES.md');
+    expect(client).not.toMatch(/SFMono-Regular|Consolas/);
+    expect(client).not.toMatch(
+      /@font-face|fonts\.googleapis|fonts\.gstatic|fontawesome|simple-icons|lucide-react/,
+    );
+    expect(icon).not.toMatch(/<image|<use|href=|url\(/i);
+    expect(icon).toContain('aria-label="DSH AutoTest"');
+  });
+});

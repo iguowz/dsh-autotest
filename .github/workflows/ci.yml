@@ -1,0 +1,246 @@
+name: CI, package and release
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # 发布任务不能在另一个 push 到来时被取消，避免产生“标签/Release 已建但 npm 未发布”的半完成状态。
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-pack:
+    name: Verify, build and inspect npm tarball
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, lint, coverage tests and build
+        run: pnpm verify
+
+      - name: Pack npm tarball and write package description
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          npm pack --ignore-scripts --pack-destination artifacts
+          TGZ="$(ls -1 artifacts/dsh-autotest-*.tgz | head -n 1)"
+          tar -tzf "$TGZ" > pack-list.txt
+          node scripts/npm-pack-contract.mjs pack-list.txt
+          # 发布包描述与 GitHub Release 使用同一份 package.json 元数据，避免两处文案漂移。
+          {
+            echo "### npm package"
+            node -e "const p=require('./package.json'); console.log('- Package: ' + p.name + '@' + p.version); console.log('- Description: ' + p.description); console.log('- License: ' + p.license); console.log('- Repository: ' + p.repository.url);"
+            echo "- File: \`$TGZ\`"
+            echo "- Size: $(wc -c < "$TGZ") bytes"
+            echo "- Files: $(wc -l < pack-list.txt)"
+            echo
+            echo '#### npm pack contract'
+            echo '```text'
+            node scripts/npm-pack-contract.mjs pack-list.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload npm tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package-${{ github.sha }}
+          path: artifacts/dsh-autotest-*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ github.sha }}
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # 仅 main 分支且验证任务成功后进入发布；push / workflow_dispatch 均会自动生成描述、标签、Release 并发布 npm。
+  release:
+    name: Generate release description and publish npm
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: verify-and-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Checkout (full history for release notes)
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js for npm registry
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          # 发布任务直接使用已验证的 tarball，不安装依赖，也不需要探测 pnpm 缓存。
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+
+      - name: Download verified npm tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-package-${{ github.sha }}
+          path: artifacts
+
+      - name: Resolve package metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          NAME="$(node -p "require('./package.json').name")"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "### $NAME@$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          node -e "const p=require('./package.json'); console.log('- ' + p.description); console.log('- License: ' + p.license); console.log('- Repository: ' + p.repository.url);" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate release description from package metadata and git log
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          DESCRIPTION="$(node -p "require('./package.json').description")"
+          # 上一个版本 tag（排除当前版本）；首次发布没有历史 tag 时使用全部提交。
+          PREV_TAG=$(git tag --list 'v*' --sort=-version:refname | grep -v "^$TAG$" | head -n 1 || true)
+          if [ -z "$PREV_TAG" ]; then
+            RANGE=""
+            FROM="the beginning"
+          else
+            RANGE="$PREV_TAG..HEAD"
+            FROM="$PREV_TAG"
+          fi
+          # tformat 会给最后一条提交也补换行，避免 while-read 丢掉无尾换行的根提交。
+          git log --pretty=tformat:'%s' $RANGE 2>/dev/null > /tmp/commits.txt
+          title() {
+            case "$1" in
+              feat) echo "Features";; fix) echo "Fixes";; docs) echo "Documentation";;
+              chore) echo "Chores";; refactor) echo "Refactors";; perf) echo "Performance";;
+              test) echo "Tests";; build) echo "Build";; ci) echo "CI";; style) echo "Style";;
+              revert) echo "Reverts";; *) echo "Other";;
+            esac
+          }
+          for k in feat fix docs chore refactor perf test build ci style revert other; do : > "/tmp/grp_$k.txt"; done
+          while IFS= read -r subject; do
+            [ -z "$subject" ] && continue
+            kind="other"
+            if [[ "$subject" =~ ^(feat|fix|docs|chore|refactor|perf|test|build|ci|style|revert)(\(.*\))?: ]]; then
+              kind="${BASH_REMATCH[1]}"
+            fi
+            printf '%s\n' "$subject" >> "/tmp/grp_$kind.txt"
+          done < /tmp/commits.txt
+          {
+            echo "# dsh-autotest v$VERSION"
+            echo
+            echo "> $DESCRIPTION"
+            echo
+            echo "## Install"
+            echo
+            echo '```bash'
+            echo "npm install dsh-autotest@$VERSION"
+            echo '```'
+            echo
+            echo "## Changes since $FROM"
+            echo
+            for kind in feat fix docs chore refactor perf test build ci style revert other; do
+              if [ -s "/tmp/grp_$kind.txt" ]; then
+                echo "### $(title "$kind")"
+                echo
+                sed -E -e 's/^[a-z]+(\([^)]*\))?:[[:space:]]*//' -e 's/^/- /' "/tmp/grp_$kind.txt"
+                echo
+              fi
+            done
+          } > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create annotated tag for this version
+        id: tag
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          DESCRIPTION="$(node -p "require('./package.json').description")"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists — leave it unchanged"
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "dsh-autotest v$VERSION — $DESCRIPTION"
+            git push origin "$TAG"
+            echo "Created annotated tag $TAG"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update GitHub Release with package description
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: dsh-autotest ${{ steps.meta.outputs.tag }}
+          body_path: release-notes.md
+          files: artifacts/dsh-autotest-*.tgz
+          fail_on_unmatched_files: true
+
+      - name: Check whether this version is already on npm
+        id: npmcheck
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if npm view "dsh-autotest@$VERSION" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "dsh-autotest@$VERSION already on npm — skipping publish"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "dsh-autotest@$VERSION not on npm — will publish"
+          fi
+
+      - name: Publish verified tarball to npm
+        if: steps.npmcheck.outputs.exists == 'false'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::缺少仓库 Secret NPM_TOKEN，未执行 npm publish"
+            exit 1
+          fi
+          # npm 11 会把不带 ./ 的 artifacts/... 解析成 GitHub 简写，必须显式使用本地路径。
+          TGZ="./$(ls -1 artifacts/dsh-autotest-*.tgz | head -n 1)"
+          npm publish "$TGZ" --access public --provenance --registry=https://registry.npmjs.org/
+          echo "- npm: https://www.npmjs.com/package/dsh-autotest/v/${{ steps.meta.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
