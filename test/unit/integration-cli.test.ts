@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
 import {
   INTEGRATION_CONFIG_PATH,
   PLATFORMS,
@@ -22,7 +23,12 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 const clients = Object.keys(PLATFORMS) as ClientId[];
-const options: IntegrationOptions = { clients, launcher: 'npx', skillContent: '# skill\n', version: '0.1.1' };
+const options: IntegrationOptions = {
+  clients,
+  launcher: 'npx',
+  skillContent: '# skill\n',
+  version: PLUGIN_VERSION,
+};
 
 describe('multi-client integration generator', () => {
   it('covers every requested client and deduplicates the shared .mcp.json', () => {
@@ -43,7 +49,8 @@ describe('multi-client integration generator', () => {
       '"mcp_bridge": true',
     );
     expect(renderMcpFile('opencode', options)).toContain('"type": "local"');
-    expect(renderMcpFile('claude', options)).toContain('"dsh-autotest@0.1.1"');
+    // 接入配置应跟随运行时常量版本，避免发布新版本后断言过期。
+    expect(renderMcpFile('claude', options)).toContain(`"dsh-autotest@${PLUGIN_VERSION}"`);
     expect(renderMcpFile('codex', { ...options, launcher: 'bin' })).toContain('command = "dsh-autotest"');
     expect(renderMcpFile('hermes', options)).toContain('mcp_servers:');
   });
@@ -63,7 +70,13 @@ describe('multi-client integration generator', () => {
         existing: { command: 'other' },
         'dsh-autotest': {
           command: 'npx',
-          args: ['-y', 'dsh-autotest@0.1.1', 'mcp-serve', '--config', '.dsh-autotest/config.json'],
+          args: [
+            '-y',
+            `dsh-autotest@${PLUGIN_VERSION}`,
+            'mcp-serve',
+            '--config',
+            '.dsh-autotest/config.json',
+          ],
         },
       },
     });
