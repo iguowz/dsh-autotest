@@ -26,6 +26,31 @@ desktop.ini
 .idea/
 .vscode/
 
+# Copyleft 或外部工具的源码/二进制/缓存绝不提交；仅审计声明与自有接口代码入库
+/copyleft/
+/third_party/
+/vendor/
+/.playwright/
+/ms-playwright/
+/.browsers/
+/.cache/ms-playwright/
+/playwright-report/
+/blob-report/
+/platform-tools/
+/adb/
+/.appium/
+/wda/
+*.apk
+*.aab
+*.ipa
+*.class
+*.jar
+*.aar
+*.exe
+*.dll
+*.so
+*.dylib
+
 # 本地文档按用户要求不纳入版本控制
 *.md
 /docs/

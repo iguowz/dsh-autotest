@@ -8,6 +8,7 @@
 - 运行/分发代码使用 MIT、Apache-2.0 等宽松许可；没有将弱 copyleft 代码打进 `dist` 或 npm tarball。
 - 安装图唯一弱 copyleft 为 `lightningcss@1.33.0` / `lightningcss-win32-x64-msvc`（MPL-2.0），来源为 devDependency `vite`/`vitest` 的 CSS 构建工具，仅在开发期使用，不随包发布，不与项目 MIT 许可证冲突。
 - 本项目自身代码与界面素材仍为 MIT；第三方保留其许可证，不改变其授权条件。
+- 外部通道工具 ADB、uiautodev、uiautomator2、Playwright Web、Android WebView CDP、Appium/WDA 的逐项审查见 [EXTERNAL_TOOL_LICENSES.md](EXTERNAL_TOOL_LICENSES.md)。
 
 ## 直接依赖
 

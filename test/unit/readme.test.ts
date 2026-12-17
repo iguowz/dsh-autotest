@@ -78,4 +78,38 @@ describe('bilingual README and project presentation', () => {
     expect(icon).not.toMatch(/<image|<use|href=|url\(/i);
     expect(icon).toContain('aria-label="DSH AutoTest"');
   });
+  it('documents every external channel license and ignores third-party binaries/copyleft material', () => {
+    const external = readFileSync(path.resolve('EXTERNAL_TOOL_LICENSES.md'), 'utf8');
+    const ignore = readFileSync(path.resolve('.gitignore'), 'utf8');
+    for (const token of [
+      'Android ADB',
+      'uiautodev',
+      'uiautomator2',
+      'Playwright Web',
+      'Android WebView CDP',
+      'Appium',
+      'WebDriverAgent',
+    ]) {
+      expect(external).toContain(token);
+    }
+    expect(external).toContain('Android SDK 软件许可协议');
+    expect(external).toContain('BSD-3-Clause');
+    expect(external).toContain('Apache-2.0');
+    for (const pattern of [
+      '/copyleft/',
+      '/third_party/',
+      '/vendor/',
+      '/.playwright/',
+      '/platform-tools/',
+      '*.apk',
+      '*.jar',
+      '*.exe',
+    ]) {
+      expect(ignore).toContain(pattern);
+    }
+    expect(readFileSync(path.resolve('LICENSE_AUDIT.md'), 'utf8')).toContain('EXTERNAL_TOOL_LICENSES.md');
+    expect(readFileSync(path.resolve('THIRD_PARTY_NOTICES.md'), 'utf8')).toContain(
+      'EXTERNAL_TOOL_LICENSES.md',
+    );
+  });
 });

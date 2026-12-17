@@ -36,6 +36,8 @@
 
 上述依赖的完整许可证文本随对应 npm 包分发；独立浏览器 vendor 仅内嵌 React/ReactDOM 与 scheduler 的压缩运行时代码，其 MIT 版权与许可文本随包保留在 `assets/licenses/`。项目未复制第三方字体文件、图标库或品牌素材进 `src/`、`assets/` 或 `icon.svg`。
 
+外部通道（ADB / uiautodev / uiautomator2 / Playwright 浏览器 / Android WebView CDP / Appium / WDA）不由本项目打包或再分发；逐项上游许可证、使用边界与再分发义务见 [EXTERNAL_TOOL_LICENSES.md](EXTERNAL_TOOL_LICENSES.md)。
+
 ## 使用与再分发注意
 
 - 项目不授予任何第三方商标、应用界面截图或真实设备数据的使用权；内置示意图不构成对任何第三方的背书。

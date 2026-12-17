@@ -2,6 +2,7 @@
 // 审计已安装上游包的许可证元数据：宽松许可通过，MPL-2.0 仅允许开发期 CSS 工具，其余需人工复核。
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const PERMISSIVE = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'BlueOak-1.0.0']);
 // MPL-2.0 是文件级弱 copyleft：仅用于 devDependency 构建工具，不进入发布 dist 的运行依赖闭包。
@@ -47,14 +48,29 @@ for (const item of found.values()) {
   problems.push(item);
 }
 const packages = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+// 防止 copyleft/外部工具源码、驱动与二进制被误纳入版本控制。
+const trackedProblems = [];
+try {
+  const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+  const forbiddenPath =
+    /^(node_modules|dist|coverage|test-results|artifacts|\.client-build|copyleft|third_party|vendor|\.playwright|ms-playwright|\.browsers|platform-tools|adb|wda)\//;
+  const forbiddenExt = /\.(?:apk|aab|ipa|class|jar|aar|exe|dll|so|dylib)$/i;
+  for (const file of tracked) {
+    if (forbiddenPath.test(file) || forbiddenExt.test(file)) trackedProblems.push(file);
+  }
+} catch {
+  // 无 Git 元数据的发布 tarball 中无法做 tracked 检查；不把它写成已通过。
+  trackedProblems.push('git metadata unavailable');
+}
 if (process.argv.includes('--json')) {
   console.log(
     JSON.stringify(
       {
-        ok: problems.length === 0,
+        ok: problems.length === 0 && trackedProblems.length === 0,
         total: packages.length,
         counts: Object.fromEntries([...counts].sort()),
         problems,
+        trackedProblems,
       },
       null,
       2,
@@ -68,6 +84,11 @@ if (process.argv.includes('--json')) {
     console.error(
       `未批准的许可证元数据: ${problems.map((p) => `${p.name}@${p.version} (${p.license})`).join(', ')}`,
     );
-  else console.log('OK: no unreviewed license expressions; no GPL/AGPL/SSPL in installed graph.');
+  if (trackedProblems.length > 0)
+    console.error(`禁止入库的 copyleft/外部工具文件: ${trackedProblems.join(', ')}`);
+  else
+    console.log(
+      'OK: no unreviewed license expressions; no GPL/AGPL/SSPL in installed graph; no forbidden tracked binaries/vendor files.',
+    );
 }
-process.exitCode = problems.length === 0 ? 0 : 1;
+process.exitCode = problems.length === 0 && trackedProblems.length === 0 ? 0 : 1;

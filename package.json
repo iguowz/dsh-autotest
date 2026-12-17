@@ -46,7 +46,8 @@
     "assets/licenses/*.txt",
     "skills/dsh-autotest/SKILL.md",
     "THIRD_PARTY_NOTICES.md",
-    "LICENSE_AUDIT.md"
+    "LICENSE_AUDIT.md",
+    "EXTERNAL_TOOL_LICENSES.md"
   ],
   "dsh": {
     "bundle": {
