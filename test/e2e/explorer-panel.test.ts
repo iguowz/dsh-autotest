@@ -1727,6 +1727,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         null,
         { timeout: 12_000 },
       );
+      // 单个记忆导出：真实下载 CSV，包含当前生效的已脱敏记忆数据与命中计数。
+      const memoryDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-memories"]').first().selectOption('csv');
+      const memoryCsv = readFileSync((await (await memoryDownload).path())!, 'utf8');
+      assert.ok(memoryCsv.includes('login_submit_v2'));
+      assert.ok(memoryCsv.includes('提交登录'));
+      assert.ok(memoryCsv.includes('"1"') || memoryCsv.includes(',1,'));
       await page
         .locator('.at-memoryItem[data-memory-key="login_submit_v2"]')
         .getByRole('button', { name: '删除', exact: true })
@@ -1745,6 +1752,21 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForSelector('.at-chart', { timeout: 10_000 });
       const chartPanelText = await page.locator('.at-chartPanel').innerText();
       assert.ok(chartPanelText.includes('100%'));
+      // 批量报告导出与单个 HTML 分享（无文件分享能力时降级为下载同一份离线 HTML）。
+      const reportsDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-reports-batch"]').selectOption('json');
+      const reportsFetch = JSON.parse(readFileSync((await (await reportsDownload).path())!, 'utf8')) as {
+        generator: string;
+        tables: Array<{ rows: Array<{ case_id: string }> }>;
+      };
+      assert.equal(reportsFetch.generator, 'dsh-autotest');
+      assert.ok((reportsFetch.tables[0]?.rows.length ?? 0) >= 1);
+      const shareDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-reports"]').first().selectOption('share');
+      const sharedHtml = readFileSync((await (await shareDownload).path())!, 'utf8');
+      assert.ok(sharedHtml.includes('<!doctype html>'));
+      assert.ok(sharedHtml.includes('dsh-autotest'));
+      assert.ok(!sharedHtml.includes('<script'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'), null, {
         timeout: 10_000,
       });
@@ -1981,6 +2003,11 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForSelector('.at-templateCard', { timeout: 10_000 });
       assert.ok((await page.locator('.at-templateCard').innerText()).includes('快速巡检'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'));
+      const casesDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-cases-batch"]').selectOption('excel');
+      const casesExcel = readFileSync((await (await casesDownload).path())!, 'utf8');
+      assert.ok(casesExcel.includes('<?mso-application progid="Excel.Sheet"?>'));
+      assert.ok(casesExcel.includes('E2E 长时任务'));
 
       // 用例库 CRUD：新增 → 编辑 → 非法 DSL 拒绝且不覆盖 → 二次确认删除。
       await page.getByRole('button', { name: /新增用例/ }).click();

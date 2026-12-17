@@ -23,6 +23,13 @@ import {
 } from './inspector-model';
 import { PerformanceChart } from './performance-chart';
 import {
+  buildExport,
+  exportFilename,
+  type ExportDocument,
+  type ExportFormat,
+  type ExportTable,
+} from './collection-export';
+import {
   PERFORMANCE_CSV_MIME,
   PERFORMANCE_JSON_MIME,
   buildPerformanceCsv,
@@ -895,6 +902,16 @@ const zh: LocaleDict = {
   'auto.info.exportJson': '导出 JSON',
   'auto.info.exported': '已导出 {filename}',
   'auto.info.exportFailed': '导出失败：{message}',
+  'auto.export.html': 'HTML',
+  'auto.export.csv': 'CSV',
+  'auto.export.excel': 'Excel',
+  'auto.export.json': 'JSON',
+  'auto.export.share': '分享 HTML',
+  'auto.export.single': '导出本条…',
+  'auto.export.batch': '批量导出当前列表',
+  'auto.export.shareTitle': 'dsh-autotest 分享',
+  'auto.export.shareFallback': '当前浏览器不支持文件分享，已下载 HTML 文件，可手动发送。',
+  'auto.export.shared': '已调用系统分享：{filename}',
   'auto.info.chartTitle': '性能趋势图',
   'auto.info.chartHint': '折线只使用真实样本；超出点数预算时按时间桶聚合，不插值、不补零。',
   'auto.info.chartEmpty': '暂无真实采样，开始采集后自动绘制',
@@ -1737,6 +1754,17 @@ const en: LocaleDict = {
   'auto.info.exportJson': 'Export JSON',
   'auto.info.exported': 'Exported {filename}',
   'auto.info.exportFailed': 'Export failed: {message}',
+  'auto.export.html': 'HTML',
+  'auto.export.csv': 'CSV',
+  'auto.export.excel': 'Excel',
+  'auto.export.json': 'JSON',
+  'auto.export.share': 'Share HTML',
+  'auto.export.single': 'Export this…',
+  'auto.export.batch': 'Export visible list',
+  'auto.export.shareTitle': 'dsh-autotest share',
+  'auto.export.shareFallback':
+    'File sharing is unavailable in this browser; the HTML file was downloaded for manual sharing.',
+  'auto.export.shared': 'System share opened: {filename}',
   'auto.info.chartTitle': 'Performance charts',
   'auto.info.chartHint':
     'Lines use real samples only; beyond the point budget they are bucket-aggregated without interpolation or invented zeros.',
@@ -8170,27 +8198,208 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     );
   };
 
+  const reportTable = (items: readonly CaseSummary[]): ExportTable => ({
+    title: t('auto.reports.title'),
+    columns: [
+      { key: 'case_id', label: 'case_id' },
+      { key: 'case_name_safe', label: 'name' },
+      { key: 'status', label: 'status' },
+      { key: 'finish_reason', label: 'finish_reason' },
+      { key: 'started_at', label: 'started_at' },
+      { key: 'finished_at', label: 'finished_at' },
+      { key: 'duration_ms', label: 'duration_ms' },
+      { key: 'evidence_status', label: 'evidence_status' },
+    ],
+    rows: items.map((item) => ({
+      ...item,
+      duration_ms: item.finished_at === null ? null : Math.max(0, item.finished_at - item.started_at),
+    })),
+  });
+  const memoryTable = (items: readonly MemoryItemView[]): ExportTable => ({
+    title: t('auto.memory.title'),
+    columns: [
+      { key: 'memory_key', label: 'memory_key' },
+      { key: 'role', label: 'role' },
+      { key: 'label', label: 'label' },
+      { key: 'app', label: 'app' },
+      { key: 'page', label: 'page' },
+      { key: 'frame_path', label: 'frame_path' },
+      { key: 'hits', label: 'hits' },
+      { key: 'misses', label: 'misses' },
+      { key: 'quarantined', label: 'quarantined' },
+      { key: 'last_usage_at', label: 'last_used_at' },
+      { key: 'last_failure_reason', label: 'last_failure_reason' },
+    ],
+    rows: items.map((item) => ({
+      memory_key: item.memory_key,
+      role: item.role,
+      label: item.label,
+      app: item.context.app,
+      page: item.context.page,
+      frame_path: item.context.frame_path.join('/'),
+      hits: item.hits,
+      misses: item.misses ?? 0,
+      quarantined: item.quarantined === true,
+      last_used_at: item.last_used_at,
+      last_failure_reason: item.last_failure_reason ?? null,
+    })),
+  });
+  const finishDownload = (doc: ExportDocument, format: ExportFormat, filename: string): void => {
+    const output = buildExport(doc, format);
+    downloadTextFile(filename, output.text, output.mime);
+    setNotice({ kind: 'success', text: t('auto.info.exported', { filename }) });
+  };
+  const shareHtml = async (doc: ExportDocument, filename: string): Promise<void> => {
+    const html = buildExport(doc, 'html');
+    try {
+      const file = new File([html.text], filename, { type: html.mime });
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] }) === true) {
+        await navigator.share({ files: [file], title: doc.title });
+        setNotice({ kind: 'success', text: t('auto.export.shared', { filename }) });
+        return;
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      // 分享被宿主禁用时降级为下载同一份自包含 HTML，不丢失内容。
+    }
+    downloadTextFile(filename, html.text, html.mime);
+    setNotice({ kind: 'success', text: t('auto.export.shareFallback') });
+  };
+  const exportReports = (items: readonly CaseSummary[], format: ExportFormat | 'share'): void => {
+    if (items.length === 0) return;
+    const now = Date.now();
+    const doc: ExportDocument = {
+      title: t('auto.reports.title'),
+      subtitle: t('auto.reports.sub'),
+      generatedAt: now,
+      tables: [reportTable(items)],
+    };
+    try {
+      if (format === 'share') {
+        void shareHtml(doc, exportFilename('reports', 'share', items.length, now));
+      } else {
+        finishDownload(doc, format, exportFilename('reports', format, items.length, now));
+      }
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: t('auto.info.exportFailed', { message: error instanceof Error ? error.message : 'error' }),
+      });
+    }
+  };
+  const exportMemories = (items: readonly MemoryItemView[], format: ExportFormat): void => {
+    if (items.length === 0) return;
+    const now = Date.now();
+    const doc: ExportDocument = {
+      title: t('auto.memory.title'),
+      subtitle: t('auto.memory.sub'),
+      generatedAt: now,
+      tables: [memoryTable(items)],
+    };
+    try {
+      finishDownload(doc, format, exportFilename('memories', format, items.length, now));
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: t('auto.info.exportFailed', { message: error instanceof Error ? error.message : 'error' }),
+      });
+    }
+  };
+  const exportCaseDefinitions = async (
+    items: readonly CaseDefinitionSummary[],
+    format: ExportFormat | 'share',
+  ): Promise<void> => {
+    if (items.length === 0) return;
+    try {
+      const details = await Promise.all(items.map((item) => api.getCaseDefinition(item.definition_id)));
+      const now = Date.now();
+      const table: ExportTable = {
+        title: t('auto.cases.title'),
+        columns: [
+          { key: 'definition_id', label: 'definition_id' },
+          { key: 'name', label: 'name' },
+          { key: 'description', label: 'description' },
+          { key: 'target', label: 'target' },
+          { key: 'step_count', label: 'step_count' },
+          { key: 'revision', label: 'revision' },
+          { key: 'updated_at', label: 'updated_at' },
+          { key: 'dsl', label: 'dsl' },
+        ],
+        rows: details.map((detail) => ({
+          definition_id: detail.definition_id,
+          name: detail.name,
+          description: detail.description,
+          target: detail.target,
+          step_count: detail.step_count,
+          revision: detail.revision,
+          updated_at: detail.updated_at,
+          dsl: detail.dsl,
+        })),
+      };
+      const doc: ExportDocument = {
+        title: t('auto.cases.title'),
+        subtitle: t('auto.envLocal'),
+        generatedAt: now,
+        tables: [table],
+      };
+      if (format === 'share') {
+        await shareHtml(doc, exportFilename('cases', 'share', items.length, now));
+      } else {
+        finishDownload(doc, format, exportFilename('cases', format, items.length, now));
+      }
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: t('auto.info.exportFailed', { message: error instanceof Error ? error.message : 'error' }),
+      });
+    }
+  };
+  const exportMenu = (
+    kind: 'cases' | 'reports' | 'memories',
+    onPick: (format: ExportFormat | 'share') => void,
+  ): unknown => (
+    <select
+      className="at-btnSmall"
+      aria-label={t('auto.export.single')}
+      data-testid={`autotest-export-${kind}`}
+      value=""
+      onChange={(event: { currentTarget: { value: string } }) => {
+        const value = event.currentTarget.value;
+        if (value !== '') onPick(value as ExportFormat | 'share');
+      }}
+    >
+      <option value="">{t('auto.export.single')}</option>
+      <option value="html">{t('auto.export.html')}</option>
+      <option value="csv">{t('auto.export.csv')}</option>
+      <option value="excel">{t('auto.export.excel')}</option>
+      <option value="json">{t('auto.export.json')}</option>
+      {kind !== 'memories' && <option value="share">{t('auto.export.share')}</option>}
+    </select>
+  );
+
   const renderCaseRow = (item: CaseSummary): unknown => {
     const started = toEpochMs(item.started_at);
     const duration = durationOfCase(item);
     return (
-      <button
-        key={item.case_id}
-        type="button"
-        className={`at-caseItem ${evidenceOpen && selectedCaseId === item.case_id ? 'isSelected' : ''}`}
-        onClick={() => openEvidence(item.case_id)}
-      >
-        <span className={`at-caseDot at-caseDot-${item.status}`} aria-hidden="true" />
-        <span className="at-caseMain">
-          <span className="at-caseName">{item.case_name_safe || item.case_id}</span>
-          <span className="at-caseMeta">
-            {formatDateTime(started ?? item.started_at)}
-            {duration !== null ? ` · ${formatMs(duration)}` : ''}
+      <div key={item.case_id} className="at-inlineActions at-caseRowActions">
+        <button
+          type="button"
+          className={`at-caseItem ${evidenceOpen && selectedCaseId === item.case_id ? 'isSelected' : ''}`}
+          onClick={() => openEvidence(item.case_id)}
+        >
+          <span className={`at-caseDot at-caseDot-${item.status}`} aria-hidden="true" />
+          <span className="at-caseMain">
+            <span className="at-caseName">{item.case_name_safe || item.case_id}</span>
+            <span className="at-caseMeta">
+              {formatDateTime(started ?? item.started_at)}
+              {duration !== null ? ` · ${formatMs(duration)}` : ''}
+            </span>
           </span>
-        </span>
-        <span className={`at-caseBadge at-caseBadge-${item.status}`}>{t(caseStatusKey(item.status))}</span>
-        <span className="at-muted at-small">{t('auto.reports.openEvidence')} →</span>
-      </button>
+          <span className={`at-caseBadge at-caseBadge-${item.status}`}>{t(caseStatusKey(item.status))}</span>
+          <span className="at-muted at-small">{t('auto.reports.openEvidence')} →</span>
+        </button>
+        {exportMenu('reports', (format) => exportReports([item], format))}
+      </div>
     );
   };
 
@@ -8744,6 +8953,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <h2 className="at-h2">{t('auto.reports.title')}</h2>
             <p className="at-pageSub">{t('auto.reports.sub')}</p>
           </div>
+          <select
+            className="at-btnSmall"
+            aria-label={t('auto.export.batch')}
+            data-testid="autotest-export-reports-batch"
+            value=""
+            disabled={visibleCases.length === 0}
+            onChange={(event: { currentTarget: { value: string } }) => {
+              const format = event.currentTarget.value;
+              if (format !== '') exportReports(visibleCases, format as ExportFormat | 'share');
+            }}
+          >
+            <option value="">{t('auto.export.batch')}</option>
+            <option value="html">{t('auto.export.html')}</option>
+            <option value="csv">{t('auto.export.csv')}</option>
+            <option value="excel">{t('auto.export.excel')}</option>
+            <option value="json">{t('auto.export.json')}</option>
+            <option value="share">{t('auto.export.share')}</option>
+          </select>
         </div>
         <div className="at-reportStats">
           <div className="at-miniStat">
@@ -8856,14 +9083,33 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <h2 className="at-h2">{t('auto.memory.title')}</h2>
             <p className="at-pageSub">{t('auto.memory.sub')}</p>
           </div>
-          <button
-            type="button"
-            className="at-btn at-btnPrimary"
-            onClick={() => openMemoryEditor()}
-            disabled={memoryTargetId.length === 0 || memoryData === null || memorySaving}
-          >
-            ＋ {t('auto.memory.add')}
-          </button>
+          <div className="at-inlineActions">
+            <select
+              className="at-btnSmall"
+              aria-label={t('auto.export.batch')}
+              data-testid="autotest-export-memories-batch"
+              value=""
+              disabled={memoryItems.length === 0}
+              onChange={(event: { currentTarget: { value: string } }) => {
+                const format = event.currentTarget.value;
+                if (format !== '') exportMemories(memoryItems, format as ExportFormat);
+              }}
+            >
+              <option value="">{t('auto.export.batch')}</option>
+              <option value="html">{t('auto.export.html')}</option>
+              <option value="csv">{t('auto.export.csv')}</option>
+              <option value="excel">{t('auto.export.excel')}</option>
+              <option value="json">{t('auto.export.json')}</option>
+            </select>
+            <button
+              type="button"
+              className="at-btn at-btnPrimary"
+              onClick={() => openMemoryEditor()}
+              disabled={memoryTargetId.length === 0 || memoryData === null || memorySaving}
+            >
+              ＋ {t('auto.memory.add')}
+            </button>
+          </div>
         </div>
         <section className="at-panel at-memoryToolbar">
           <div className="at-formGrid">
@@ -9259,6 +9505,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       )}
                     </div>
                     <div className="at-inlineActions at-caseDefActions">
+                      {exportMenu('memories', (format) => exportMemories([item], format as ExportFormat))}
                       <button
                         type="button"
                         className="at-btnSmall"
@@ -9739,6 +9986,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <h2 className="at-h2">{t('auto.cases.title')}</h2>
             <p className="at-pageSub">{t('auto.cases.sub')}</p>
           </div>
+          <select
+            className="at-btnSmall"
+            aria-label={t('auto.export.batch')}
+            data-testid="autotest-export-cases-batch"
+            value=""
+            disabled={caseDefs.length === 0}
+            onChange={(event: { currentTarget: { value: string } }) => {
+              const format = event.currentTarget.value;
+              if (format !== '') void exportCaseDefinitions(caseDefs, format as ExportFormat | 'share');
+            }}
+          >
+            <option value="">{t('auto.export.batch')}</option>
+            <option value="html">{t('auto.export.html')}</option>
+            <option value="csv">{t('auto.export.csv')}</option>
+            <option value="excel">{t('auto.export.excel')}</option>
+            <option value="json">{t('auto.export.json')}</option>
+            <option value="share">{t('auto.export.share')}</option>
+          </select>
         </div>
         <section className="at-panel at-caseLibraryPanel">
           <div className="at-panelHead">
@@ -9855,6 +10120,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {definition.description && <span className="at-caseMeta">{definition.description}</span>}
                   </div>
                   <div className="at-inlineActions at-caseDefActions">
+                    {exportMenu('cases', (format) => void exportCaseDefinitions([definition], format))}
                     <button
                       type="button"
                       className="at-btnSmall at-btnSmallPrimary"
