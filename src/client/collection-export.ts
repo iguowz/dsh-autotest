@@ -3,6 +3,8 @@ export type ExportFormat = 'json' | 'csv' | 'excel' | 'html';
 export interface ExportColumn {
   key: string;
   label: string;
+  /** 长代码块在 HTML 中使用独立等宽代码区，避免挤压其他列。 */
+  format?: 'code';
 }
 export interface ExportTable {
   title: string;
@@ -74,22 +76,53 @@ export function buildExcelExport(doc: ExportDocument): string {
   return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="title"><Font ss:Bold="1" ss:Size="14"/></Style><Style ss:ID="header"><Font ss:Bold="1"/><Interior ss:Color="#EFF6FF" ss:Pattern="Solid"/></Style></Styles>${worksheet}</Workbook>`;
 }
 export function buildHtmlExport(doc: ExportDocument): string {
+  const visualLength = (value: string): number =>
+    [...value].reduce((total, char) => total + (char.codePointAt(0)! > 0x2e80 ? 2 : 1), 0);
+  const widthOf = (table: ExportTable, column: ExportColumn): number => {
+    let longest = visualLength(column.label);
+    for (const row of table.rows) {
+      for (const line of text(row[column.key]).split(/\r?\n/).slice(0, 4)) {
+        longest = Math.max(longest, visualLength(line));
+      }
+    }
+    return Math.max(88, Math.min(420, longest * 7.5 + 28));
+  };
   const sections = doc.tables
-    .map(
-      (table) =>
-        `<section><h2>${xml(table.title)}</h2><div class="table-wrap"><table><thead><tr>${table.columns.map((column) => `<th scope="col">${xml(column.label)}</th>`).join('')}</tr></thead><tbody>${
-          table.rows.length === 0
-            ? `<tr><td colspan="${table.columns.length}">No records</td></tr>`
-            : table.rows
-                .map(
-                  (row) =>
-                    `<tr>${table.columns.map((column) => `<td>${xml(row[column.key])}</td>`).join('')}</tr>`,
-                )
-                .join('')
-        }</tbody></table></div></section>`,
-    )
+    .map((table) => {
+      const regular = table.columns.filter((column) => column.format !== 'code');
+      const codeColumns = table.columns.filter((column) => column.format === 'code');
+      const width = regular.reduce((sum, column) => sum + widthOf(table, column), 0);
+      const grid =
+        regular.length === 0
+          ? ''
+          : `<div class="table-wrap"><table style="width:${width}px"><colgroup>${regular
+              .map((column) => `<col style="width:${widthOf(table, column)}px">`)
+              .join(
+                '',
+              )}</colgroup><thead><tr>${regular.map((column) => `<th scope="col">${xml(column.label)}</th>`).join('')}</tr></thead><tbody>${
+              table.rows.length === 0
+                ? `<tr><td colspan="${regular.length}">No records</td></tr>`
+                : table.rows
+                    .map(
+                      (row) =>
+                        `<tr>${regular.map((column) => `<td>${xml(text(row[column.key]))}</td>`).join('')}</tr>`,
+                    )
+                    .join('')
+            }</tbody></table></div>`;
+      // 长 DSL 等代码字段放在表格下方全宽展示，避免右侧列被横向滚动裁切或挤压。
+      const codeBlocks = table.rows
+        .flatMap((row) =>
+          codeColumns.map((column) => {
+            const nameColumn = regular.find((candidate) => candidate.key === 'name') ?? regular[0];
+            const name = nameColumn !== undefined ? text(row[nameColumn.key]) : table.title;
+            return `<details class="code-block" open><summary>${xml(column.label)} · ${xml(name)}</summary><pre>${xml(text(row[column.key]))}</pre></details>`;
+          }),
+        )
+        .join('');
+      return `<section><h2>${xml(table.title)}</h2>${grid}${codeBlocks}</section>`;
+    })
     .join('');
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(doc.title)}</title><style>body{margin:0;background:#f8fafc;color:#0f172a;font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:1280px;margin:0 auto;padding:32px 24px}h1{margin:0 0 6px;font-size:24px}.sub{color:#475569;margin:0 0 6px}.meta{color:#64748b;font-size:12px;margin-bottom:24px}section{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin:0 0 18px;box-shadow:0 1px 2px rgba(15,23,42,.04)}h2{margin:0 0 12px;font-size:16px}.table-wrap{overflow-x:auto}table{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto;font-size:12.5px}th,td{padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}td{min-width:64px;max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#eff6ff;color:#1e3a8a;font-weight:650;white-space:nowrap;position:sticky;top:0}footer{color:#64748b;font-size:12px;text-align:center;margin-top:24px}@media print{body{background:#fff}main{padding:0}section{break-inside:avoid;box-shadow:none}th{position:static}table{min-width:0;width:100%}td{max-width:none}}</style></head><body><main><h1>${xml(doc.title)}</h1>${doc.subtitle ? `<p class="sub">${xml(doc.subtitle)}</p>` : ''}<p class="meta">dsh-autotest · ${xml(new Date(doc.generatedAt).toISOString())} · redacted export</p>${sections}<footer>Generated by dsh-autotest · self-contained offline HTML</footer></main></body></html>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xml(doc.title)}</title><style>body{margin:0;background:#f8fafc;color:#0f172a;font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:1280px;margin:0 auto;padding:32px 24px}h1{margin:0 0 6px;font-size:24px}.sub{color:#475569;margin:0 0 6px}.meta{color:#64748b;font-size:12px;margin-bottom:24px}section{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin:0 0 18px;box-shadow:0 1px 2px rgba(15,23,42,.04)}h2{margin:0 0 12px;font-size:16px}.table-wrap{overflow-x:auto}table{border-collapse:collapse;table-layout:fixed;font-size:12.5px}th,td{padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}td{white-space:pre-wrap;overflow-wrap:anywhere}th{background:#eff6ff;color:#1e3a8a;font-weight:650;white-space:nowrap}.code-block{margin:12px 0 0;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;overflow:hidden}.code-block summary{cursor:pointer;padding:8px 12px;color:#1d4ed8;font-size:12px;font-weight:600}.code-block pre{margin:0;padding:12px;border-top:1px solid #e2e8f0;background:#fff;overflow:auto;white-space:pre;font:12px/1.55 ui-monospace,monospace}footer{color:#64748b;font-size:12px;text-align:center;margin-top:24px}@media print{body{background:#fff}main{padding:0}section{break-inside:avoid;box-shadow:none}table{width:100%!important}.code-block pre{white-space:pre-wrap}}</style></head><body><main><h1>${xml(doc.title)}</h1>${doc.subtitle ? `<p class="sub">${xml(doc.subtitle)}</p>` : ''}<p class="meta">dsh-autotest · ${xml(new Date(doc.generatedAt).toISOString())} · redacted export</p>${sections}<footer>Generated by dsh-autotest · self-contained offline HTML</footer></main></body></html>`;
 }
 export function buildExport(
   doc: ExportDocument,
@@ -111,14 +144,17 @@ export function exportFilename(
   format: ExportFormat | 'share',
   count: number,
   now: number,
+  variant = '',
 ): string {
   const stamp = new Date(now)
     .toISOString()
     .replace(/[-:]/g, '')
     .replace(/\.\d+Z$/, 'Z');
   const scope = count === 1 ? 'item' : `batch-${count}`;
-  return `dsh-autotest-${kind}-${scope}-${stamp}.${format === 'excel' ? 'xls' : format === 'share' ? 'html' : format}`;
+  const suffix = variant === '' ? '' : `-${variant}`;
+  return `dsh-autotest-${kind}-${scope}${suffix}-${stamp}.${format === 'excel' ? 'xls' : format === 'share' ? 'html' : format}`;
 }
+
 export function selectExportRows<T>(
   items: readonly T[],
   selectedIds: ReadonlySet<string>,

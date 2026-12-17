@@ -909,6 +909,7 @@ const zh: LocaleDict = {
   'auto.export.share': '分享 HTML',
   'auto.export.single': '导出本条…',
   'auto.export.batch': '批量导出当前列表',
+  'auto.export.simpleLabel': '简版报告',
   'auto.export.shareTitle': 'dsh-autotest 分享',
   'auto.export.shareFallback': '当前浏览器不支持文件分享，已下载 HTML 文件，可手动发送。',
   'auto.export.shared': '已调用系统分享：{filename}',
@@ -1761,6 +1762,7 @@ const en: LocaleDict = {
   'auto.export.share': 'Share HTML',
   'auto.export.single': 'Export this…',
   'auto.export.batch': 'Export visible list',
+  'auto.export.simpleLabel': 'Summary report',
   'auto.export.shareTitle': 'dsh-autotest share',
   'auto.export.shareFallback':
     'File sharing is unavailable in this browser; the HTML file was downloaded for manual sharing.',
@@ -8366,26 +8368,39 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const exportReportViews = async (
     views: readonly EvidenceView[],
     format: ExportFormat | 'share',
+    simple = false,
   ): Promise<void> => {
     if (views.length === 0) return;
     const now = Date.now();
+    const overviewTable = evidenceTables(views[0]!, false)[0]!;
+    // 简版只保留每份报告一行概览；批量时合并为一张表，便于快速浏览与转发。
+    const tables: ExportTable[] = simple
+      ? [
+          {
+            title: t('auto.reports.title'),
+            columns: overviewTable.columns,
+            rows: views.flatMap((view) => evidenceTables(view, false)[0]!.rows),
+          },
+        ]
+      : views.flatMap((view) => evidenceTables(view, views.length > 1));
     const doc: ExportDocument = {
       title:
         views.length === 1
-          ? `${views[0]!.name ?? views[0]!.case_id}`
-          : `${t('auto.reports.title')} · ${views.length}`,
+          ? `${views[0]!.name ?? views[0]!.case_id}${simple ? ` · ${t('auto.export.simpleLabel')}` : ''}`
+          : `${t('auto.reports.title')}${simple ? ` · ${t('auto.export.simpleLabel')}` : ''} · ${views.length}`,
       subtitle:
         views.length === 1
           ? t('auto.reports.evidenceVerified', { count: views[0]!.integrity?.checked ?? 0 })
           : t('auto.reports.sub'),
       generatedAt: now,
-      tables: views.flatMap((view) => evidenceTables(view, views.length > 1)),
+      tables,
     };
     try {
+      const variant = simple ? 'simple' : '';
       if (format === 'share') {
-        await shareHtml(doc, exportFilename('reports', 'share', views.length, now));
+        await shareHtml(doc, exportFilename('reports', 'share', views.length, now, variant));
       } else {
-        finishDownload(doc, format, exportFilename('reports', format, views.length, now));
+        finishDownload(doc, format, exportFilename('reports', format, views.length, now, variant));
       }
     } catch (error) {
       setNotice({
@@ -8397,6 +8412,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const exportReports = async (
     items: readonly CaseSummary[],
     format: ExportFormat | 'share',
+    simple = false,
   ): Promise<void> => {
     if (items.length === 0) return;
     try {
@@ -8415,7 +8431,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         }
       });
       await Promise.all(workers);
-      await exportReportViews(views, format);
+      await exportReportViews(views, format, simple);
     } catch (error) {
       setNotice({
         kind: 'error',
@@ -8486,7 +8502,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           { key: 'step_count', label: 'step_count' },
           { key: 'revision', label: 'revision' },
           { key: 'updated_at', label: 'updated_at' },
-          { key: 'dsl', label: 'dsl' },
+          { key: 'dsl', label: 'dsl', format: 'code' },
         ],
         rows: [
           ...builtinRows,
@@ -8524,6 +8540,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const exportMenu = (
     kind: 'cases' | 'reports' | 'memories',
     onPick: (format: ExportFormat | 'share') => void,
+    onSimple?: (format: ExportFormat | 'share') => void,
   ): unknown => (
     <select
       className="at-btnSmall"
@@ -8532,7 +8549,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       value=""
       onChange={(event: { currentTarget: { value: string } }) => {
         const value = event.currentTarget.value;
-        if (value !== '') onPick(value as ExportFormat | 'share');
+        if (value.startsWith('simple:')) {
+          onSimple?.(value.slice('simple:'.length) as ExportFormat | 'share');
+        } else if (value !== '') {
+          onPick(value as ExportFormat | 'share');
+        }
       }}
     >
       <option value="">{t('auto.export.single')}</option>
@@ -8541,6 +8562,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       <option value="excel">{t('auto.export.excel')}</option>
       <option value="json">{t('auto.export.json')}</option>
       {kind !== 'memories' && <option value="share">{t('auto.export.share')}</option>}
+      {kind === 'reports' && (
+        <optgroup label={t('auto.export.simpleLabel')}>
+          <option value="simple:html">
+            {t('auto.export.simpleLabel')} · {t('auto.export.html')}
+          </option>
+          <option value="simple:csv">
+            {t('auto.export.simpleLabel')} · {t('auto.export.csv')}
+          </option>
+          <option value="simple:excel">
+            {t('auto.export.simpleLabel')} · {t('auto.export.excel')}
+          </option>
+          <option value="simple:json">
+            {t('auto.export.simpleLabel')} · {t('auto.export.json')}
+          </option>
+          <option value="simple:share">
+            {t('auto.export.simpleLabel')} · {t('auto.export.share')}
+          </option>
+        </optgroup>
+      )}
     </select>
   );
 
@@ -8565,7 +8605,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           <span className={`at-caseBadge at-caseBadge-${item.status}`}>{t(caseStatusKey(item.status))}</span>
           <span className="at-muted at-small">{t('auto.reports.openEvidence')} →</span>
         </button>
-        {exportMenu('reports', (format) => exportReports([item], format))}
+        {exportMenu(
+          'reports',
+          (format) => void exportReports([item], format),
+          (format) => void exportReports([item], format, true),
+        )}
       </div>
     );
   };
@@ -9039,7 +9083,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <p className="at-pageSub at-mono">{evidence.case_id}</p>
                 </div>
                 <div className="at-inlineActions">
-                  {exportMenu('reports', (format) => void exportReportViews([evidence], format))}
+                  {exportMenu(
+                    'reports',
+                    (format) => void exportReportViews([evidence], format),
+                    (format) => void exportReportViews([evidence], format, true),
+                  )}
                   <span className={`at-badge ${evidence.complete ? 'at-status-passed' : 'at-status-failed'}`}>
                     {evidence.complete
                       ? t('auto.reports.evidenceComplete')
@@ -9129,7 +9177,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             disabled={visibleCases.length === 0}
             onChange={(event: { currentTarget: { value: string } }) => {
               const format = event.currentTarget.value;
-              if (format !== '') exportReports(visibleCases, format as ExportFormat | 'share');
+              if (format.startsWith('simple:')) {
+                void exportReports(
+                  visibleCases,
+                  format.slice('simple:'.length) as ExportFormat | 'share',
+                  true,
+                );
+              } else if (format !== '') {
+                void exportReports(visibleCases, format as ExportFormat | 'share');
+              }
             }}
           >
             <option value="">{t('auto.export.batch')}</option>
@@ -9138,6 +9194,23 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <option value="excel">{t('auto.export.excel')}</option>
             <option value="json">{t('auto.export.json')}</option>
             <option value="share">{t('auto.export.share')}</option>
+            <optgroup label={t('auto.export.simpleLabel')}>
+              <option value="simple:html">
+                {t('auto.export.simpleLabel')} · {t('auto.export.html')}
+              </option>
+              <option value="simple:csv">
+                {t('auto.export.simpleLabel')} · {t('auto.export.csv')}
+              </option>
+              <option value="simple:excel">
+                {t('auto.export.simpleLabel')} · {t('auto.export.excel')}
+              </option>
+              <option value="simple:json">
+                {t('auto.export.simpleLabel')} · {t('auto.export.json')}
+              </option>
+              <option value="simple:share">
+                {t('auto.export.simpleLabel')} · {t('auto.export.share')}
+              </option>
+            </optgroup>
           </select>
         </div>
         <div className="at-reportStats">

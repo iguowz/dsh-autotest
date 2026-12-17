@@ -1735,6 +1735,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(memoryCsv.includes('login_submit_v2'));
       assert.ok(memoryCsv.includes('提交登录'));
       assert.ok(memoryCsv.includes('"1"') || memoryCsv.includes(',1,'));
+      const memoryHtmlDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-memories"]').first().selectOption('html');
+      const memoryHtml = readFileSync((await (await memoryHtmlDownload).path())!, 'utf8');
+      assert.ok(memoryHtml.includes('table-layout:fixed'));
+      assert.ok(memoryHtml.includes('<colgroup>'));
+      assert.ok(memoryHtml.includes('login_submit_v2'));
+      assert.ok(!memoryHtml.includes('<script'));
       await page
         .locator('.at-memoryItem[data-memory-key="login_submit_v2"]')
         .getByRole('button', { name: '删除', exact: true })
@@ -1781,6 +1788,17 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(!sharedHtml.includes('<script'));
       assert.ok(sharedHtml.includes('证据详情'));
       assert.ok(sharedHtml.includes('证据附件'));
+      const simpleDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-reports"]').first().selectOption('simple:json');
+      const simple = JSON.parse(readFileSync((await (await simpleDownload).path())!, 'utf8')) as {
+        title: string;
+        tables: Array<{ columns: Array<{ key: string }>; rows: unknown[] }>;
+      };
+      assert.equal(simple.tables.length, 1);
+      assert.ok(simple.title.includes('简版报告'));
+      assert.ok(simple.tables[0]!.rows.length >= 1);
+      assert.ok(!simple.tables[0]!.columns.some((column) => column.key === 'evidence_count'));
+      assert.ok((await (await simpleDownload).suggestedFilename()).includes('-simple-'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'), null, {
         timeout: 10_000,
       });
@@ -2023,6 +2041,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(casesExcel.includes('<?mso-application progid="Excel.Sheet"?>'));
       assert.ok(casesExcel.includes('E2E 长时任务'));
       assert.ok(casesExcel.includes('快速巡检'));
+      const casesHtmlDownload = page.waitForEvent('download', { timeout: 10_000 });
+      await page.locator('[data-testid="autotest-export-cases"]').last().selectOption('html');
+      const casesHtml = readFileSync((await (await casesHtmlDownload).path())!, 'utf8');
+      assert.ok(casesHtml.includes('table-layout:fixed'));
+      assert.ok(casesHtml.includes('<colgroup>'));
+      assert.ok(
+        casesHtml.includes('<details class="code-block" open><summary>dsl · 快速巡检</summary><pre>'),
+      );
+      assert.ok(casesHtml.includes('wait_stable'));
 
       // 用例库 CRUD：新增 → 编辑 → 非法 DSL 拒绝且不覆盖 → 二次确认删除。
       await page.getByRole('button', { name: /新增用例/ }).click();

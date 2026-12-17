@@ -60,6 +60,27 @@ describe('workbench collection export', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).not.toMatch(/<script|https?:\/\//i);
     expect(html).toContain('redacted export');
+    expect(html).toContain('table-layout:fixed');
+    expect(html).toContain('<colgroup>');
+  });
+  it('renders long code columns in a fixed-width readable code area', () => {
+    const html = buildHtmlExport({
+      ...doc,
+      tables: [
+        {
+          title: '用例',
+          columns: [
+            { key: 'name', label: 'name' },
+            { key: 'dsl', label: 'dsl', format: 'code' },
+          ],
+          rows: [{ name: '快速巡检', dsl: { dsl_version: 1, steps: [{ action: 'wait_stable' }] } }],
+        },
+      ],
+    });
+    expect(html).not.toContain('<th scope="col">dsl</th>');
+    expect(html).toContain('<details class="code-block" open><summary>dsl · 快速巡检</summary><pre>');
+    expect(html).toContain('&quot;action&quot;: &quot;wait_stable&quot;');
+    expect(html).toContain('.code-block pre{');
   });
   it('selects all by default or explicit ids and creates scoped filenames', () => {
     const items = [{ id: 'a' }, { id: 'b' }];
@@ -70,5 +91,8 @@ describe('workbench collection export', () => {
     }
     expect(exportFilename('cases', 'excel', 1, 1700000000000)).toMatch(/item-.*\.xls$/);
     expect(exportFilename('cases', 'share', 1, 1700000000000)).toMatch(/\.html$/);
+    expect(exportFilename('reports', 'json', 2, 1700000000000, 'simple')).toContain(
+      'dsh-autotest-reports-batch-2-simple-',
+    );
   });
 });
