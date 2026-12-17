@@ -96,6 +96,22 @@ dsh-autotest doctor --json       # 结构化报告，适合 CI / 采集
 dsh-autotest doctor --offline    # 跳过 adb 等外部命令
 ```
 
+### 5. 无需 DSH 宿主：独立浏览器工作台
+
+其他平台只需要 MCP 时不必启动 UI；需要图形工作台时可在任意本机终端运行：
+
+```bash
+dsh-autotest ui --config ./dsh-autotest.config.json --port 43110
+# 打开 http://127.0.0.1:43110/
+```
+
+- 配置需启用 `features.target_explorer_ui=true`；不带 `--config` 时使用仅启用该功能的默认配置。
+- 独立服务仅绑定 `127.0.0.1` / `localhost` / `::1`，拒绝非回环地址、跨源请求与 DNS rebinding，不向网络暴露。
+- 页面使用随包发布的 React vendor 与真实客户端 bundle，不依赖 DSH 模块加载器、DSH 页面或 DSH 登录。
+- API 复用同一 `ExplorerHttpHost`：连接鉴权、预览订阅、租约、受控动作、用例、报告、记忆、任务、计划与安全策略均为真实实现。
+- `--data-dir <dir>` 隔离独立工作台数据；默认与 CLI 使用一致的插件数据目录；Ctrl+C 关闭服务并释放资源。
+- `--json` 输出实际 URL/端口；`--port 0` 使用系统分配的空闲端口；`--host` 仅接受回环地址。
+
 ## 使用指南
 
 ### AI / MCP 推荐流程

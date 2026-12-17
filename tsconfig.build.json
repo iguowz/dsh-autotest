@@ -8,5 +8,5 @@
     "sourceMap": false
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/adapters/contract-suite.ts", "src/client/**", "test/**"]
+  "exclude": ["src/adapters/contract-suite.ts", "src/client/**", "src/standalone/vendor-entry.ts", "test/**"]
 }

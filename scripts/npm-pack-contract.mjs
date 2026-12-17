@@ -35,7 +35,11 @@ export function evaluatePackContents(files, pkg) {
     'skills/dsh-autotest/SKILL.md',
     'assets/readme/workbench-overview.png',
     'assets/readme/donation.jpg',
+    'assets/licenses/React-LICENSE.txt',
+    'assets/licenses/scheduler-LICENSE.txt',
     'dist/client.js',
+    'dist/standalone/vendor.js',
+    'dist/standalone/client.js',
     'dist/index.js',
   ]) {
     if (!normalized.includes(required)) problems.push(`发布包缺少必要文件：${required}`);

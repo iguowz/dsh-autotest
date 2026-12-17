@@ -31,9 +31,10 @@
 | `@modelcontextprotocol/server` | 2.2.0 | MIT | 运行时依赖，用于 MCP 协议服务 |
 | `@deepseek-ai/dsh-tools` | 0.3.0-rc.2 | MIT | 可选 peer，用于 DSH Host 工具注册 |
 | `playwright` | 1.66.0（开发环境） | Apache-2.0 | 可选 peer，用于 Web/WebView 自动化 |
-| React / React DOM | 19.3.1（开发环境） | MIT | 客户端组件构建，由宿主提供运行时 |
+| React / React DOM | 19.3.1 | MIT | DSH 宿主提供运行时；独立浏览器工作台 vendor 内嵌并通过 `assets/licenses/React-LICENSE.txt` 保留许可声明 |
+| scheduler | 内嵌于 React DOM | MIT | 独立浏览器 vendor 的 React 调度器；许可文本见 `assets/licenses/scheduler-LICENSE.txt` |
 
-上述依赖的完整许可证文本随对应 npm 包分发；本项目未将第三方源代码、字体文件、图标库或品牌素材复制进 `src/`、`assets/` 或 `icon.svg`。
+上述依赖的完整许可证文本随对应 npm 包分发；独立浏览器 vendor 仅内嵌 React/ReactDOM 与 scheduler 的压缩运行时代码，其 MIT 版权与许可文本随包保留在 `assets/licenses/`。项目未复制第三方字体文件、图标库或品牌素材进 `src/`、`assets/` 或 `icon.svg`。
 
 ## 使用与再分发注意
 

@@ -17,7 +17,7 @@
 | `@modelcontextprotocol/client` | 2.2.0 | MIT | 开发/契约测试；兼容 |
 | `playwright` / `playwright-core` | 1.66.0 | Apache-2.0 | 可选 peer，Web/WebView 自动化；Apache-2.0 与 MIT 项目兼容，保留声明即可 |
 | `@deepseek-ai/dsh-tools` 及其 DSH 传递依赖 | 0.3.0-rc.2 | MIT | 可选 peer / 开发，DSH Host 工具；兼容 |
-| `react` / `react-dom` | 19.3.1 | MIT | 开发构建，客户端运行时由宿主提供；兼容 |
+| `react` / `react-dom` | 19.3.1 | MIT | DSH 宿主提供运行时；独立浏览器 vendor 内嵌运行时并随包保留 MIT 许可文本；兼容 |
 | `vite` | 8.4.4 | MIT | 构建工具；其传递依赖见下 |
 | `vitest`、`@vitest/coverage-v8` | 5.1.2 | MIT | 测试/覆盖率；兼容 |
 | `typescript` | 6.0.3 | Apache-2.0 | 编译器；开发期，兼容 |
@@ -37,7 +37,7 @@
 
 ## 义务与处置
 
-- npm tarball 仅包含本项目编译后的 `dist`、配置、locale、图标、Skill、README、 LICENSE、展示图片与 `THIRD_PARTY_NOTICES.md`；不包含 `node_modules` 或上游源码。运行时依赖由使用者在安装时按各自许可证获取。
+- npm tarball 仅包含本项目编译后的 `dist`（其中 `dist/standalone/vendor.js` 内嵌 React/ReactDOM/scheduler 运行时）、配置、locale、图标、Skill、双语 README、许可证与说明、展示图片与 `THIRD_PARTY_NOTICES.md`；不包含 `node_modules` 或一般上游源码。`assets/licenses/` 保留内嵌 React 运行时的 MIT 许可文本。
 - 项目 `THIRD_PARTY_NOTICES.md` 记录主要组件；若再分发包含第三方的二进制或源码，应随附对应许可证文本与版权声明。
 - CI 发布门禁可调用 `pnpm license:check`；未知/缺失许可证或未经批准的弱 copyleft 将退出码 1，需更新本审计后再发布。
 - 本审计为工程依赖元数据与许可证条款核对，不替代正式法律意见。

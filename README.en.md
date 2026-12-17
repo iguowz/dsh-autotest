@@ -96,6 +96,22 @@ dsh-autotest doctor --json       # structured report for CI or collection
 dsh-autotest doctor --offline    # skip external commands such as adb
 ```
 
+### 5. Standalone browser workbench without a DSH host
+
+Clients that only need MCP do not have to start the UI. When a graphical workbench is desired, launch it from any local terminal:
+
+```bash
+dsh-autotest ui --config ./dsh-autotest.config.json --port 43110
+# open http://127.0.0.1:43110/
+```
+
+- The config must set `features.target_explorer_ui=true`; without `--config`, defaults enable only this feature.
+- The standalone server binds only `127.0.0.1` / `localhost` / `::1` and rejects non-loopback hosts, cross-origin requests and DNS rebinding; it never exposes the UI to the network.
+- The page ships a React vendor bundle and the real client bundle, independent of DSH module loaders, pages and sign-in.
+- APIs reuse the same `ExplorerHttpHost`: connection auth, previews, leases, controlled actions, cases, reports, memory, tasks, schedules and safety policy are real implementations.
+- `--data-dir <dir>` isolates standalone data; defaults follow the CLI plugin data directory. Ctrl+C shuts down and releases resources.
+- `--json` prints the actual URL/port; `--port 0` selects a free port; `--host` accepts loopback addresses only.
+
 ## Usage
 
 ### Recommended AI / MCP flow

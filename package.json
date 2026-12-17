@@ -43,6 +43,7 @@
     "icon.svg",
     "assets/readme/*.png",
     "assets/readme/*.jpg",
+    "assets/licenses/*.txt",
     "skills/dsh-autotest/SKILL.md",
     "THIRD_PARTY_NOTICES.md",
     "LICENSE_AUDIT.md"
@@ -80,8 +81,9 @@
     "license:check": "node scripts/check-licenses.mjs",
     "test:coverage": "vitest run --coverage --maxWorkers=2 --project unit --project contract --project integration --project security && node scripts/check-coverage-groups.mjs",
     "test": "pnpm test:unit && pnpm test:contract && pnpm test:integration && pnpm test:security",
-    "build": "tsc -p tsconfig.build.json && pnpm build:client",
+    "build": "tsc -p tsconfig.build.json && pnpm build:client && pnpm build:standalone",
     "build:client": "vite build --config vite.client.config.mjs && node scripts/wrap-client.mjs",
+    "build:standalone": "vite build --config vite.standalone.config.mjs && node scripts/copy-standalone-assets.mjs",
     "clean:dist": "node scripts/clean.mjs dist .client-build",
     "clean": "node scripts/clean.mjs dist .client-build coverage test-results",
     "prepack": "pnpm clean:dist && pnpm build",

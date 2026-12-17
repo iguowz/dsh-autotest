@@ -6,6 +6,7 @@ import type { CliRuntimeRequest } from './run-case.js';
 import { runMcpServe } from './run-mcp.js';
 import { runDoctor } from './run-doctor.js';
 import { runIntegrate } from './run-integrate.js';
+import { runUi } from './run-ui.js';
 
 const controller = new AbortController();
 const onSigint = (): void => {
@@ -40,10 +41,12 @@ try {
         ? await runDoctor(argv.slice(1), { env: process.env })
         : argv[0] === 'integrate'
           ? await runIntegrate(argv.slice(1))
-          : await runCli(argv, {
-              signal: controller.signal,
-              createRuntime,
-            });
+          : argv[0] === 'ui'
+            ? await runUi(argv.slice(1), undefined, controller.signal)
+            : await runCli(argv, {
+                signal: controller.signal,
+                createRuntime,
+              });
 } finally {
   process.removeListener('SIGINT', onSigint);
   process.removeListener('SIGTERM', onSigint);

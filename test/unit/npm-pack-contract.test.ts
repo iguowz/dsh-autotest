@@ -20,9 +20,13 @@ const validFiles = [
   'package/locale/zh.json',
   'package/dist/index.js',
   'package/dist/client.js',
+  'package/dist/standalone/vendor.js',
+  'package/dist/standalone/client.js',
   'package/dist/transports/cli/main.js',
   'package/assets/readme/workbench-overview.png',
   'package/assets/readme/donation.jpg',
+  'package/assets/licenses/React-LICENSE.txt',
+  'package/assets/licenses/scheduler-LICENSE.txt',
   'package/skills/dsh-autotest/SKILL.md',
 ];
 
