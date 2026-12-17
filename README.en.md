@@ -30,7 +30,6 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 
 - Node.js `>=26.13.1` (built-in `node:sqlite`)
 - pnpm `10.28.0` (development and lockfile)
-- Related dependency download / distribution address: <https://download.devsleep.com/>
 - Optional peers: `@deepseek-ai/dsh-tools`, `playwright`
 - Android channels require ADB and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services.
 

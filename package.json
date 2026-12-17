@@ -44,7 +44,8 @@
     "assets/readme/*.png",
     "assets/readme/*.jpg",
     "skills/dsh-autotest/SKILL.md",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "LICENSE_AUDIT.md"
   ],
   "dsh": {
     "bundle": {
@@ -76,6 +77,7 @@
     "test:soak:host": "node scripts/dsh-host-soak.mjs",
     "test:host": "node scripts/run-gated.mjs DSH_AUTO_HOST host",
     "profile:device": "node scripts/profile-real-device.mjs",
+    "license:check": "node scripts/check-licenses.mjs",
     "test:coverage": "vitest run --coverage --maxWorkers=2 --project unit --project contract --project integration --project security && node scripts/check-coverage-groups.mjs",
     "test": "pnpm test:unit && pnpm test:contract && pnpm test:integration && pnpm test:security",
     "build": "tsc -p tsconfig.build.json && pnpm build:client",
@@ -83,7 +85,7 @@
     "clean:dist": "node scripts/clean.mjs dist .client-build",
     "clean": "node scripts/clean.mjs dist .client-build coverage test-results",
     "prepack": "pnpm clean:dist && pnpm build",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage && pnpm build"
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm license:check && pnpm test:coverage && pnpm build"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",

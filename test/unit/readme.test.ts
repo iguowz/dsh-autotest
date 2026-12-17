@@ -36,7 +36,6 @@ describe('bilingual README and project presentation', () => {
 
   it('documents project usage, deployment, feedback, dependencies, acknowledgements and donation', () => {
     for (const content of [zh, en]) {
-      expect(content).toContain('https://download.devsleep.com/');
       expect(content).toContain('https://github.com/iguowz/dsh-autotest/issues');
       expect(content).toContain('assets/readme/donation.jpg');
       expect(content).toContain('dsh-autotest doctor');

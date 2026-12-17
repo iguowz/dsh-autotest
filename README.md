@@ -30,7 +30,6 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 
 - Node.js `>=26.13.1`（内置 `node:sqlite`）
 - pnpm `10.28.0`（开发与锁文件）
-- 相关依赖下载 / 获取地址：<https://download.devsleep.com/>
 - 可选 peer：`@deepseek-ai/dsh-tools`、`playwright`
 - Android 通道需要 ADB 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务。
 
