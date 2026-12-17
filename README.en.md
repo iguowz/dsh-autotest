@@ -155,6 +155,32 @@ The AutoTest panel includes device overview, live mirroring, controlled actions,
 
 Click the **AutoTest brand area** at the top-left to open project documentation (introduction, API, MCP) without adding a sidebar item. Case library, reports and element memory support single and visible-list batch export; report export and HTML sharing include the report summary, individual steps, evidence timeline and artifact list.
 
+## Other AI clients (MCP + Skill)
+
+Besides the DSH plugin, `integrate` generates project-scoped MCP configuration and the `dsh-autotest` Skill for other clients. It enables `features.mcp_bridge=true`, writes `.dsh-autotest/config.json`, and never edits user-global configuration:
+
+```bash
+dsh-autotest integrate --list
+dsh-autotest integrate claude codex opencode workbuddy qoder hermes reasonix pi
+dsh-autotest integrate claude --launcher bin   # prefer the globally installed CLI
+```
+
+| Client | Project MCP configuration | Skill location |
+|---|---|---|
+| Claude Code | `.mcp.json` | `.claude/skills/dsh-autotest/SKILL.md` |
+| Codex | `.codex/config.toml` | `.agents/skills/dsh-autotest/SKILL.md` |
+| WorkBuddy | `.workbuddy/mcp.json` | `.workbuddy/skills/dsh-autotest/SKILL.md` |
+| OpenCode | `opencode.json` (`mcp` local server) | `.opencode/skills/dsh-autotest/SKILL.md` |
+| Qoder | `.mcp.json` | `.qoder/skills/dsh-autotest/SKILL.md` |
+| Hermes | `.hermes/config.yaml` (`mcp_servers`) | `.hermes/skills/dsh-autotest/SKILL.md` |
+| Reasonix | `.mcp.json` | `.reasonix/skills/dsh-autotest/SKILL.md` |
+| Pi Coding Agent | `.mcp.json` (with pi-mcp-adapter) | `.pi/skills/dsh-autotest/SKILL.md` |
+
+- Default launcher: `npx -y dsh-autotest@<version> mcp-serve --config .dsh-autotest/config.json`; `--launcher bin` uses the global `dsh-autotest` executable.
+- Shared `.mcp.json` files are safely merged once, preserving existing MCP servers. Existing TOML/YAML or non-project Skill files are not overwritten unless `--force` is explicit.
+- Repeated runs are idempotent and report `unchanged`; `--json` is script-friendly and `--root <dir>` targets a chosen project directory.
+- After generation, trust the project in the client, enable MCP/Skill as needed, and verify with the read-only `auto_doctor` or `auto_find_element`. Platform paths may change between versions; consult the client's current documentation.
+
 ## Local development
 
 ```bash
@@ -200,6 +226,6 @@ If this project helps you, you may donate voluntarily to support maintenance. Do
   <img src="assets/readme/donation.jpg" alt="iguowz donation code" width="360">
 </p>
 
-## License and asset notices
+## License notices
 
-Project code and UI artwork are licensed under [MIT](LICENSE).
+[MIT](LICENSE).

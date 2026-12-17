@@ -45,6 +45,7 @@ const HELP = [
   '  dsh-autotest run-case <case.json> [options]',
   '  dsh-autotest doctor [--json] [--offline] [--config <path>]',
   '  dsh-autotest mcp-serve [--config <path>] (features.mcp_bridge=true; stdio only)',
+  '  dsh-autotest integrate <client...> [--list] [--root <dir>] [--launcher npx|bin] [--force] [--json]',
   '',
   'Options:',
   '  --case <path>            Case DSL v1 JSON file (alternative to positional path)',

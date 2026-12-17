@@ -155,6 +155,32 @@ AutoTest 面板提供设备总览、实时镜像、受控操作、结构树/元�
 
 点击左上角 **AutoTest 品牌区**可打开项目文档（项目介绍、API、MCP 说明），不占用侧边导航项。用例库、报告中心、元素记忆支持单条/当前列表批量导出；报告导出与 HTML 分享包含报告摘要、具体步骤、证据时间线与附件清单。
 
+## 其他 AI 客户端接入（MCP + Skill）
+
+除 DSH 插件外，可用 `integrate` 为项目生成对应客户端的 MCP 配置与 `dsh-autotest` Skill，自动启用 `features.mcp_bridge=true`、生成 `.dsh-autotest/config.json`，不会修改用户全局配置：
+
+```bash
+dsh-autotest integrate --list
+dsh-autotest integrate claude codex opencode workbuddy qoder hermes reasonix pi
+dsh-autotest integrate claude --launcher bin   # 已全局安装 dsh-autotest 时优先直接调用
+```
+
+| 客户端 | 项目级 MCP 配置 | Skill 位置 |
+|---|---|---|
+| Claude Code | `.mcp.json` | `.claude/skills/dsh-autotest/SKILL.md` |
+| Codex | `.codex/config.toml` | `.agents/skills/dsh-autotest/SKILL.md` |
+| WorkBuddy | `.workbuddy/mcp.json` | `.workbuddy/skills/dsh-autotest/SKILL.md` |
+| OpenCode | `opencode.json`（`mcp` local server） | `.opencode/skills/dsh-autotest/SKILL.md` |
+| Qoder | `.mcp.json` | `.qoder/skills/dsh-autotest/SKILL.md` |
+| Hermes | `.hermes/config.yaml`（`mcp_servers`） | `.hermes/skills/dsh-autotest/SKILL.md` |
+| Reasonix | `.mcp.json` | `.reasonix/skills/dsh-autotest/SKILL.md` |
+| Pi Coding Agent | `.mcp.json`（配合 pi-mcp-adapter） | `.pi/skills/dsh-autotest/SKILL.md` |
+
+- 默认用 `npx -y dsh-autotest@<version> mcp-serve --config .dsh-autotest/config.json` 启动 stdio MCP；`--launcher bin` 使用全局 `dsh-autotest`。
+- 多个客户端共享 `.mcp.json` 时只写入一份且保留已有其他 MCP server；已存在的 TOML/YAML/非本项目 Skill 默认拒绝覆盖，确认后用 `--force`。
+- 重复执行幂等，相同文件报告 `unchanged`；`--json` 可供脚本消费，`--root <dir>` 可预生成到指定项目目录。
+- 配置生成后请在对应客户端中信任项目、按需启用 MCP/Skill，并先调用只读的 `auto_doctor` 或 `auto_find_element` 验证连接。各平台版本路径可能变化，以对应客户端当前文档为准。
+
 ## 本地开发
 
 ```bash
@@ -200,6 +226,6 @@ node scripts/npm-pack-contract.mjs pack-list.txt
   <img src="assets/readme/donation.jpg" alt="iguowz 的赞赏码" width="360">
 </p>
 
-## 许可证与素材声明
+## 许可证声明
 
-项目代码与界面素材采用 [MIT](LICENSE)。
+[MIT](LICENSE)。
