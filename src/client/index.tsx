@@ -260,6 +260,39 @@ const zh: LocaleDict = {
   'auto.connect': '接入设备',
   'auto.connecting': '发现中…',
   'auto.settings': '环境配置',
+  'auto.nav.about': '项目文档',
+  'auto.docs.title': '项目介绍 · API · MCP',
+  'auto.docs.sub': '了解能力边界、接入方式与责任分工；只展示公开契约，不含密钥或原始页面数据。',
+  'auto.docs.introTitle': 'dsh-autotest 是什么',
+  'auto.docs.intro':
+    'DSH 宿主侧直驱的多通道 UI 自动化工作台与 MCP 工具集。人负责目标、授权和退出；AI 负责查找与受控执行；运行时负责租约、脱敏证据与审计。',
+  'auto.docs.capabilitiesTitle': '核心能力',
+  'auto.docs.cap1': '多通道：Android ADB / uiautodev / uiautomator2、Playwright Web、WebView CDP、可选 iOS。',
+  'auto.docs.cap2': 'AI 友好：auto_find_element 返回紧凑候选，状态/查询默认 compact，避免整树与冗长 XPath。',
+  'auto.docs.cap3': '可信执行：写动作需本人租约与稳定 cmd_id；ACTION_UNCERTAIN 永不自动重放；证据默认脱敏。',
+  'auto.docs.cap4': '元素记忆：命中刷新、连续失败软隔离、显式回退可恢复；敏感值/坐标/ref/XPath 不入库。',
+  'auto.docs.workflowTitle': 'AI 推荐流程',
+  'auto.docs.workflow':
+    'auto_targets → auto_attach → auto_state / auto_find_element → auto_lease → auto_act → auto_case / auto_evidence → 释放租约与附件',
+  'auto.docs.apiTitle': '工作台 API 契约',
+  'auto.docs.apiSub':
+    '由 DSH Host 在认证连接上挂载，默认基路径 /api/automation/explorer。请求与响应为 JSON，失败统一 SafeError；浏览器不持有设备原始画面或越权坐标。',
+  'auto.docs.apiAuth':
+    '认证与连接：/connect、/disconnect、/targets；未认证请求拒绝，连接断开释放预览订阅与租约。',
+  'auto.docs.apiDevice':
+    '设备与操作：/preview/*、/leases、/lease/*、/act、/terminal/exec；写动作仍经 ActionService → 租约/安全策略/命令账本。',
+  'auto.docs.apiData':
+    '数据与治理：/cases、/case-library/*、/memory/*、/evidence/*、/tasks/*、/schedules/*、/safety-policy/*、/model-settings/*。',
+  'auto.docs.mcpTitle': 'MCP 接入',
+  'auto.docs.mcpSub':
+    '支持 stdio 与 DSH 宿主挂载的 Streamable HTTP。独立运行命令：dsh-autotest mcp-serve --config <path>（需 features.mcp_bridge=true）。',
+  'auto.docs.mcpTools':
+    '工具按阶段分组：发现与诊断（targets / doctor / health）、观察（state / wait_stable / query / find_element）、受控执行（lease / act / assert / metrics）、用例与证据（case / evidence）、记忆与计划（memory / schedule）、可选本地模型（local_ai_status / summarize）。所有工具都有 title、只读/破坏性标注与输出 schema。',
+  'auto.docs.mcpSkill':
+    '建议加载随包发布的 skills/dsh-autotest/SKILL.md：先只读后写入、优先精简候选、不盲重放不确定动作、结束时释放租约与控制附件。',
+  'auto.docs.safetyTitle': '人的责任与边界',
+  'auto.docs.safety':
+    '高风险操作（登录、支付、发送评论/消息、安装、共享租约）必须由用户明确授权；遇到权限弹窗、用户叫停或租约丢失立即停止。原始输入不回显，证据由安全派生件生成。',
   'auto.reconnect': '重新连接',
   'auto.retry': '重试连接',
   'auto.ready': '已连接',
@@ -1043,6 +1076,44 @@ const en: LocaleDict = {
   'auto.connect': 'Add devices',
   'auto.connecting': 'Discovering…',
   'auto.settings': 'Environment settings',
+  'auto.nav.about': 'Docs & API',
+  'auto.docs.title': 'Project · API · MCP',
+  'auto.docs.sub':
+    'Capabilities, integration contracts and responsibility boundaries; public contracts only, never secrets or raw page data.',
+  'auto.docs.introTitle': 'What is dsh-autotest?',
+  'auto.docs.intro':
+    'A host-driven multi-channel UI automation workbench and MCP toolset for DSH. Humans own goals, authorization and exits; AI finds and acts under control; the runtime enforces leases, redacted evidence and audit.',
+  'auto.docs.capabilitiesTitle': 'Core capabilities',
+  'auto.docs.cap1':
+    'Channels: Android ADB / uiautodev / uiautomator2, Playwright Web, WebView CDP and optional iOS.',
+  'auto.docs.cap2':
+    'AI-friendly: auto_find_element returns compact candidates; state/query default to compact, avoiding full trees and long XPath.',
+  'auto.docs.cap3':
+    'Trusted execution: writes need a caller-owned lease and stable cmd_id; ACTION_UNCERTAIN is never replayed; evidence is redacted by default.',
+  'auto.docs.cap4':
+    'Element memory: hits refresh, repeated misses soft-quarantine, explicit fallback restores; secrets/coordinates/refs/XPath are never stored.',
+  'auto.docs.workflowTitle': 'Recommended AI flow',
+  'auto.docs.workflow':
+    'auto_targets → auto_attach → auto_state / auto_find_element → auto_lease → auto_act → auto_case / auto_evidence → release lease and attachment',
+  'auto.docs.apiTitle': 'Workbench API contract',
+  'auto.docs.apiSub':
+    'Mounted by the DSH host on an authenticated connection, default base /api/automation/explorer. JSON in/out, unified SafeError; the browser never receives raw device pixels or unauthorized coordinates.',
+  'auto.docs.apiAuth':
+    'Auth & connection: /connect, /disconnect, /targets; unauthenticated requests are rejected, disconnects release preview subscriptions and leases.',
+  'auto.docs.apiDevice':
+    'Devices & actions: /preview/*, /leases, /lease/*, /act, /terminal/exec; writes still pass ActionService → lease / safety policy / command ledger.',
+  'auto.docs.apiData':
+    'Data & governance: /cases, /case-library/*, /memory/*, /evidence/*, /tasks/*, /schedules/*, /safety-policy/*, /model-settings/*.',
+  'auto.docs.mcpTitle': 'MCP integration',
+  'auto.docs.mcpSub':
+    'Supports stdio and host-mounted Streamable HTTP. Standalone: dsh-autotest mcp-serve --config <path> (requires features.mcp_bridge=true).',
+  'auto.docs.mcpTools':
+    'Tools by stage: discovery & diagnostics (targets / doctor / health), observation (state / wait_stable / query / find_element), controlled execution (lease / act / assert / metrics), cases & evidence (case / evidence), memory & schedules (memory / schedule), optional local models (local_ai_status / summarize). Every tool has a title, read-only/destructive annotations and an output schema.',
+  'auto.docs.mcpSkill':
+    'Load the bundled skills/dsh-autotest/SKILL.md: read before write, prefer compact candidates, never blindly replay uncertain actions, and release leases/control attachments on exit.',
+  'auto.docs.safetyTitle': 'Human responsibility and boundaries',
+  'auto.docs.safety':
+    'High-risk actions (login, payment, posting comments/messages, installs, shared leases) require explicit user authorization. Stop on permission prompts, user cancellation or lease loss. Raw input is never echoed; evidence is built from safe derivatives.',
   'auto.reconnect': 'Reconnect',
   'auto.retry': 'Retry connection',
   'auto.ready': 'Connected',
@@ -2601,7 +2672,7 @@ export function AutomationIcon({ size = 16, active = false }: { size?: number; a
 
 /* ===== AutoTest modern workbench ===== */
 
-type NavKey = 'devices' | 'tasks' | 'reports' | 'schedules' | 'cases' | 'memories' | 'settings';
+type NavKey = 'devices' | 'tasks' | 'reports' | 'schedules' | 'cases' | 'memories' | 'about' | 'settings';
 type DeviceStatus = 'idle' | 'leased' | 'running' | 'fault' | 'offline';
 type InterfaceDensity = 'compact' | 'standard' | 'relaxed';
 type LogLevel = 'info' | 'success' | 'warn' | 'error';
@@ -2916,6 +2987,13 @@ function NavGlyph({ name }: { name: NavKey }) {
         <svg {...common}>
           <circle cx="12" cy="12" r="3" />
           <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" />
+        </svg>
+      );
+    case 'about':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v6M12 7.5h.01" />
         </svg>
       );
   }
@@ -10297,6 +10375,47 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     );
   };
 
+  const renderDocs = (): unknown => (
+    <div className="at-page" data-testid="autotest-docs">
+      <div className="at-pageHead">
+        <div>
+          <h2 className="at-h2">{t('auto.docs.title')}</h2>
+          <p className="at-pageSub">{t('auto.docs.sub')}</p>
+        </div>
+      </div>
+      <div className="at-settingsGrid">
+        <section className="at-panel at-settingsCard">
+          <h3 className="at-h3">{t('auto.docs.introTitle')}</h3>
+          <p className="at-pageSub">{t('auto.docs.intro')}</p>
+          <h4 className="at-h4">{t('auto.docs.capabilitiesTitle')}</h4>
+          <ul className="at-hint">
+            <li>{t('auto.docs.cap1')}</li>
+            <li>{t('auto.docs.cap2')}</li>
+            <li>{t('auto.docs.cap3')}</li>
+            <li>{t('auto.docs.cap4')}</li>
+          </ul>
+          <h4 className="at-h4">{t('auto.docs.workflowTitle')}</h4>
+          <p className="at-mono">{t('auto.docs.workflow')}</p>
+        </section>
+        <section className="at-panel at-settingsCard">
+          <h3 className="at-h3">{t('auto.docs.apiTitle')}</h3>
+          <p className="at-pageSub">{t('auto.docs.apiSub')}</p>
+          <p className="at-hint">{t('auto.docs.apiAuth')}</p>
+          <p className="at-hint">{t('auto.docs.apiDevice')}</p>
+          <p className="at-hint">{t('auto.docs.apiData')}</p>
+          <h4 className="at-h4">{t('auto.docs.mcpTitle')}</h4>
+          <p className="at-pageSub">{t('auto.docs.mcpSub')}</p>
+          <p className="at-hint">{t('auto.docs.mcpTools')}</p>
+          <p className="at-hint">{t('auto.docs.mcpSkill')}</p>
+        </section>
+        <section className="at-panel at-settingsCard at-safetyCard">
+          <h3 className="at-h3">{t('auto.docs.safetyTitle')}</h3>
+          <p className="at-pageSub">{t('auto.docs.safety')}</p>
+        </section>
+      </div>
+    </div>
+  );
+
   const renderMirror = (): unknown => {
     if (mirrorTarget === null) return null;
     const name = deviceDisplayName(mirrorTarget);
@@ -10469,6 +10588,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       items: [
         { key: 'cases', labelKey: 'auto.nav.cases', count: caseDefsTotal || cases.length || undefined },
         { key: 'memories', labelKey: 'auto.nav.memories', count: memoryData?.total || undefined },
+        { key: 'about', labelKey: 'auto.nav.about' },
         { key: 'settings', labelKey: 'auto.nav.settings' },
       ],
     },
@@ -10508,23 +10628,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const focusMode = (nav === 'devices' && detailTargetId !== null) || (nav === 'reports' && evidenceOpen);
   const pageContent =
-    nav === 'settings'
-      ? renderSettings()
-      : nav === 'tasks'
-        ? renderTasks()
-        : nav === 'reports'
-          ? evidenceOpen
-            ? renderEvidenceDetail()
-            : renderReports()
-          : nav === 'schedules'
-            ? renderSchedules()
-            : nav === 'cases'
-              ? renderCases()
-              : nav === 'memories'
-                ? renderMemories()
-                : detailTargetId !== null
-                  ? renderDetail()
-                  : renderOverview();
+    nav === 'about'
+      ? renderDocs()
+      : nav === 'settings'
+        ? renderSettings()
+        : nav === 'tasks'
+          ? renderTasks()
+          : nav === 'reports'
+            ? evidenceOpen
+              ? renderEvidenceDetail()
+              : renderReports()
+            : nav === 'schedules'
+              ? renderSchedules()
+              : nav === 'cases'
+                ? renderCases()
+                : nav === 'memories'
+                  ? renderMemories()
+                  : detailTargetId !== null
+                    ? renderDetail()
+                    : renderOverview();
 
   return (
     <div

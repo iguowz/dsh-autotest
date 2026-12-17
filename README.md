@@ -188,16 +188,16 @@ node scripts/npm-pack-contract.mjs pack-list.txt
 
 ## 感谢
 
-感谢 [DeepSeek Harness](https://github.com/deepseek-ai) 提供插件宿主与工具协议，感谢 Model Context Protocol、Playwright、React 等开源社区，以及所有提交测试反馈、真机验证与改进建议的使用者。项目中的受控写入、可追溯证据与 AI 精简交互离不开这些开源生态与真实场景反馈。
+感谢 [DeepSeek Harness](https://github.com/deepseek-ai) 提供插件宿主与工具协议，感谢 Model Context Protocol、Playwright、uiautodev、uiautomator2、Appium/WDA 等开源社区，以及所有提交测试反馈、真机验证与改进建议的使用者。项目中的受控写入、可追溯证据与 AI 精简交互离不开这些开源生态与真实场景反馈。
 
 ## 打赏支持
 
 如果这个项目对你有帮助，可以自愿打赏支持维护。打赏完全自愿，不影响功能、许可证、问题处理或支持优先级。
 
 <p align="center">
-  <img src="assets/readme/donation.jpg" alt="pd 的赞赏码" width="360">
+  <img src="assets/readme/donation.jpg" alt="iguowz 的赞赏码" width="360">
 </p>
 
 ## 许可证与素材声明
 
-项目代码与界面素材采用 [MIT](LICENSE)。界面字体、图标、截图、测试夹具与依赖许可证说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目不分发字体文件或第三方图标库；界面使用系统字体与项目原始图形。
+项目代码与界面素材采用 [MIT](LICENSE)。

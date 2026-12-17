@@ -576,6 +576,16 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok((await page.locator('.at-topActions').innerText()).includes('界面密度'));
       await languageSelect.selectOption('dsh');
       assert.equal(await languageSelect.inputValue(), 'dsh');
+      // 项目文档页：界面内查看项目介绍、API 与 MCP 契约，不依赖外部链接。
+      await page.locator('.at-navItem').filter({ hasText: '项目文档' }).click();
+      await page.waitForSelector('[data-testid="autotest-docs"]');
+      const docsText = await page.locator('[data-testid="autotest-docs"]').innerText();
+      assert.ok(docsText.includes('项目介绍 · API · MCP'));
+      assert.ok(docsText.includes('/api/automation/explorer'));
+      assert.ok(docsText.includes('auto_find_element'));
+      assert.ok(docsText.includes('dsh-autotest mcp-serve'));
+      await page.locator('.at-navItem').filter({ hasText: '设备总览' }).click();
+      await page.waitForSelector('[data-testid="autotest-root"]');
       await page.screenshot({ path: 'test-results/autotest-overview-zh.png', fullPage: true });
       // Compact workspace (like DSH main column with the right timeline open):
       // keep nav + main + confirmation rail in three columns and collapse nav to icons.

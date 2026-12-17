@@ -188,16 +188,16 @@ node scripts/npm-pack-contract.mjs pack-list.txt
 
 ## Acknowledgements
 
-Thanks to [DeepSeek Harness](https://github.com/deepseek-ai) for the plugin host and tool protocol, to the Model Context Protocol, Playwright and React open-source communities, and to everyone who reported issues, validated on real devices or suggested improvements. Controlled writes, traceable evidence and compact AI interaction all benefit from this ecosystem and real-world feedback.
+Thanks to [DeepSeek Harness](https://github.com/deepseek-ai) for the plugin host and tool protocol, to the Model Context Protocol, Playwright, uiautodev, uiautomator2 and Appium/WDA open-source communities, and to everyone who reported issues, validated on real devices or suggested improvements. Controlled writes, traceable evidence and compact AI interaction all benefit from this ecosystem and real-world feedback.
 
 ## Donation
 
 If this project helps you, you may donate voluntarily to support maintenance. Donations are completely optional and do not affect features, licensing, issue handling or support priority.
 
 <p align="center">
-  <img src="assets/readme/donation.jpg" alt="pd donation code" width="360">
+  <img src="assets/readme/donation.jpg" alt="iguowz donation code" width="360">
 </p>
 
 ## License and asset notices
 
-Project code and UI artwork are licensed under [MIT](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for UI font, icon, screenshot, test fixture and dependency license provenance. The project bundles no font files or third-party icon libraries; the UI uses system fonts and original project artwork.
+Project code and UI artwork are licensed under [MIT](LICENSE).
