@@ -8464,7 +8464,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   ): Promise<void> => {
     if (items.length === 0 && !includeBuiltin) return;
     try {
-      const details = await Promise.all(items.map((item) => api.getCaseDefinition(item.definition_id)));
+      // 批量用例导出最多并发 4 个读取，避免大型用例库一次打满 Host/磁盘 I/O。
+      const details = new Array<CaseDefinitionDetail>(items.length);
+      let cursor = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(4, items.length) }, async () => {
+          for (;;) {
+            const index = cursor++;
+            const item = items[index];
+            if (item === undefined) return;
+            details[index] = await api.getCaseDefinition(item.definition_id);
+          }
+        }),
+      );
       const now = Date.now();
       const builtinTarget = readyTargets[0]?.target_id ?? targets[0]?.target_id ?? 'target-not-selected';
       const builtinRows: Array<Record<string, unknown>> = includeBuiltin

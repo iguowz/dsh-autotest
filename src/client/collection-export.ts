@@ -91,12 +91,14 @@ export function buildHtmlExport(doc: ExportDocument): string {
     .map((table) => {
       const regular = table.columns.filter((column) => column.format !== 'code');
       const codeColumns = table.columns.filter((column) => column.format === 'code');
-      const width = regular.reduce((sum, column) => sum + widthOf(table, column), 0);
+      // 每列只根据单元格内容测量一次；宽表格/批量导出时避免重复扫描所有行。
+      const regularWidths = regular.map((column) => widthOf(table, column));
+      const width = regularWidths.reduce((sum, value) => sum + value, 0);
       const grid =
         regular.length === 0
           ? ''
           : `<div class="table-wrap"><table style="width:${width}px"><colgroup>${regular
-              .map((column) => `<col style="width:${widthOf(table, column)}px">`)
+              .map((_column, index) => `<col style="width:${regularWidths[index]}px">`)
               .join(
                 '',
               )}</colgroup><thead><tr>${regular.map((column) => `<th scope="col">${xml(column.label)}</th>`).join('')}</tr></thead><tbody>${
