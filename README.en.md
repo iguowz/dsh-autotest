@@ -2,7 +2,9 @@
 
 [简体中文](README.md) | **English**
 
-A host-driven, multi-channel UI automation plugin and toolkit for DSH. It supports Android, Web, WebView and optional iOS targets, with controlled writes, leases, deterministic assertions, linear DSL cases, redacted evidence, element memory, task queues and schedules, plus a workbench UI.
+A host-driven, multi-channel UI automation plugin, CLI and MCP toolkit for DSH. It covers Android, Web, WebView and optional iOS targets, bringing **controlled actions, deterministic assertions, replayable cases, redacted evidence and low-token AI tools** into one runtime.
+
+> Design principle: **humans own goals and boundaries, AI finds and acts, the runtime enforces leases, evidence and exit paths.** High-risk operations require explicit authorization, and uncertain writes are never replayed automatically.
 
 ## Showcase
 
@@ -14,13 +16,37 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 | **Test task queue and live progress** | **Environment settings (English; read-only status separated from editable settings)** |
 | ![Test tasks](assets/readme/workbench-tasks.png) | ![Environment settings in English](assets/readme/workbench-settings-en.png) |
 
-## Install and enable
+## Highlights
+
+- **Multi-channel devices and browsers**: Android ADB, uiautodev (default `backend:auto`, preferring fast yadb and falling back to a11y), uiautomator2, Playwright Web, Android WebView CDP and optional Appium/WDA.
+- **AI-friendly element lookup**: `auto_find_element` performs deterministic fuzzy matching over the complete redacted safe tree and returns only a few compact candidates, short selectors and match reasons. `auto_state` and `auto_query` default to `compact=true`, avoiding full trees or long XPath strings in model context.
+- **Correctable element memory**: only safe stable locators are stored. Successful hits refresh candidates and counters; consecutive misses are soft-quarantined; explicit reconfirmation or a successful fallback restores the record. Sensitive elements, coordinates, refs, XPath and CSS are never persisted.
+- **Safe writes and exit paths**: caller-owned valid leases, unique `cmd_id`, idempotent command ledger, and `ACTION_UNCERTAIN` is never replayed. Leases and control attachments are released on exit. High-risk packages/origins/system keys/shared writes are constrained by policy.
+- **Linear DSL cases and evidence**: waits, assertions, click/input/swipe/key actions, metrics collection, step retries and redacted evidence packages. Reports include step duration, error codes, element-memory outcomes and a traceable timeline.
+- **Workbench and tasks**: device overview, live preview, tree/element inspection, case library, reports, element memory, schedules, concurrency limits and safety policy. Chinese/English UI; environment settings separate read-only status from editable controls.
+- **MCP and dependency doctor**: stdio or host-mounted MCP with compact metadata, a project Skill, plus `auto_doctor` and `dsh-autotest doctor`.
+
+## Requirements and dependency links
+
+- Node.js `>=26.13.1` (built-in `node:sqlite`)
+- pnpm `10.28.0` (development and lockfile)
+- Related dependency download / distribution address: <https://download.devsleep.com/>
+- Optional peers: `@deepseek-ai/dsh-tools`, `playwright`
+- Android channels require ADB and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services.
+
+Key runtime dependency: `@modelcontextprotocol/server` (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for complete component and license notices.
+
+## Installation and deployment
+
+### 1. Install from npm
 
 ```bash
 npm install dsh-autotest
+# or with pnpm
+pnpm add dsh-autotest
 ```
 
-Enable the plugin in a DSH profile:
+### 2. Enable the plugin in a DSH profile
 
 ```yaml
 - insert:
@@ -29,31 +55,103 @@ Enable the plugin in a DSH profile:
       config: {}
 ```
 
-Requirements: Node.js `>=26.13.1`, pnpm `10.28.0`. `@deepseek-ai/dsh-tools` and `playwright` are optional peer dependencies enabled for the channels you use.
+Example least-privilege configuration:
 
-## Entry points
+```yaml
+- insert:
+    - id: dsh-autotest
+      name: dsh-autotest
+      config:
+        features:
+          target_explorer_ui: true
+          mcp_bridge: true
+        safety:
+          allowed_packages:
+            - com.example.android.notepad
+        targets:
+          uiautodev:
+            enabled: true
+            endpoint: http://127.0.0.1:33299
+            backend: auto
+```
 
-- **DSH plugin**: `dsh-autotest`, loading `cordis.patch.yml` and the client bundle.
-- **MCP**: `dsh-autotest mcp-serve` over stdio when `features.mcp_bridge=true`, or set `mcp_bridge:true` in DSH to use the host-mounted Streamable HTTP server.
-- **CLI cases**: `dsh-autotest run-case <case.json>`.
-- **AI operating guide**: published as `skills/dsh-autotest/SKILL.md`.
-- **Dependency doctor**: `dsh-autotest doctor` checks Node, SQLite, MCP SDK, optional peers, ADB and enabled features; MCP exposes the read-only `auto_doctor(probe?)` tool.
+Reload the plugin and confirm `auto_doctor` or `dsh-autotest doctor` passes.
 
-## AI quick workflow
+### 3. Deploy MCP
+
+- **DSH host**: set `features.mcp_bridge: true`; the host mounts Streamable HTTP.
+- **Standalone stdio**: create a config with `mcp_bridge` enabled and run:
+
+  ```bash
+  dsh-autotest mcp-serve --config ./dsh-autotest.config.json
+  ```
+
+  Stdout carries JSON-RPC only; diagnostics go to stderr. The principal is generated per connection and cannot be forged through tool arguments.
+- Add the bundled [project Skill](skills/dsh-autotest/SKILL.md) to the AI skill directory to reduce trial-and-error and token consumption.
+
+### 4. Self-check the deployment
+
+```bash
+dsh-autotest doctor              # human-readable checks; exit 1 if a required dependency fails
+dsh-autotest doctor --json       # structured report for CI or collection
+dsh-autotest doctor --offline    # skip external commands such as adb
+```
+
+## Usage
+
+### Recommended AI / MCP flow
 
 ```text
-auto_targets → auto_attach → auto_find_element(compact candidates)
-→ auto_lease → auto_act(stable cmd_id) → auto_case/auto_evidence
+auto_targets → auto_attach → auto_state / auto_find_element(compact candidates)
+→ auto_lease → auto_act(stable cmd_id) → auto_case / auto_evidence
 → auto_lease(release) / auto_attach(detach)
 ```
 
-Highlights:
+| Need | Preferred tools |
+|---|---|
+| Find a control | `auto_find_element` compact candidates, not a full tree first |
+| Read current UI | `auto_state(mode="auto")`, compact by default |
+| Exact lookup / assertion | `auto_query`, `auto_assert` |
+| Save or reuse elements | `auto_memory(remember/list/forget)`, `auto_act(memory_key + by)` |
+| Controlled writes | `auto_lease` → `auto_act`; high-risk writes require user approval |
+| Regression cases | linear DSL v1 → `auto_case` → `auto_evidence` |
+| Schedules | `auto_schedule(list/save/enable/disable/run_now/delete)` |
+| Dependency troubleshooting | `auto_doctor(probe?)` / `dsh-autotest doctor` |
 
-- `auto_find_element` filters the complete redacted safe tree with deterministic fuzzy matching and returns only compact candidates and short selectors. `auto_state` and `auto_query` default to `compact=true`.
-- Element memory: teach explicitly with `auto_memory(action="remember", memory_key, by=selector)`. Successful hits refresh candidates and counters; consecutive misses are soft-quarantined; an explicit fallback success restores the record. Sensitive elements, coordinates, refs, XPath and CSS are never persisted.
-- Writes require a valid caller-owned lease and a unique `cmd_id`. `ACTION_UNCERTAIN` is never replayed automatically; high-risk operations require explicit user authorization.
-- Schedules: `auto_schedule(action="list|save|enable|disable|run_now|delete")`, constrained by the task-service feature flag, validation, approval and safety policy.
-- MCP metadata stays compact; titles, annotations and output schemas are generated from one schema definition.
+AI guardrails:
+
+1. Operate only authorized targets. Writes require a caller-owned lease. Stop immediately on user cancellation, permission prompts or lease loss.
+2. Input text is never echoed or written into evidence. Credentials, payments and publishing content require explicit user consent and dedicated test accounts.
+3. `auto_find_element` returns `memory_keys` when existing memory matches. Prefer `test_id` or resource `id` for persisted selectors; never write frame-scoped refs into DSL cases.
+4. On failure, inspect `failed_step`, `error`, `memory`, health and evidence before correcting. Never blindly replay uncertain actions.
+
+### Running cases with the CLI
+
+Create a least-privilege config, for example authorizing only the Notepad test package with uiautodev enabled:
+
+```json
+{
+  "safety": { "allowed_packages": ["com.example.android.notepad"] },
+  "targets": {
+    "uiautodev": { "enabled": true, "endpoint": "http://127.0.0.1:33299", "backend": "auto" }
+  }
+}
+```
+
+```bash
+dsh-autotest run-case examples/cases/notepad-complex-readonly.dsl.json \
+  --config ./dsh-autotest.config.json \
+  --data-dir ./data \
+  --evidence-root /absolute/path/outside/data
+```
+
+- `--evidence-root` must be an independent absolute directory and must not overlap `--data-dir`.
+- Exit codes: `0` passed with complete evidence; `2` invalid configuration/arguments; `3` step or assertion failed; `4` infrastructure/evidence failure; `5` cancelled; `1` unexpected internal error.
+- Examples cover home smoke, search flow, logged-out boundary, FakeAdapter complex regression and a read-only real-device Notepad inspection.
+
+### Workbench
+
+The AutoTest panel includes device overview, live mirroring, controlled actions, tree/element inspection, case library, reports and timelines, element memory, task queue, schedules, environment settings and safety policy. UI languages follow DSH/system or can be fixed to Chinese/English. Environment settings separate read-only runtime status from editable controls; quarantined memory explains failures and offers “Reconfirm locator”.
 
 ## Local development
 
@@ -66,43 +164,40 @@ DSH_AUTO_E2E=1 pnpm test:e2e
 
 `pnpm verify` is the release gate. See `package.json` scripts for other gated suites.
 
-Run the doctor first on a new machine or while troubleshooting:
-
-```bash
-dsh-autotest doctor              # human-readable checks; exit 1 when a required dependency fails
-dsh-autotest doctor --json       # structured report for CI or collection
-dsh-autotest doctor --offline    # skip external commands such as adb
-```
-
-For real Android devices, enable `targets.uiautodev.enabled=true` (default `backend:auto`, preferring fast yadb). The bundled `examples/cases/notepad-complex-readonly.dsl.json` requires `com.example.android.notepad` in `safety.allowed_packages`.
-
 ## Packaging and publishing
 
 ```bash
-pnpm clean:dist             # remove dist and .client-build
-pnpm build                  # tsc + client bundle
-npm pack                    # prepack cleans and rebuilds, producing dsh-autotest-<version>.tgz
-node scripts/npm-pack-contract.mjs pack-list.txt   # validate the tarball contract
+pnpm clean:dist
+pnpm build
+npm pack                    # prepack cleans/rebuilds and produces dsh-autotest-<version>.tgz
+node scripts/npm-pack-contract.mjs pack-list.txt
 ```
 
-The package contains only runtime `dist`, `cordis.patch.yml`, `locale`, `icon.svg`, the project Skill, README files, LICENSE, gallery images and `package.json`. Source, tests, coverage, test-results and source maps are excluded.
+- `.github/workflows/ci.yml`: push/PR runs verification, packs the tarball, checks its contract and uploads tarball and coverage artifacts.
+- `.github/workflows/publish-npm.yml`: publishes on `v<version>` tags; manual `workflow_dispatch` defaults to dry-run (`publish=false`), and only `publish=true` publishes.
+- Configure repository Secret `NPM_TOKEN` before publishing; tags must match the `package.json` version.
+- The tarball contains only runtime `dist`, plugin patch, locale, icon, project Skill, bilingual READMEs, LICENSE, gallery images, notices and `package.json`; no source, tests, coverage, test-results or source maps.
 
-### GitHub Actions
+## Feedback and contributing
 
-- `.github/workflows/ci.yml`: on push/PR runs `pnpm verify`, packs the npm tarball, validates its contract and uploads artifacts. The packaging summary includes the package name, version, description, license and repository URL.
-- A push to `main` or a manual `workflow_dispatch` runs the release job after verification: it generates release notes from the `package.json` description and git log, creates the annotated `v<version>` tag and a GitHub Release, and attaches the tarball as a release asset.
-- Before publishing, the release job checks whether that version already exists on npm. If it is absent and the `NPM_TOKEN` repository secret is configured, it runs `npm publish --access public --provenance`; existing versions are skipped to avoid duplicate releases. The `package.json` version must match the tag being created.
+- **Issues**: <https://github.com/iguowz/dsh-autotest/issues>
+- **Security vulnerabilities**: use the repository private security reporting channel. Never post tokens, cookies, accounts, real device screenshots or unredacted evidence publicly.
+- Before filing an issue, run `dsh-autotest doctor --json` and include: minimal reproduction, expected vs actual behavior, Node/package versions, OS/device model/transport, and redacted error code plus `safe.details`.
+- For real-device issues, mention whether uiautodev/yadb is enabled, ADB version and whether the package is authorized. Do not paste raw UI trees or real credentials.
+- PRs are welcome: follow the existing architecture and least-privilege boundaries, add tests/docs for changes, run `pnpm verify`, and include performance gate results when touching capture or lookup hot paths.
 
-## Workbench
+## Acknowledgements
 
-The AutoTest workbench provides device overview, live preview and controlled actions, tree/element inspection, case library, reports, element memory, tasks/schedules and safety policy. It supports:
+Thanks to [DeepSeek Harness](https://github.com/deepseek-ai) for the plugin host and tool protocol, to the Model Context Protocol, Playwright and React open-source communities, and to everyone who reported issues, validated on real devices or suggested improvements. Controlled writes, traceable evidence and compact AI interaction all benefit from this ecosystem and real-world feedback.
 
-- Chinese/English switching: follow DSH, follow system, Simplified Chinese, English;
-- Environment settings grouped into read-only runtime status and editable settings;
-- Memory failure/quarantine explanation and recovery, plus lease release and control-attachment exit.
+## Donation
 
-## License
+If this project helps you, you may donate voluntarily to support maintenance. Donations are completely optional and do not affect features, licensing, issue handling or support priority.
 
-[MIT](LICENSE)
+<p align="center">
+  <img src="assets/readme/donation.jpg" alt="pd donation code" width="360">
+</p>
 
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for UI font, icon, screenshot and dependency provenance. The project bundles no font files or third-party icon libraries; the UI uses system fonts and original project artwork.
+## License and asset notices
+
+Project code and UI artwork are licensed under [MIT](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for UI font, icon, screenshot, test fixture and dependency license provenance. The project bundles no font files or third-party icon libraries; the UI uses system fonts and original project artwork.

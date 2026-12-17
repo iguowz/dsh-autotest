@@ -2,7 +2,9 @@
 
 **简体中文** | [English](README.en.md)
 
-DSH 宿主侧直驱的多通道 UI 自动化插件与工具集，覆盖 Android、Web、WebView 与可选 iOS 目标。提供受控写入、租约、断言、线性 DSL 用例、脱敏证据、元素记忆、任务队列/定时计划，以及桌面工作台。
+DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆盖 Android、Web、WebView 与可选 iOS 目标，把**受控操作、确定性断言、可重放用例、脱敏证据与 AI 低 token 工具**放在同一套运行时内。
+
+> 设计原则：**人负责目标和边界，AI 负责查找与执行，系统负责租约、证据和退出。** 高风险操作必须获得明确授权；任何不确定的写入都不会自动重放。
 
 ## 项目展示
 
@@ -14,13 +16,37 @@ DSH 宿主侧直驱的多通道 UI 自动化插件与工具集，覆盖 Android�
 | **测试任务队列与实时进度** | **环境配置（English，只读状态与可编辑设置分区）** |
 | ![测试任务](assets/readme/workbench-tasks.png) | ![英文环境配置](assets/readme/workbench-settings-en.png) |
 
-## 安装与启用
+## 核心能力
+
+- **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。
+- **AI 友好元素查找**：`auto_find_element` 在完整脱敏安全树中确定性模糊匹配，只返回少量紧凑候选、短 selector 与匹配原因；`auto_state` / `auto_query` 默认 `compact=true`，不把整棵树或冗长 XPath 塞给模型。
+- **元素记忆可纠错**：只保存安全稳定定位器；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。
+- **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。高风险包/来源/系统键/共享写受策略约束。
+- **线性 DSL 用例与证据**：支持等待、断言、click/input/swipe/key 等动作、指标采集、步骤重试与脱敏证据包；报告记录每步耗时、错误码、元素记忆结果与可追溯时间线。
+- **工作台与任务**：设备总览、实时预览、结构树/元素检查、用例库、报告中心、元素记忆、定时计划、并发上限与安全策略；中英文切换，环境配置区分只读状态与可编辑项。
+- **MCP 与依赖自检**：stdio / Host 挂载 MCP；提供紧凑工具元数据、项目 Skill 与 `auto_doctor` / `dsh-autotest doctor`。
+
+## 环境要求与相关依赖地址
+
+- Node.js `>=26.13.1`（内置 `node:sqlite`）
+- pnpm `10.28.0`（开发与锁文件）
+- 相关依赖下载 / 获取地址：<https://download.devsleep.com/>
+- 可选 peer：`@deepseek-ai/dsh-tools`、`playwright`
+- Android 通道需要 ADB 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务。
+
+运行时关键依赖：`@modelcontextprotocol/server`（MIT）。完整第三方组件与许可证声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 安装与部署
+
+### 1. 安装 npm 包
 
 ```bash
 npm install dsh-autotest
+# 或使用 pnpm
+pnpm add dsh-autotest
 ```
 
-在 DSH profile 中启用插件：
+### 2. 在 DSH profile 中启用插件
 
 ```yaml
 - insert:
@@ -29,31 +55,103 @@ npm install dsh-autotest
       config: {}
 ```
 
-必需环境：Node.js `>=26.13.1`、pnpm `10.28.0`。`@deepseek-ai/dsh-tools` 与 `playwright` 为可选 peer 依赖，按需安装。
+常用配置示例（按最小权限原则只开放需要的包与能力）：
 
-## 入口
+```yaml
+- insert:
+    - id: dsh-autotest
+      name: dsh-autotest
+      config:
+        features:
+          target_explorer_ui: true
+          mcp_bridge: true
+        safety:
+          allowed_packages:
+            - com.example.android.notepad
+        targets:
+          uiautodev:
+            enabled: true
+            endpoint: http://127.0.0.1:33299
+            backend: auto
+```
 
-- **DSH 插件**：`dsh-autotest`，加载 `cordis.patch.yml` 与客户端 bundle。
-- **MCP**：`dsh-autotest mcp-serve`（stdio；`features.mcp_bridge=true`），或在 DSH 插件配置 `mcp_bridge:true` 使用宿主挂载的 Streamable HTTP。
-- **CLI 用例**：`dsh-autotest run-case <case.json>`。
-- **AI 操作规范**：随包发布 `skills/dsh-autotest/SKILL.md`。
-- **依赖自检**：`dsh-autotest doctor` 检查 Node、SQLite、MCP SDK、可选 peer、ADB 与配置能力；MCP 暴露只读 `auto_doctor(probe?)`。
+启用后重载插件，确认 `auto_doctor` 或 `dsh-autotest doctor` 检查通过。
 
-## AI 快速流程
+### 3. 部署 MCP
+
+- **DSH 宿主**：配置 `features.mcp_bridge: true`，由宿主挂载 Streamable HTTP。
+- **独立 stdio**：准备启用 `mcp_bridge` 的配置后运行：
+
+  ```bash
+  dsh-autotest mcp-serve --config ./dsh-autotest.config.json
+  ```
+
+  stdio 只输出 JSON-RPC；诊断写入 stderr。principal 按连接生成，不能从工具参数伪造。
+- 把随包发布的 [项目 Skill](skills/dsh-autotest/SKILL.md) 加入 AI 可用技能目录，可显著减少试错和 token 消耗。
+
+### 4. 部署自检
+
+```bash
+dsh-autotest doctor              # 人类可读检查表；必需依赖失败退出码 1
+dsh-autotest doctor --json       # 结构化报告，适合 CI / 采集
+dsh-autotest doctor --offline    # 跳过 adb 等外部命令
+```
+
+## 使用指南
+
+### AI / MCP 推荐流程
 
 ```text
-auto_targets → auto_attach → auto_find_element(紧凑候选)
-→ auto_lease → auto_act(稳定 cmd_id) → auto_case/auto_evidence
+auto_targets → auto_attach → auto_state / auto_find_element(紧凑候选)
+→ auto_lease → auto_act(稳定 cmd_id) → auto_case / auto_evidence
 → auto_lease(release) / auto_attach(detach)
 ```
 
-重点：
+| 需求 | 推荐工具 |
+|---|---|
+| 找控件 | `auto_find_element` 紧凑候选；不首选全树 |
+| 看当前界面 | `auto_state(mode="auto")`，默认 compact |
+| 精确定位 / 断言 | `auto_query`、`auto_assert` |
+| 保存或复用元素 | `auto_memory(remember/list/forget)`、`auto_act(memory_key + by)` |
+| 受控写入 | `auto_lease` → `auto_act`；高风险需用户授权 |
+| 回归用例 | 线性 DSL v1 → `auto_case` → `auto_evidence` |
+| 定时计划 | `auto_schedule(list/save/enable/disable/run_now/delete)` |
+| 依赖排障 | `auto_doctor(probe?)` / `dsh-autotest doctor` |
 
-- `auto_find_element` 在完整脱敏安全树中过滤、模糊匹配并仅返回紧凑候选与短 selector；`auto_state`/`auto_query` 默认 `compact=true`。
-- 元素记忆：`auto_memory(action="remember", memory_key, by=selector)` 显式教学；成功命中刷新候选并计数，连续失败软隔离，显式定位成功可恢复。敏感元素、坐标、ref、XPath/CSS 不入库。
-- 写操作必须本人有效租约与唯一 `cmd_id`；`ACTION_UNCERTAIN` 永不自动重放；高风险操作需用户明确授权。
-- 定时计划：`auto_schedule(action="list|save|enable|disable|run_now|delete")`，受任务服务开关、参数校验、审批/安全策略约束。
-- MCP 元数据保持紧凑，工具清单与安全标注由统一 schema 生成。
+AI 使用注意：
+
+1. 只操作已授权目标；写操作必须持本人租约；用户叫停、权限弹窗或租约丢失时立即停止。
+2. 输入文本不回显、不入证据；凭据、支付、发送内容等高风险写入必须由用户明确同意并使用专用测试账号。
+3. `auto_find_element` 命中已有记忆时返回 `memory_keys`；持久化选择器优先 `test_id`/资源 `id`，不要把 frame-scoped ref 写入 DSL。
+4. 失败时读取 `failed_step`、`error`、`memory`、健康与证据后修正，不盲重放不确定动作。
+
+### CLI 运行用例
+
+准备最小权限配置（例如仅允许备忘录测试包并启用 uiautodev）：
+
+```json
+{
+  "safety": { "allowed_packages": ["com.example.android.notepad"] },
+  "targets": {
+    "uiautodev": { "enabled": true, "endpoint": "http://127.0.0.1:33299", "backend": "auto" }
+  }
+}
+```
+
+```bash
+dsh-autotest run-case examples/cases/notepad-complex-readonly.dsl.json \
+  --config ./dsh-autotest.config.json \
+  --data-dir ./data \
+  --evidence-root /absolute/path/outside/data
+```
+
+- `--evidence-root` 必须为独立绝对目录，不能与 `--data-dir` 重叠；
+- 退出码：`0` 通过且证据完整；`2` 配置/参数错误；`3` 步骤或断言失败；`4` 基础设施/证据错误；`5` 取消；`1` 未预期内部错误。
+- 内置示例覆盖首页冒烟、搜索链路、未登录边界、FakeAdapter 复杂回归与真机备忘录只读巡检。
+
+### 工作台
+
+AutoTest 面板提供设备总览、实时镜像、受控操作、结构树/元素检查、用例库、报告与时间线、元素记忆、任务队列、定时计划、环境配置与安全策略。界面支持跟随 DSH / 跟随系统 / 简体中文 / English；环境配置将只读运行状态与可编辑设置分区展示；隔离记忆会显示原因并支持“重新确认定位器”。
 
 ## 本地开发
 
@@ -64,45 +162,42 @@ DSH_AUTO_PERF=1 pnpm test:performance
 DSH_AUTO_E2E=1 pnpm test:e2e
 ```
 
-`pnpm verify` 是发布前门禁。其他门控命令见 `package.json` scripts。
-
-部署到新机器或排障时先运行：
-
-```bash
-dsh-autotest doctor              # 人类可读检查表；必需依赖失败退出码 1
-dsh-autotest doctor --json       # 结构化报告，适合 CI/采集
-dsh-autotest doctor --offline    # 不执行 adb 等外部命令，仅静态检查
-```
-
-真实 Android 设备建议在配置中启用 `targets.uiautodev.enabled=true`（默认 `backend:auto`，优先快速 yadb）；内置 `examples/cases/notepad-complex-readonly.dsl.json` 需在 `safety.allowed_packages` 中允许 `com.example.android.notepad`。
+`pnpm verify` 是发布前门禁；其他门控套件见 `package.json` scripts。
 
 ## 打包与发布
 
 ```bash
-pnpm clean:dist             # 清除 dist 与 .client-build
-pnpm build                  # tsc + 客户端 bundle
-npm pack                    # prepack 自动清理并构建，生成 dsh-autotest-<version>.tgz
-node scripts/npm-pack-contract.mjs pack-list.txt   # 校验 tarball 清单
+pnpm clean:dist
+pnpm build
+npm pack                    # prepack 自动清理、构建并生成 dsh-autotest-<version>.tgz
+node scripts/npm-pack-contract.mjs pack-list.txt
 ```
 
-发布包仅包含运行时 `dist`、`cordis.patch.yml`、`locale`、`icon.svg`、项目 Skill、README 与 README.en、LICENSE、界面截图、THIRD_PARTY_NOTICES 与 package.json；不包含源码、测试、coverage、test-results、source map 等开发产物。
+- `.github/workflows/ci.yml`：push/PR 执行验证、打包、契约校验并上传 tarball 与覆盖率 artifact。
+- `.github/workflows/publish-npm.yml`：`v<version>` 标签发布；手动 `workflow_dispatch` 默认 `publish=false` 仅演练打包，`publish=true` 才发布。
+- 发布前在仓库 Secrets 配置 `NPM_TOKEN`，标签必须与 `package.json` version 一致。
+- 发布包仅包含运行时 `dist`、配置补丁、locale、图标、项目 Skill、双语 README、LICENSE、展示图片、声明与 `package.json`；不包含源码、测试、覆盖率、test-results、source map。
 
-### GitHub Actions
+## 问题反馈与贡献
 
-- `.github/workflows/ci.yml`：push/PR 执行 `pnpm verify`、打包 npm tarball、校验清单并上传 artifact；打包日志会写出包名、版本、描述、许可证与仓库地址。
-- `main` 分支的 push 或手动 `workflow_dispatch` 在验证通过后进入 release 任务：根据 `package.json` 描述与 git log 生成发布说明，创建注解标签 `v<version>` 与 GitHub Release，并把 tarball 作为 Release 资产上传。
-- release 任务会查询 npm 上是否已存在同一版本：不存在且配置了仓库 Secret `NPM_TOKEN` 时执行 `npm publish --access public --provenance`；已存在则跳过，避免重复发布。`package.json` 的 version 必须与即将创建的标签一致。
+- **提交 Issue**：<https://github.com/iguowz/dsh-autotest/issues>
+- **安全漏洞**：请通过仓库私密安全报告渠道反馈，不要在公开 Issue 中粘贴 Token、Cookie、账号、真实设备截图或未脱敏证据。
+- 提交前请先运行 `dsh-autotest doctor --json`，并附上：最小复现步骤、期望/实际行为、Node 与包版本、操作系统/设备型号/传输通道、脱敏后的错误码与 `safe.details`。
+- 真实设备问题请注明是否启用 uiautodev/yadb、ADB 版本、是否已授权包名；不要粘贴原始 UI 树或真实凭据。
+- 欢迎 PR：保持现有架构与最小权限边界，新增/修改代码须有测试与文档；运行 `pnpm verify`，涉及采集/查找性能时补充性能门禁结果。
 
-## 工作台
+## 感谢
 
-AutoTest 工作台提供设备总览、实时预览与受控操作、结构树/元素检查、用例库、报告中心、元素记忆、任务/计划与安全策略。支持：
+感谢 [DeepSeek Harness](https://github.com/deepseek-ai) 提供插件宿主与工具协议，感谢 Model Context Protocol、Playwright、React 等开源社区，以及所有提交测试反馈、真机验证与改进建议的使用者。项目中的受控写入、可追溯证据与 AI 精简交互离不开这些开源生态与真实场景反馈。
 
-- 中英文切换：跟随 DSH、跟随系统、简体中文、English；
-- 环境配置分区：只读运行状态与可编辑设置分离；
-- 记忆失败/隔离纠错提示、租约释放与控制附件退出。
+## 打赏支持
 
-## 许可证
+如果这个项目对你有帮助，可以自愿打赏支持维护。打赏完全自愿，不影响功能、许可证、问题处理或支持优先级。
 
-[MIT](LICENSE)
+<p align="center">
+  <img src="assets/readme/donation.jpg" alt="pd 的赞赏码" width="360">
+</p>
 
-界面字体、图标、截图与第三方依赖的来源及许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目不分发字体文件或第三方图标库；界面使用系统字体与项目原始图形。
+## 许可证与素材声明
+
+项目代码与界面素材采用 [MIT](LICENSE)。界面字体、图标、截图、测试夹具与依赖许可证说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目不分发字体文件或第三方图标库；界面使用系统字体与项目原始图形。

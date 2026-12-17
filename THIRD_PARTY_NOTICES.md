@@ -20,6 +20,7 @@
 
 - `assets/readme/workbench-*.png` 由本项目 E2E 测试驱动真实客户端 bundle + 测试 `FakeAdapter` 生成，只展示本项目界面与合成设备画面，不含真实账号、真实设备内容或第三方素材。
 - `test/fixtures/vision/ui-sample.png` 为合成登录表单示意（虚构的 `alice@example.com` 与掩码密码），用于 OCR 回归，不含真实凭据、第三方标识或受版权保护的界面截图。
+- `assets/readme/donation.jpg` 为项目维护者提供的赞赏码图片（画面含微信赞赏码样式与“pd 的赞赏码”文字），按维护者指示用于 README 自愿打赏展示；不属于项目 MIT 代码/界面原创素材，不表示腾讯或微信对本项目的背书。该图片随 README 原样分发，若不需要打赏模块可在打包前移除对应文件与 README 引用。
 
 ## 运行依赖许可证
 

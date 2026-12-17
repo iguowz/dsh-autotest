@@ -42,6 +42,7 @@
     "locale/*.json",
     "icon.svg",
     "assets/readme/*.png",
+    "assets/readme/*.jpg",
     "skills/dsh-autotest/SKILL.md",
     "THIRD_PARTY_NOTICES.md"
   ],

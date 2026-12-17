@@ -34,6 +34,7 @@ export function evaluatePackContents(files, pkg) {
     'cordis.patch.yml',
     'skills/dsh-autotest/SKILL.md',
     'assets/readme/workbench-overview.png',
+    'assets/readme/donation.jpg',
     'dist/client.js',
     'dist/index.js',
   ]) {

@@ -14,7 +14,11 @@ describe('bilingual README and project presentation', () => {
 
   it('shows existing project images in both languages', () => {
     const images = [
-      ...new Set([...(zh + en).matchAll(/\]\((assets\/readme\/[^)]+)\)/g)].map((match) => match[1]!)),
+      ...new Set(
+        [...(zh + en).matchAll(/\]\((assets\/readme\/[^)]+)\)|<img[^>]+src="(assets\/readme\/[^"]+)"/g)].map(
+          (match) => (match[1] ?? match[2])!,
+        ),
+      ),
     ];
     expect(images).toEqual(
       expect.arrayContaining([
@@ -22,11 +26,31 @@ describe('bilingual README and project presentation', () => {
         'assets/readme/workbench-detail.png',
         'assets/readme/workbench-tasks.png',
         'assets/readme/workbench-settings-en.png',
+        'assets/readme/donation.jpg',
       ]),
     );
     for (const image of images) expect(existsSync(path.resolve(image)), image).toBe(true);
     expect(zh).toContain('## 项目展示');
     expect(en).toContain('## Showcase');
+  });
+
+  it('documents project usage, deployment, feedback, dependencies, acknowledgements and donation', () => {
+    for (const content of [zh, en]) {
+      expect(content).toContain('https://download.devsleep.com/');
+      expect(content).toContain('https://github.com/iguowz/dsh-autotest/issues');
+      expect(content).toContain('assets/readme/donation.jpg');
+      expect(content).toContain('dsh-autotest doctor');
+      expect(content).toContain('dsh-autotest mcp-serve');
+      expect(content).toContain('auto_find_element');
+    }
+    expect(zh).toMatch(/## 安装与部署|## 安装部署/);
+    expect(zh).toContain('## 感谢');
+    expect(zh).toContain('## 打赏支持');
+    expect(zh).toContain('## 问题反馈与贡献');
+    expect(en).toContain('## Installation and deployment');
+    expect(en).toContain('## Acknowledgements');
+    expect(en).toContain('## Donation');
+    expect(en).toContain('## Feedback and contributing');
   });
 
   it('ships a complete MIT license matching package metadata', () => {

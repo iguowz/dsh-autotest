@@ -22,6 +22,7 @@ const validFiles = [
   'package/dist/client.js',
   'package/dist/transports/cli/main.js',
   'package/assets/readme/workbench-overview.png',
+  'package/assets/readme/donation.jpg',
   'package/skills/dsh-autotest/SKILL.md',
 ];
 
@@ -63,6 +64,7 @@ describe('npm pack contract', () => {
     expect(pkg.files).toContain('dist');
     expect(pkg.files).toContain('skills/dsh-autotest/SKILL.md');
     expect(pkg.files).toContain('assets/readme/*.png');
+    expect(pkg.files).toContain('assets/readme/*.jpg');
     expect(pkg.files).not.toContain('README.md');
     expect(pkg.files).not.toContain('docs');
   });
