@@ -2117,6 +2117,8 @@ interface EvidenceView {
     artifacts?: string[];
     assertions?: Array<Record<string, unknown>>;
     metrics?: unknown;
+    post_wait?: Record<string, unknown>;
+    memory?: Record<string, unknown>;
   }>;
   finish_reason?: string;
   duration_ms?: number;
@@ -2139,6 +2141,7 @@ interface EvidenceView {
   };
   timeline?: EvidenceTimelineItem[];
   timeline_total?: number;
+  memory_summary?: Record<string, unknown>;
   artifact?: {
     path: string;
     media_type: string;
@@ -8198,23 +8201,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     );
   };
 
-  const reportTable = (items: readonly CaseSummary[]): ExportTable => ({
-    title: t('auto.reports.title'),
-    columns: [
-      { key: 'case_id', label: 'case_id' },
-      { key: 'case_name_safe', label: 'name' },
-      { key: 'status', label: 'status' },
-      { key: 'finish_reason', label: 'finish_reason' },
-      { key: 'started_at', label: 'started_at' },
-      { key: 'finished_at', label: 'finished_at' },
-      { key: 'duration_ms', label: 'duration_ms' },
-      { key: 'evidence_status', label: 'evidence_status' },
-    ],
-    rows: items.map((item) => ({
-      ...item,
-      duration_ms: item.finished_at === null ? null : Math.max(0, item.finished_at - item.started_at),
-    })),
-  });
   const memoryTable = (items: readonly MemoryItemView[]): ExportTable => ({
     title: t('auto.memory.title'),
     columns: [
@@ -8265,21 +8251,167 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     downloadTextFile(filename, html.text, html.mime);
     setNotice({ kind: 'success', text: t('auto.export.shareFallback') });
   };
-  const exportReports = (items: readonly CaseSummary[], format: ExportFormat | 'share'): void => {
-    if (items.length === 0) return;
+  const evidenceTables = (view: EvidenceView, multi: boolean): ExportTable[] => {
+    const prefix = multi ? `${view.case_id} · ` : '';
+    const overview: ExportTable = {
+      title: `${prefix}${t('auto.reports.overviewTab')}`,
+      columns: [
+        { key: 'case_id', label: 'case_id' },
+        { key: 'name', label: 'name' },
+        { key: 'status', label: 'status' },
+        { key: 'finish_reason', label: 'finish_reason' },
+        { key: 'started_at_ms', label: 'started_at_ms' },
+        { key: 'finished_at_ms', label: 'finished_at_ms' },
+        { key: 'duration_ms', label: 'duration_ms' },
+        { key: 'target', label: 'target' },
+        { key: 'passed_steps', label: 'passed_steps' },
+        { key: 'total_steps', label: 'total_steps' },
+        { key: 'failed_step', label: 'failed_step' },
+        { key: 'integrity_verified', label: 'integrity_verified' },
+        { key: 'integrity_checked', label: 'integrity_checked' },
+        { key: 'summary', label: 'summary' },
+        { key: 'memory_summary', label: 'memory_summary' },
+      ],
+      rows: [
+        {
+          case_id: view.case_id,
+          name: view.name ?? null,
+          status: view.status,
+          finish_reason: view.finish_reason ?? null,
+          started_at_ms: view.started_at_ms ?? null,
+          finished_at_ms: view.finished_at_ms ?? null,
+          duration_ms: view.duration_ms ?? null,
+          target: view.target
+            ? `${view.target.target_id} · ${view.target.kind}/${view.target.transport}`
+            : null,
+          passed_steps: view.summary?.passed_steps ?? null,
+          total_steps: view.summary?.total_steps ?? null,
+          failed_step: view.failed_step ?? view.summary?.failed_step ?? null,
+          integrity_verified: view.integrity?.verified ?? null,
+          integrity_checked: view.integrity?.checked ?? null,
+          summary: view.summary?.text ?? null,
+          memory_summary: view.memory_summary ?? null,
+        },
+      ],
+    };
+    const steps: ExportTable = {
+      title: `${prefix}${t('auto.reports.evidenceSteps')}`,
+      columns: [
+        { key: 'index', label: 'index' },
+        { key: 'id', label: 'id' },
+        { key: 'action', label: 'action' },
+        { key: 'status', label: 'status' },
+        { key: 'attempts', label: 'attempts' },
+        { key: 'duration_ms', label: 'duration_ms' },
+        { key: 'cmd_id', label: 'cmd_id' },
+        { key: 'error_code', label: 'error_code' },
+        { key: 'error_message', label: 'error_message' },
+        { key: 'frame_seq_before', label: 'frame_seq_before' },
+        { key: 'frame_seq_after', label: 'frame_seq_after' },
+        { key: 'assertions', label: 'assertions' },
+        { key: 'metrics', label: 'metrics' },
+        { key: 'post_wait', label: 'post_wait' },
+        { key: 'memory', label: 'memory' },
+        { key: 'input_summary', label: 'input_summary' },
+        { key: 'artifacts', label: 'artifacts' },
+      ],
+      rows: (view.steps ?? []).map((step) => ({
+        ...step,
+        error_message: step.error?.message ?? null,
+        assertions: step.assertions ?? [],
+        metrics: step.metrics ?? null,
+        post_wait: step.post_wait ?? null,
+        memory: step.memory ?? null,
+        input_summary: step.input_summary ?? null,
+        artifacts: step.artifacts ?? [],
+      })),
+    };
+    const timeline: ExportTable = {
+      title: `${prefix}Evidence timeline`,
+      columns: [
+        { key: 'id', label: 'id' },
+        { key: 'kind', label: 'kind' },
+        { key: 'at_ms', label: 'at_ms' },
+        { key: 'step', label: 'step' },
+        { key: 'phase', label: 'phase' },
+        { key: 'title', label: 'title' },
+        { key: 'summary', label: 'summary' },
+        { key: 'status', label: 'status' },
+        { key: 'artifact_path', label: 'artifact_path' },
+        { key: 'media_type', label: 'media_type' },
+        { key: 'bytes', label: 'bytes' },
+      ],
+      rows: (view.timeline ?? []).map((item) => ({ ...item })),
+    };
+    const artifacts: ExportTable = {
+      title: `${prefix}Evidence artifacts`,
+      columns: [
+        { key: 'path', label: 'path' },
+        { key: 'kind', label: 'kind' },
+        { key: 'media_type', label: 'media_type' },
+        { key: 'bytes', label: 'bytes' },
+        { key: 'redacted', label: 'redacted' },
+        { key: 'stale', label: 'stale' },
+        { key: 'step', label: 'step' },
+        { key: 'phase', label: 'phase' },
+      ],
+      rows: (view.artifacts?.items ?? []).map((item) => ({ ...item })),
+    };
+    return [overview, steps, timeline, artifacts];
+  };
+  const exportReportViews = async (
+    views: readonly EvidenceView[],
+    format: ExportFormat | 'share',
+  ): Promise<void> => {
+    if (views.length === 0) return;
     const now = Date.now();
     const doc: ExportDocument = {
-      title: t('auto.reports.title'),
-      subtitle: t('auto.reports.sub'),
+      title:
+        views.length === 1
+          ? `${views[0]!.name ?? views[0]!.case_id}`
+          : `${t('auto.reports.title')} · ${views.length}`,
+      subtitle:
+        views.length === 1
+          ? t('auto.reports.evidenceVerified', { count: views[0]!.integrity?.checked ?? 0 })
+          : t('auto.reports.sub'),
       generatedAt: now,
-      tables: [reportTable(items)],
+      tables: views.flatMap((view) => evidenceTables(view, views.length > 1)),
     };
     try {
       if (format === 'share') {
-        void shareHtml(doc, exportFilename('reports', 'share', items.length, now));
+        await shareHtml(doc, exportFilename('reports', 'share', views.length, now));
       } else {
-        finishDownload(doc, format, exportFilename('reports', format, items.length, now));
+        finishDownload(doc, format, exportFilename('reports', format, views.length, now));
       }
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: t('auto.info.exportFailed', { message: error instanceof Error ? error.message : 'error' }),
+      });
+    }
+  };
+  const exportReports = async (
+    items: readonly CaseSummary[],
+    format: ExportFormat | 'share',
+  ): Promise<void> => {
+    if (items.length === 0) return;
+    try {
+      const views = new Array<EvidenceView>(items.length);
+      let cursor = 0;
+      // 详情导出需要读取脱敏证据；限制并发避免批量导出抢占 Host CPU/网络。
+      const workers = Array.from({ length: Math.min(4, items.length) }, async () => {
+        for (;;) {
+          const index = cursor++;
+          const item = items[index];
+          if (item === undefined) return;
+          views[index] =
+            evidence !== null && selectedCaseId === item.case_id
+              ? evidence
+              : await api.evidence({ case_id: item.case_id });
+        }
+      });
+      await Promise.all(workers);
+      await exportReportViews(views, format);
     } catch (error) {
       setNotice({
         kind: 'error',
@@ -8872,6 +9004,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <p className="at-pageSub at-mono">{evidence.case_id}</p>
                 </div>
                 <div className="at-inlineActions">
+                  {exportMenu('reports', (format) => void exportReportViews([evidence], format))}
                   <span className={`at-badge ${evidence.complete ? 'at-status-passed' : 'at-status-failed'}`}>
                     {evidence.complete
                       ? t('auto.reports.evidenceComplete')
@@ -10854,7 +10987,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       items: [
         { key: 'cases', labelKey: 'auto.nav.cases', count: caseDefsTotal || cases.length || undefined },
         { key: 'memories', labelKey: 'auto.nav.memories', count: memoryData?.total || undefined },
-        { key: 'about', labelKey: 'auto.nav.about' },
         { key: 'settings', labelKey: 'auto.nav.settings' },
       ],
     },
@@ -10922,7 +11054,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     >
       <style>{AUTOTEST_CSS}</style>
       <header className="at-topbar">
-        <div className="at-brand">
+        <button
+          type="button"
+          className="at-brand"
+          onClick={() => setNav('about')}
+          aria-label={t('auto.nav.about')}
+          title={t('auto.nav.about')}
+          data-testid="autotest-brand-docs"
+        >
           <span className="at-brandMark" aria-hidden="true">
             <AutomationIcon size={22} />
           </span>
@@ -10930,7 +11069,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <h1 className="at-title">{t('panel.title')}</h1>
             <p className="at-subtitle">{t('panel.subtitle')}</p>
           </div>
-        </div>
+        </button>
         <div className="at-envChips" aria-label={t('auto.env.title')}>
           <span className="at-envChip">
             <span className="at-envDot" aria-hidden="true" />
@@ -11250,7 +11389,9 @@ const AUTOTEST_CSS = `
 .at-title { margin:0; font-size:26px; line-height:1.15; letter-spacing:-0.02em; font-weight:750; }
 .at-subtitle { margin:2px 0 0; font-size:13px; color:var(--dsw-alias-label-secondary); }
 .at-topbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-.at-brand { display:flex; align-items:center; gap:11px; min-width:240px; }
+.at-brand { display:flex; align-items:center; gap:11px; min-width:240px; border:0; padding:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; border-radius:10px; }
+.at-brand:hover .at-title { color:var(--at-blue); }
+.at-brand:focus-visible { outline:2px solid var(--at-blue); outline-offset:3px; }
 .at-brandMark { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; background:linear-gradient(135deg,#2563eb,#4f46e5); box-shadow:0 6px 18px rgba(37,99,235,.25); }
 .at-envChips { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
 .at-envChip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--at-border); background:var(--at-card-bg); color:var(--dsw-alias-label-secondary); border-radius:999px; padding:4px 9px; font-size:11px; white-space:nowrap; }

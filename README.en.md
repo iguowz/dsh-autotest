@@ -153,6 +153,8 @@ dsh-autotest run-case examples/cases/notepad-complex-readonly.dsl.json \
 
 The AutoTest panel includes device overview, live mirroring, controlled actions, tree/element inspection, case library, reports and timelines, element memory, task queue, schedules, environment settings and safety policy. UI languages follow DSH/system or can be fixed to Chinese/English. Environment settings separate read-only runtime status from editable controls; quarantined memory explains failures and offers “Reconfirm locator”.
 
+Click the **AutoTest brand area** at the top-left to open project documentation (introduction, API, MCP) without adding a sidebar item. Case library, reports and element memory support single and visible-list batch export; report export and HTML sharing include the report summary, individual steps, evidence timeline and artifact list.
+
 ## Local development
 
 ```bash

@@ -576,8 +576,9 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok((await page.locator('.at-topActions').innerText()).includes('界面密度'));
       await languageSelect.selectOption('dsh');
       assert.equal(await languageSelect.inputValue(), 'dsh');
-      // 项目文档页：界面内查看项目介绍、API 与 MCP 契约，不依赖外部链接。
-      await page.locator('.at-navItem').filter({ hasText: '项目文档' }).click();
+      // 项目文档不占导航项：点击左上角品牌区进入，展示项目介绍、API 与 MCP 契约。
+      assert.equal(await page.locator('.at-navItem').filter({ hasText: '项目文档' }).count(), 0);
+      await page.locator('[data-testid="autotest-brand-docs"]').click();
       await page.waitForSelector('[data-testid="autotest-docs"]');
       const docsText = await page.locator('[data-testid="autotest-docs"]').innerText();
       assert.ok(docsText.includes('项目介绍 · API · MCP'));
@@ -1757,16 +1758,21 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('[data-testid="autotest-export-reports-batch"]').selectOption('json');
       const reportsFetch = JSON.parse(readFileSync((await (await reportsDownload).path())!, 'utf8')) as {
         generator: string;
-        tables: Array<{ rows: Array<{ case_id: string }> }>;
+        tables: Array<{ title: string; rows: Array<{ case_id: string }> }>;
       };
       assert.equal(reportsFetch.generator, 'dsh-autotest');
       assert.ok((reportsFetch.tables[0]?.rows.length ?? 0) >= 1);
+      assert.ok(reportsFetch.tables.some((table) => table.title.includes('步骤')));
+      assert.ok(reportsFetch.tables.some((table) => table.title.includes('timeline')));
+      assert.ok(reportsFetch.tables.some((table) => table.title.includes('artifacts')));
       const shareDownload = page.waitForEvent('download', { timeout: 10_000 });
       await page.locator('[data-testid="autotest-export-reports"]').first().selectOption('share');
       const sharedHtml = readFileSync((await (await shareDownload).path())!, 'utf8');
       assert.ok(sharedHtml.includes('<!doctype html>'));
       assert.ok(sharedHtml.includes('dsh-autotest'));
       assert.ok(!sharedHtml.includes('<script'));
+      assert.ok(sharedHtml.includes('Evidence timeline'));
+      assert.ok(sharedHtml.includes('Evidence artifacts'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'), null, {
         timeout: 10_000,
       });
