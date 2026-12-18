@@ -3730,7 +3730,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         ? detailView.live.refs_executable === true
         : detailView.valid && !detailView.stale),
     );
-  const canAct = Boolean(canOperate && previewElementsExecutable);
+  const canAct = Boolean((canOperate || debugPreviewActive) && previewElementsExecutable);
   const detailCaptureWidth = debugPreviewActive
     ? (debugInspect?.viewport.width ?? debugSession?.viewport.width ?? 0)
     : (detailView?.capture_width ?? detailView?.image.width ?? 0);
@@ -5104,11 +5104,52 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     })();
   };
 
+  const actDebugThenRefresh = (body: {
+    action: 'click' | 'type' | 'press';
+    x?: number;
+    y?: number;
+    text?: string;
+    key?: string;
+    ref?: string;
+  }): void => {
+    if (debugSession === null || debugBusy) return;
+    const sessionId = debugSession.session_id;
+    setDebugBusy(true);
+    setDebugError(null);
+    void api
+      .actBrowserDebug({ session_id: sessionId, ...body })
+      .then(async () => {
+        const [shot, inspected] = await Promise.all([
+          api.screenshotBrowserDebug({ session_id: sessionId }),
+          api.inspectBrowserDebug({ session_id: sessionId }),
+        ]);
+        setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+        setDebugInspect({
+          elements: inspected.elements,
+          nodes: inspected.nodes,
+          url: inspected.url,
+          title: inspected.title,
+          viewport: inspected.viewport,
+          truncated: inspected.truncated,
+        });
+      })
+      .catch((error) => setDebugError(toSafeError(error)))
+      .finally(() => setDebugBusy(false));
+  };
+
   const clickSelectedElement = (): void => {
     if (!selectedElementExecutable || selectedElementBounds === null) return;
     // 部分越界元素的可见区域可能只是原 bounds 的一角；取裁剪后区域中心，
     // 保证派发点落在截图与控件的交集内，而不是不可见的外扩区域。
     const bounds = selectedElementBounds;
+    if (debugPreviewActive) {
+      actDebugThenRefresh({
+        action: 'click',
+        x: Math.round(bounds.x + bounds.w / 2),
+        y: Math.round(bounds.y + bounds.h / 2),
+      });
+      return;
+    }
     actWithLease(
       {
         action: 'click',
@@ -5130,6 +5171,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     if (mode === 'set_text' && (!selectedElementExecutable || !inputable)) return;
     if (mode === 'input' && selectedElement !== undefined && (!selectedElementExecutable || !inputable))
       return;
+    if (debugPreviewActive) {
+      if (selectedElement !== undefined && typeof selectedElement.ref === 'string') {
+        actDebugThenRefresh({ action: 'type', text, ref: selectedElement.ref });
+        setInputText('');
+      }
+      return;
+    }
     actWithLease(
       {
         action: mode,
@@ -5142,6 +5190,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const sendKey = (key: string): void => {
+    if (debugPreviewActive) {
+      const mapped =
+        key === 'volume_up'
+          ? 'ArrowUp'
+          : key === 'volume_down'
+            ? 'ArrowDown'
+            : key === 'back'
+              ? 'Escape'
+              : key;
+      actDebugThenRefresh({ action: 'press', key: mapped });
+      return;
+    }
     actWithLease(
       { action: 'key', params: { key } },
       `${tRef.current('actions.keys')} · ${tRef.current(`actions.key.${key}`)}`,
@@ -7616,6 +7676,36 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <p>{t('auto.detail.browserOpening')}</p>
                     </div>
                   )}
+                  {debugShot !== null &&
+                    overlayEnabled &&
+                    detailElements.map((element, index) => {
+                      const box = clipElementBounds(element.bounds);
+                      if (box === null || element.visible === false || element.read_only === true)
+                        return null;
+                      return (
+                        <div
+                          key={`debug-${element.ref ?? index}`}
+                          aria-hidden="true"
+                          data-debug-element-ref={element.ref}
+                          className={`at-box ${index === safeIndex ? 'isSelected' : ''}`}
+                          style={elementBoxStyle(box)}
+                          onClick={() => pickElement(index)}
+                        />
+                      );
+                    })}
+                  {debugShot !== null &&
+                    overlayEnabled &&
+                    selectedTreeNode !== undefined &&
+                    selectedTreeNodeElementIndex < 0 &&
+                    selectedTreeNode.visible !== false &&
+                    clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
+                      <div
+                        aria-hidden="true"
+                        data-testid="autotest-debug-tree-highlight"
+                        className="at-box isSelected isTreeSelected"
+                        style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
+                      />
+                    )}
                 </div>
               ) : detailView ? (
                 <div
