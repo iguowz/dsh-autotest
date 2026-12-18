@@ -523,8 +523,18 @@ export class RuntimeCore {
         details: {
           available_adapters: 0,
           total_adapters: this.adapters.length,
+          adapters: adapterInfos.map((info) => ({
+            adapter_id: info.adapter_id,
+            kind: info.kind,
+            available: false,
+            reason_code: info.unavailable_reason?.code ?? 'ADAPTER_UNAVAILABLE',
+            reason:
+              typeof info.unavailable_reason?.details?.reason === 'string'
+                ? info.unavailable_reason.details.reason
+                : 'adapter_unavailable',
+          })),
         },
-        hint: 'auto_health 查看各适配器不可用原因，确认已安装 ADB/Playwright 并完成授权',
+        hint: '按 details.adapters 逐项修复：安装并授权 ADB、安装 Playwright 与浏览器、启动已启用的 uiautodev/uiautomator2 服务，或启动 Appium/WDA；dsh-autotest doctor 可做基础探测',
       });
     }
     this.targets.clear();
