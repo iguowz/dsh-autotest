@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-A host-driven, multi-channel UI automation plugin, CLI and MCP toolkit for DSH. It covers Android, Web, WebView and optional iOS targets, bringing **controlled actions, deterministic assertions, replayable cases, redacted evidence and low-token AI tools** into one runtime.
+A host-driven, multi-channel UI automation plugin, CLI and MCP toolkit for DSH. It covers Android, iOS, HarmonyOS, Web and WebView targets, bringing **controlled actions, deterministic assertions, replayable cases, redacted evidence and low-token AI tools** into one runtime.
 
 > Design principle: **humans own goals and boundaries, AI finds and acts, the runtime enforces leases, evidence and exit paths.** High-risk operations require explicit authorization, and uncertain writes are never replayed automatically.
 
@@ -18,7 +18,7 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 
 ## Highlights
 
-- **Multi-channel devices and browsers**: Android ADB, uiautodev (default `backend:auto`, preferring fast yadb and falling back to a11y), uiautomator2, Playwright Web, Android WebView CDP and optional Appium/WDA.
+- **Multi-channel devices and browsers**: Android ADB, uiautodev (default `backend:auto`, preferring fast yadb and falling back to a11y; the same service also exposes iOS and HarmonyOS platforms), uiautomator2, Playwright Web, Android WebView CDP and optional Appium/WDA.
 - **AI-friendly element lookup**: `auto_find_element` performs deterministic fuzzy matching over the complete redacted safe tree and returns only a few compact candidates, short selectors and match reasons. `auto_state` and `auto_query` default to `compact=true`, avoiding full trees or long XPath strings in model context.
 - **Correctable element memory**: only safe stable locators are stored. Successful hits refresh candidates and counters; consecutive misses are soft-quarantined; explicit reconfirmation or a successful fallback restores the record. Sensitive elements, coordinates, refs, XPath and CSS are never persisted.
 - **Safe writes and exit paths**: caller-owned valid leases, unique `cmd_id`, idempotent command ledger, and `ACTION_UNCERTAIN` is never replayed. Leases and control attachments are released on exit. High-risk packages/origins/system keys/shared writes are constrained by policy.
@@ -31,7 +31,7 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 - Node.js `>=26.13.1` (built-in `node:sqlite`)
 - pnpm `10.28.0` (development and lockfile)
 - Optional peers: `@deepseek-ai/dsh-tools`, `playwright`
-- Android channels require ADB/uiautodev/uiautomator2 and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services.
+- Android channels require ADB/uiautodev/uiautomator2 and an available device/emulator; Web channels install Playwright browsers as needed; iOS requires external Appium/WDA services; HarmonyOS connects through a uiautodev service with its harmony driver enabled (uiautodev manages hdc/uitest).
 
 Key runtime dependency: `@modelcontextprotocol/server` (MIT).
 

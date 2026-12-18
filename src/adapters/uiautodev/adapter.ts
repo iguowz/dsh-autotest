@@ -75,11 +75,26 @@ interface UiautodevDevice {
 }
 
 type TreeBackend = 'a11y' | 'uiautomator' | 'yadb';
+/** uiautodev 服务端按 platform 区分 Android / iOS / HarmonyOS 驱动；三者的操作与采集 API 一致。 */
+type UiautodevPlatform = 'android' | 'ios' | 'harmony';
+const UIAUTODEV_PLATFORMS: readonly UiautodevPlatform[] = ['android', 'ios', 'harmony'];
+
+function targetKindForPlatform(platform: UiautodevPlatform): TargetKind {
+  if (platform === 'ios') return 'ios';
+  if (platform === 'harmony') return 'harmony';
+  return 'android';
+}
+
+function platformLabel(platform: UiautodevPlatform): string {
+  if (platform === 'ios') return 'iOS';
+  if (platform === 'harmony') return 'HarmonyOS';
+  return 'Android';
+}
 
 interface SessionState {
   session: AdapterSession;
   deviceId: string;
-  platform: 'android' | 'ios';
+  platform: UiautodevPlatform;
   /** 同机 ADB 补充只读指标时使用的真实序列号；缺失时退回 deviceId，命令失败仅标 unavailable。 */
   serial: string;
   targetId: string;
@@ -293,7 +308,7 @@ export class UIAutodevAdapter {
   }
 
   private async listPlatformDevices(
-    platform: 'android' | 'ios',
+    platform: UiautodevPlatform,
     ctx: OperationContext,
   ): Promise<UiautodevDevice[]> {
     const data = await this.requestData<unknown>('GET', `/devices?platform=${platform}`, undefined, ctx);
@@ -307,11 +322,12 @@ export class UIAutodevAdapter {
         details: { reason: 'disposed' },
       });
     }
-    const found: Array<{ platform: 'android' | 'ios'; device: UiautodevDevice }> = [];
+    const found: Array<{ platform: UiautodevPlatform; device: UiautodevDevice }> = [];
     const failures: unknown[] = [];
-    // android/ios 设备列表互不依赖，并行请求减少一次完整 API 往返。
+    // 三个平台设备列表互不依赖，并行请求减少完整 API 往返；旧版 uiautodev
+    // 不支持 harmony 过滤时会返回错误，按单平台不可用跳过，不影响其它渠道。
     const platformResults = await Promise.all(
-      (['android', 'ios'] as const).map(async (platform) => {
+      UIAUTODEV_PLATFORMS.map(async (platform) => {
         try {
           return { platform, devices: await this.listPlatformDevices(platform, ctx) };
         } catch (error) {
@@ -323,7 +339,7 @@ export class UIAutodevAdapter {
     for (const { platform, devices } of platformResults) {
       for (const device of devices) found.push({ platform, device });
     }
-    if (failures.length === 2) {
+    if (failures.length === UIAUTODEV_PLATFORMS.length) {
       throw failures[1] instanceof AutomationError
         ? failures[1]
         : new AutomationError('ADAPTER_UNAVAILABLE', '无法枚举 uiautodev 设备', {
@@ -335,7 +351,7 @@ export class UIAutodevAdapter {
       found.map(async ({ platform, device }): Promise<TargetDescriptor | null> => {
         const deviceId = typeof device.id === 'string' ? device.id : '';
         if (deviceId.length === 0) return null;
-        const kind: TargetKind = platform === 'ios' ? 'ios' : 'android';
+        const kind = targetKindForPlatform(platform);
         const props =
           device.props !== null && typeof device.props === 'object' && !Array.isArray(device.props)
             ? (device.props as Record<string, unknown>)
@@ -359,7 +375,7 @@ export class UIAutodevAdapter {
           target_id: `uiautodev-${deviceId}`,
           kind,
           transport: 'uiautodev',
-          display_name: `uiautodev ${platform === 'ios' ? 'iOS' : 'Android'} 设备`,
+          display_name: `uiautodev ${platformLabel(platform)} 设备`,
           status: disabled ? 'unavailable' : 'ready',
           capabilities: disabled ? [] : [...UIAUTODEV_CAPABILITIES],
           scope: { serial },
@@ -480,12 +496,16 @@ export class UIAutodevAdapter {
     }
     if (
       req.target.transport !== 'uiautodev' ||
-      (req.target.kind !== 'android' && req.target.kind !== 'ios')
+      (req.target.kind !== 'android' && req.target.kind !== 'ios' && req.target.kind !== 'harmony')
     ) {
-      throw new AutomationError('INVALID_ARGUMENT', 'UIAutodevAdapter 只接受 uiautodev android/ios 目标', {
-        retryable: false,
-        details: { reason: 'target_kind_mismatch' },
-      });
+      throw new AutomationError(
+        'INVALID_ARGUMENT',
+        'UIAutodevAdapter 只接受 uiautodev android/ios/harmony 目标',
+        {
+          retryable: false,
+          details: { reason: 'target_kind_mismatch' },
+        },
+      );
     }
     if (
       req.target.scope.serial !== undefined &&
@@ -540,7 +560,8 @@ export class UIAutodevAdapter {
         details: { reason: 'uiautodev_device_disabled' },
       });
     }
-    const platform: 'android' | 'ios' = req.target.kind === 'ios' ? 'ios' : 'android';
+    const platform: UiautodevPlatform =
+      req.target.kind === 'ios' ? 'ios' : req.target.kind === 'harmony' ? 'harmony' : 'android';
     // 几何失败仍向上抛出（与原 try/catch 一致）；前台失败已在启动时降级为 null。
     const [geometryResult, current] = await Promise.all([geometryResultPromise, currentPromise]);
     if (!geometryResult.ok) throw geometryResult.error;
@@ -730,7 +751,9 @@ export class UIAutodevAdapter {
     geometry: Geometry,
     foregroundApp: string,
   ): RawStructure {
-    const xml = uiautodevTreeToXml(tree);
+    // HarmonyOS 的 uitree 使用 description/visible 等属性名，按平台归一化为共享
+    // UiAutomator 结构；Android/iOS 保持既有字段不变。
+    const xml = uiautodevTreeToXml(tree, state.platform);
     return buildUiAutomatorStructure(xml, {
       capture_seq: seq,
       foreground_app: foregroundApp,
@@ -1203,6 +1226,8 @@ export class UIAutodevAdapter {
       typeof current?.app_id === 'string' && current.app_id.length > 0 ? current.app_id : null;
     const foregroundUnavailable = observedForeground === null || observedForeground.startsWith('unknown:');
     const foreground = foregroundUnavailable ? null : observedForeground;
+    // iOS bundle id 使用 ios 终端策略；Android 与 HarmonyOS 的包名共用 android 终端策略。
+    const safetyTerminal = state.session.kind === 'ios' ? 'ios' : 'android';
     if (cmd.frame_independent) {
       // 租约直控不要求与旧帧的前台包相等，但仍对会操作应用内容的动作
       // 校验实时前台包是否在 allowed_packages 中；Home/返回作为系统导航
@@ -1216,7 +1241,7 @@ export class UIAutodevAdapter {
             true,
           );
         }
-        if (!runtimeSafetyFor(this.config).isPackageAllowed('android', foreground)) {
+        if (!runtimeSafetyFor(this.config).isPackageAllowed(safetyTerminal, foreground)) {
           return this.notApplied(
             'PERMISSION_DENIED',
             `当前前台包 ${foreground} 不在 allowed_packages 白名单内`,

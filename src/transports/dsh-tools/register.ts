@@ -130,7 +130,13 @@ function validateSelector(raw: unknown): TargetSelector {
   allowOnly(obj, ['kind', 'transport', 'app', 'package', 'serial', 'origin'], '/selector');
   if (Object.keys(obj).length === 0) invalid('selector 至少需要一个字段', '/selector');
   const result: TargetSelector = {};
-  const kind = enumValue(obj.kind, '/selector/kind', ['android', 'ios', 'web', 'webview'] as const);
+  const kind = enumValue(obj.kind, '/selector/kind', [
+    'android',
+    'ios',
+    'harmony',
+    'web',
+    'webview',
+  ] as const);
   const transport = enumValue(obj.transport, '/selector/transport', [
     'adb',
     'playwright',
@@ -277,9 +283,9 @@ export function listAutomationTools(options: { local_ai: boolean }): readonly Au
 tool({
   name: 'targets',
   description:
-    '发现 Android/Web/WebView 目标并返回能力、授权状态和安全范围。include_preview=true 会为已授权目标生成脱敏缩略图并可能建立短预览订阅。空结果不是错误；仅当所有适配器都不可用时返回 ADAPTER_UNAVAILABLE。',
+    '发现 Android/iOS/HarmonyOS/Web/WebView 目标并返回能力、授权状态和安全范围。HarmonyOS 设备经 uiautodev 的 harmony 驱动暴露（kind=harmony, transport=uiautodev）；iOS 经 Appium/WDA 或 uiautodev（kind=ios）。include_preview=true 会为已授权目标生成脱敏缩略图并可能建立短预览订阅。空结果不是错误；仅当所有适配器都不可用时返回 ADAPTER_UNAVAILABLE。',
   parameters: {
-    platform: e('过滤目标平台', ['android', 'web', 'webview', 'ios']),
+    platform: e('过滤目标平台', ['android', 'ios', 'harmony', 'web', 'webview']),
     transport: e('过滤传输通道', ['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']),
     include_preview: b('是否包含脱敏缩略图引用'),
     limit: i('返回目标上限（1..200）'),
@@ -297,7 +303,7 @@ tool({
     guarded(async () => {
       const principal = principalOf(exec);
       allowOnly(args, ['platform', 'transport', 'include_preview', 'limit', 'timeout_ms']);
-      const platform = enumValue(args.platform, '/platform', ['android', 'ios', 'web', 'webview']);
+      const platform = enumValue(args.platform, '/platform', ['android', 'ios', 'harmony', 'web', 'webview']);
       const transport = enumValue(args.transport, '/transport', [
         'adb',
         'playwright',
@@ -1049,7 +1055,7 @@ tool({
 tool({
   name: 'act',
   description:
-    '执行受控写动作；须本人有效租约与 cmd_id，同 (target,principal,cmd_id) 同指纹幂等且至多派发一次（不同指纹 IDEMPOTENCY_CONFLICT）。元素未就绪时等待至 timeout_ms。memory_key 优先复用当前上下文记忆，未命中可回退 by；纯记忆失败返回 element_memory_miss，连续 3 次软隔离为 element_memory_stale 且不派发。仅 applied 终态落账成功后更新 hits/候选；显式 by 成功可恢复隔离并清零失败；适配失败/不确定不计命中或 miss。结果不确定（ACTION_UNCERTAIN）永不自动重放，输入不回显。',
+    '执行受控写动作；须本人有效租约与 cmd_id，同 (target,principal,cmd_id) 同指纹幂等且至多派发一次（不同指纹 IDEMPOTENCY_CONFLICT）。动作可用性由目标能力矩阵与 transport 协商：click/swipe/input/set_text 覆盖 Android/iOS/HarmonyOS/Web/WebView 的支持通道；install/uninstall 仅 Android ADB；navigate/switch_context 仅 Web/WebView；home/back/launch 视目标能力（iOS 不支持 home/back，HarmonyOS 经 uiautodev 支持 home/back/launch）。元素未就绪时等待至 timeout_ms。memory_key 优先复用当前上下文记忆，未命中可回退 by；纯记忆失败返回 element_memory_miss，连续 3 次软隔离为 element_memory_stale 且不派发。仅 applied 终态落账成功后更新 hits/候选；显式 by 成功可恢复隔离并清零失败；适配失败/不确定不计命中或 miss。结果不确定（ACTION_UNCERTAIN）永不自动重放，输入不回显。',
   parameters: {
     target_id: s('目标 ID', { required: true }),
     lease_id: s('本人有效租约 ID', { required: true }),

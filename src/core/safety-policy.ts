@@ -63,7 +63,7 @@ export class SafetyPolicy {
     if (target.status !== 'ready' && target.status !== 'busy') {
       return deny('target_unavailable', '目标当前不可用');
     }
-    if (target.kind === 'android') {
+    if (target.kind === 'android' || target.kind === 'harmony') {
       const pkg = effectivePackage(target, facts);
       if (!pkg || !this.safety.isPackageAllowed('android', pkg)) {
         if (pkg && this.safety.isPackageBlacklisted('android', pkg)) {
@@ -132,7 +132,7 @@ export class SafetyPolicy {
     facts?: PolicyFacts,
   ): PolicyDecision {
     const cfg = this.config;
-    if (target.kind === 'android') {
+    if (target.kind === 'android' || target.kind === 'harmony') {
       const pkg = effectivePackage(target, facts);
       if (!pkg || !this.safety.isPackageAllowed('android', pkg)) {
         if (pkg && this.safety.isPackageBlacklisted('android', pkg)) {

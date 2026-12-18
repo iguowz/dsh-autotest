@@ -346,7 +346,11 @@ function validateTargetSelector(value: unknown, pointer: Ptr): TargetSelector {
   if (Object.keys(obj).length === 0) invalid(pointer, 'targetSelector 至少需要一个字段');
   const result: TargetSelector = {};
   if (obj.kind !== undefined)
-    result.kind = stringArrayEnum(obj.kind, [...pointer, 'kind'], ['android', 'ios', 'web', 'webview']);
+    result.kind = stringArrayEnum(
+      obj.kind,
+      [...pointer, 'kind'],
+      ['android', 'ios', 'harmony', 'web', 'webview'],
+    );
   if (obj.transport !== undefined) {
     result.transport = stringArrayEnum(
       obj.transport,

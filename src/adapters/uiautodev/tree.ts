@@ -13,6 +13,8 @@ export interface UiautodevNode {
   children?: UiautodevNode[];
 }
 
+export type UiautodevTreePlatform = 'android' | 'ios' | 'harmony';
+
 const XML_ESCAPE: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -56,7 +58,36 @@ function asNode(value: unknown): UiautodevNode | null {
   return value as UiautodevNode;
 }
 
-export function uiautodevTreeToXml(rootValue: unknown): string {
+/**
+ * HarmonyOS 的 uitest dumpLayout 使用 description/visible/longClickable 等属性名，
+ * 与 Android 的 content-desc/visible-to-user/long-clickable 不同。这里只在 Harmony
+ * 平台补齐共享 normalizer 识别所需的等价键，保留原有属性，不改动 Android/iOS 行为。
+ */
+function normalizeHarmonyProps(props: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...props };
+  const alias = (target: string, ...sources: string[]): void => {
+    if (out[target] !== undefined) return;
+    for (const source of sources) {
+      const value = out[source];
+      if (typeof value === 'string' && value !== '') {
+        out[target] = value;
+        return;
+      }
+    }
+  };
+  alias('content-desc', 'description', 'accessibilityDescription');
+  alias('visible-to-user', 'visible', 'visibleToUser');
+  alias('resource-id', 'id');
+  alias('long-clickable', 'longClickable');
+  alias('enabled', 'isEnabled');
+  alias('checked', 'isChecked', 'isOn');
+  alias('selected', 'isSelected');
+  alias('password', 'isPassword', 'password');
+  alias('hint', 'hint', 'placeholder');
+  return out;
+}
+
+export function uiautodevTreeToXml(rootValue: unknown, platform: UiautodevTreePlatform = 'android'): string {
   const root = asNode(rootValue);
   if (!root) return '<hierarchy></hierarchy>';
   const parts: string[] = ['<hierarchy>'];
@@ -77,12 +108,13 @@ export function uiautodevTreeToXml(rootValue: unknown): string {
         ? (node.props as Record<string, unknown>)
         : {};
     const attrs: string[] = [];
+    const effectiveProps = platform === 'harmony' ? normalizeHarmonyProps(props) : props;
     const classFromProps = typeof props.class === 'string' ? props.class.trim() : '';
     const className = classFromProps !== '' && classFromProps !== 'node' ? classFromProps : tag;
     attrs.push(`class="${escapeXml(className)}"`);
     const bounds = rectBounds(node, props);
     if (bounds !== null) attrs.push(`bounds="${bounds}"`);
-    for (const [key, value] of Object.entries(props)) {
+    for (const [key, value] of Object.entries(effectiveProps)) {
       if (SKIPPED_PROPS.has(key) || !VALID_ATTR_NAME.test(key)) continue;
       if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
       // A single node's text is metadata, never executable; cap runaway values

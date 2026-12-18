@@ -158,7 +158,7 @@ export class DependencyService {
     const detected = await this.detect(probeServices);
     const requirements = new Map<DependencyId, Array<TargetKind | 'browser'>>();
     for (const id of ALL) requirements.set(id, []);
-    for (const kind of ['android', 'ios', 'web', 'webview'] as const) {
+    for (const kind of ['android', 'ios', 'harmony', 'web', 'webview'] as const) {
       for (const id of recommendedFor(kind)) {
         const list = requirements.get(id)!;
         if (!list.includes(kind)) list.push(kind);

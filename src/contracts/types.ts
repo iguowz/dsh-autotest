@@ -39,7 +39,7 @@ export interface Affine2D {
   f: number;
 }
 
-export type TargetKind = 'android' | 'ios' | 'web' | 'webview';
+export type TargetKind = 'android' | 'ios' | 'harmony' | 'web' | 'webview';
 export type Transport = 'adb' | 'playwright' | 'cdp' | 'appium' | 'uiautodev' | 'uiautomator2';
 export type FrameKind = 'static' | 'dynamic';
 

@@ -1,6 +1,6 @@
 ---
 name: dsh-autotest
-description: 使用 dsh-autotest MCP 驱动 Android、Web、WebView 或 iOS 目标时加载。涵盖精简元素查找、租约与安全退出、元素记忆纠错、线性 DSL 用例、证据核验与低 token 操作规范。
+description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 WebView 目标时加载。涵盖各渠道能力边界与操控、精简元素查找、租约与安全退出、元素记忆纠错、线性 DSL 用例、证据核验与低 token 操作规范。
 ---
 
 # dsh-autotest 安全操作技能
@@ -28,6 +28,25 @@ description: 使用 dsh-autotest MCP 驱动 Android、Web、WebView 或 iOS 目�
    - 操作结束或用户要求退出时，`auto_lease(release)` 释放租约并按需 `auto_attach(detach)` 释放控制附件；不要在后台偷偷继续。
    - 共享租约仅在用户明确同意时使用，并提示并发写入冲突风险。
    - 工具未注册、ADB/Playwright 不可用或可选能力未启用时，先调用只读 `auto_doctor(probe?)` 或让用户运行 `dsh-autotest doctor`，按检查表解释缺什么；不要猜测依赖、绕过白名单或自行安装第三方包。
+
+## 渠道能力矩阵与操控差异
+
+不要假设所有渠道都支持同一动作。先看 `auto_targets` 返回的 `kind`、`transport`、`capabilities` 与 `alternate_transports`；未声明的能力会返回 `CAPABILITY_UNSUPPORTED` / `INPUT_UNSUPPORTED`，应如实汇报或选择同一设备已授权的其它通道，不能绕过安全策略。
+
+| 渠道 | kind / transport | 接入要点 | 常用操控 | 明确限制 |
+|---|---|---|---|---|
+| Android ADB | `android` / `adb` | `adb devices` 已授权；`targets.android.adb_path`；前台包在 `safety.allowed_packages` | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch`/`install`/`uninstall` | `install` 需 `allow_install`、`allowed_apk_dirs` 且仅 `.apk`；`uninstall` 需 `allow_uninstall`；纯 ADB 输入仅 ASCII，`set_text` 需配置增强输入通道 |
+| Android uiautodev | `android` / `uiautodev` | `targets.uiautodev.enabled=true`；`backend:auto` 优先 yadb、失败回退 a11y；同一设备可能与 ADB 合并，仍需某通道时显式 `transport` | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch` | 不支持 `install`/`uninstall`/`navigate`/`switch_context`；慢树优先 `backend:auto`，找元素先用 `auto_find_element` 避免拉全树 |
+| Android uiautomator2 | `android` / `uiautomator2` | `targets.uiautomator2.enabled=true`，设备上的 uiautomator2 服务可达 | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch` | 不支持 `install`/`uninstall`/`navigate`/`switch_context` |
+| iOS Appium/WDA（或 uiautodev iOS 平台） | `ios` / `appium`（或 `uiautodev`） | `targets.ios.enabled=true`；外部 Appium/WDA 服务；`allowed_packages` 填 bundle id；`/status` 实测能力决定 `key_events`/`launch` 是否可用 | `click`/`swipe`/`input`/`set_text`；`key`（`enter`/`delete`/`tab`/`escape`）与 `launch` 仅在 probe 声明后可用 | 不支持 `home`/`back`/`install`/`uninstall`/`navigate`/`switch_context`；能力未声明时不要重试或伪造成功，报告实际能力 |
+| HarmonyOS（uiautodev harmony） | `harmony` / `uiautodev` | `targets.uiautodev.enabled=true`，uiautodev 服务启用 harmony 驱动（hdc/uitest）；`auto_targets(platform="harmony")` 只列鸿蒙；`allowed_packages` 填 HarmonyOS 包名 | `click`/`swipe`/`input`/`set_text`/`key`（`enter`/`delete`/`tab`/`escape`/`volume_up`/`volume_down`）/`home`/`back`/`launch` | 不支持 `install`/`uninstall`/`navigate`/`switch_context`；`xpath`/`css` 定位器不支持；控制占用（presence）与 Android 一样需独占；启动可只传 `package`，由 uiautodev 解析 ability |
+| Web（Playwright） | `web` / `playwright` | 安装 Playwright 与浏览器；`allowed_origins` 必须匹配当前页面与导航目标 origin（`about:blank` 除外） | `click`/`swipe`/`input`/`set_text`/`key`（`enter`/`delete`/`tab`/`escape`）/`navigate`/`switch_context` | 不支持 `home`/`back`/`launch`/`install`/`uninstall`；`navigate` 仅 http/https 且无 userinfo；CSS/XPath 定位器可用，优先 `auto_find_element` |
+| Android WebView | `webview` / `cdp` | 应用开启 WebView 调试、`targets.android.webview_cdp=true`；需同时满足宿主包与页面 origin 白名单 | `click`/`swipe`/`input`/`set_text`/`key`（仅 `enter`/`delete`/`tab`/`escape`）/`navigate`/`switch_context` | 不支持 `home`/`back`/`launch`/`install`/`uninstall`；页面来源未知或不在白名单时会被拒绝 |
+
+- 应用包/bundle/包名必须同时满足 `safety.allowed_packages`（及其终端黑白名单）；Web 还需满足 `safety.allowed_origins`。系统键 `key`/`home`/`back` 需要 `safety.allow_system_keys=true`。
+- `install`/`uninstall` 只属于 Android ADB 通道；在同一设备同时有 ADB 与 uiautodev 时，可用 `auto_targets(transport="adb")` 或 `alternate_transports` 选择正确通道，不要把 uiautodev 目标当成可安装。
+- HarmonyOS 与 iOS 真机能力差异大：先以 `auto_targets` 的 `capabilities`、`auto_state` 结果与实际返回码为准；不要向模型或用户声称未声明/未实测的能力已可用。
+- 性能建议：慢通道（uiautodev 大页面、iOS）优先 `auto_find_element`/`compact=true` 限定范围，避免重复拉全树；等待页面变化用合理 `timeout_ms`，视频/动画页不要强制等待整页静止。各通道默认超时按 transport 读取配置（`targets.uiautodev.default_timeout_ms`、`targets.uiautomator2.default_timeout_ms`、`targets.android/web/ios.default_timeout_ms`）。
 
 ## 低 token 工作流
 

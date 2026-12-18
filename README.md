@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆盖 Android、Web、WebView 与可选 iOS 目标，把**受控操作、确定性断言、可重放用例、脱敏证据与 AI 低 token 工具**放在同一套运行时内。
+DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆盖 Android、iOS、HarmonyOS、Web 与 WebView 目标，把**受控操作、确定性断言、可重放用例、脱敏证据与 AI 低 token 工具**放在同一套运行时内。
 
 > 设计原则：**人负责目标和边界，AI 负责查找与执行，系统负责租约、证据和退出。** 高风险操作必须获得明确授权；任何不确定的写入都不会自动重放。
 
@@ -18,7 +18,7 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 
 ## 核心能力
 
-- **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。
+- **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y；同一服务也承载 iOS 与 HarmonyOS 平台）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。
 - **AI 友好元素查找**：`auto_find_element` 在完整脱敏安全树中确定性模糊匹配，只返回少量紧凑候选、短 selector 与匹配原因；`auto_state` / `auto_query` 默认 `compact=true`，不把整棵树或冗长 XPath 塞给模型。
 - **元素记忆可纠错**：只保存安全稳定定位器；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。
 - **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。高风险包/来源/系统键/共享写受策略约束。
@@ -31,7 +31,7 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 - Node.js `>=26.13.1`（内置 `node:sqlite`）
 - pnpm `10.28.0`（开发与锁文件）
 - 可选 peer：`@deepseek-ai/dsh-tools`、`playwright`
-- Android 通道需要 ADB/uiautodev/uiautomator2 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务。
+- Android 通道需要 ADB/uiautodev/uiautomator2 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务；HarmonyOS 通道经启用 harmony 驱动的 uiautodev 服务接入（hdc/uitest 由 uiautodev 管理）。
 
 运行时关键依赖：`@modelcontextprotocol/server`（MIT）。
 

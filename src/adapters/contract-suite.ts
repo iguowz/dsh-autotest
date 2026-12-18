@@ -88,7 +88,7 @@ export function runAdapterContractSuite(options: AdapterContractSuiteOptions): v
     it('declares a valid probe and safe target identifiers', async () => {
       const adapter = await options.adapterFactory();
       expect(typeof adapter.adapter_id).toBe('string');
-      expect(['android', 'ios', 'web', 'webview']).toContain(adapter.kind);
+      expect(['android', 'ios', 'harmony', 'web', 'webview']).toContain(adapter.kind);
       let probe;
       try {
         probe = await adapter.probe(makeCtx());
@@ -131,7 +131,7 @@ export function runAdapterContractSuite(options: AdapterContractSuiteOptions): v
         expect(new Set(first.map((t) => t.target_id)).size).toBe(first.length);
         for (const target of first) {
           expect(typeof target.target_id).toBe('string');
-          expect(['android', 'ios', 'web', 'webview']).toContain(target.kind);
+          expect(['android', 'ios', 'harmony', 'web', 'webview']).toContain(target.kind);
           expect(['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']).toContain(
             target.transport,
           );

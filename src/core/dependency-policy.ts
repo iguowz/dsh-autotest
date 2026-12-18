@@ -48,6 +48,11 @@ export function recommendedFor(kind: TargetKind | 'browser', transport?: Transpo
         ? [transport as DependencyId]
         : [];
   }
+  if (kind === 'harmony') {
+    // 鸿蒙设备经 uiautodev 的 harmony 驱动接入（hdc 由 uiautodev 管理），
+    // 不额外要求 Appium/WDA；transport 非 uiautodev 时没有可推荐的依赖。
+    return transport === undefined || transport === 'uiautodev' ? ['uiautodev'] : [];
+  }
   if (kind === 'web' || kind === 'browser') return ['playwright'];
   if (kind === 'webview') return transport === 'playwright' ? ['playwright'] : [];
   return [];

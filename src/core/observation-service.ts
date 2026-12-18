@@ -473,7 +473,9 @@ export class ObservationService {
     this.core.policy.requireCapability(runtime.capabilities, 'ui_tree');
     if (
       (by.type === 'css' || by.type === 'xpath') &&
-      (runtime.target.kind === 'android' || runtime.target.kind === 'ios')
+      (runtime.target.kind === 'android' ||
+        runtime.target.kind === 'ios' ||
+        runtime.target.kind === 'harmony')
     ) {
       throw new AutomationError('CAPABILITY_UNSUPPORTED', '当前通道不支持该定位器类型', {
         retryable: false,

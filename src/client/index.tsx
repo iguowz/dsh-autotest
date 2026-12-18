@@ -657,10 +657,10 @@ const zh: LocaleDict = {
   'auto.safety.systemKeys': '允许系统按键与导航键',
   'auto.safety.systemKeysHint':
     '开启后，持有有效租约即可在设备详情使用 Home、返回、Enter 等按键；仍受终端白/黑名单与租约约束。',
-  'auto.safety.terminal.android': 'Android 终端（应用包名）',
+  'auto.safety.terminal.android': 'Android / HarmonyOS 终端（应用包名）',
   'auto.safety.terminal.web': 'Web 终端（页面来源）',
   'auto.safety.terminal.ios': 'iOS 终端（Bundle ID）',
-  'auto.safety.terminal.androidHint': '填写应用包名，例如 com.example.android.notepad。',
+  'auto.safety.terminal.androidHint': '填写应用包名，例如 com.example.android.notepad 或鸿蒙应用包名。',
   'auto.safety.terminal.webHint': '填写来源，例如 https://example.com 或 https://*.example.com。',
   'auto.safety.terminal.iosHint': '填写 Bundle ID，例如 com.example.app。',
   'auto.safety.whitelist': '白名单',
@@ -1539,10 +1539,11 @@ const en: LocaleDict = {
   'auto.safety.systemKeys': 'Allow system keys and navigation keys',
   'auto.safety.systemKeysHint':
     'When enabled, a valid lease lets you use Home, Back, Enter and other keys on the device detail page under the same terminal lists and lease checks.',
-  'auto.safety.terminal.android': 'Android terminal (application packages)',
+  'auto.safety.terminal.android': 'Android / HarmonyOS terminal (application packages)',
   'auto.safety.terminal.web': 'Web terminal (page origins)',
   'auto.safety.terminal.ios': 'iOS terminal (bundle IDs)',
-  'auto.safety.terminal.androidHint': 'Enter package names, e.g. com.example.android.notepad.',
+  'auto.safety.terminal.androidHint':
+    'Enter package names, e.g. com.example.android.notepad or a HarmonyOS bundle name.',
   'auto.safety.terminal.webHint': 'Enter origins, e.g. https://example.com or https://*.example.com.',
   'auto.safety.terminal.iosHint': 'Enter bundle IDs, e.g. com.example.app.',
   'auto.safety.whitelist': 'Whitelist',
@@ -3168,6 +3169,8 @@ function kindLabel(kind: string): string {
       return 'Android';
     case 'ios':
       return 'iOS';
+    case 'harmony':
+      return 'HarmonyOS';
     case 'webview':
       return 'WebView';
     case 'web':
@@ -3218,6 +3221,7 @@ function DeviceGlyph({ kind }: { kind: string }) {
       <path d="M10 5.2h4M10.7 18.3h2.6" />
       {kind === 'webview' ? <path d="M8.5 9.5h7M8.5 12.5h4.5" /> : null}
       {kind === 'ios' ? <circle cx="12" cy="17.6" r="0.7" fill="currentColor" /> : null}
+      {kind === 'harmony' ? <path d="M9.4 18.3h5.2" /> : null}
     </svg>
   );
 }
@@ -13406,6 +13410,7 @@ const AUTOTEST_CSS = `
 .at-kindIcon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:var(--at-blue-soft); color:var(--at-blue); flex:0 0 auto; }
 .at-kindIcon[data-kind="web"] { background:color-mix(in srgb, #7c3aed 10%, transparent); color:#7c3aed; }
 .at-kindIcon[data-kind="webview"] { background:color-mix(in srgb, #0891b2 10%, transparent); color:#0891b2; }
+.at-kindIcon[data-kind="harmony"] { background:color-mix(in srgb, #e11d48 10%, transparent); color:#e11d48; }
 .at-badge { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:2px 8px; font-size:11px; line-height:1.5; border:1px solid transparent; white-space:nowrap; }
 .at-statusDot { width:6px; height:6px; border-radius:50%; background:currentColor; display:inline-block; flex:0 0 auto; }
 .at-status-idle, .at-status-ready, .at-status-passed, .at-status-completed { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }

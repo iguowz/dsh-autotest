@@ -29,8 +29,10 @@ import type {
   TargetDescriptor,
   TargetHealth,
   TargetId,
+  TargetKind,
   TargetSelector,
   TargetSummary,
+  Transport,
 } from '../contracts/types.js';
 import type { StateStorePort } from '../ports/state-store.js';
 import type { ArtifactPort } from '../ports/artifact.js';
@@ -84,6 +86,24 @@ export function isFatalCaptureFailure(safe: SafeError): boolean {
     reason === 'device_not_found' ||
     reason === 'device_unavailable'
   );
+}
+
+/**
+ * 计算某个适配器操作使用的默认超时。此前只按 adapter.kind 判断，导致
+ * targets.uiautodev.default_timeout_ms / targets.uiautomator2.default_timeout_ms
+ * 两个已校验的配置字段被静默忽略；按 transport 优先选择让慢树通道（yadb/a11y、
+ * HarmonyOS）能使用各自预算，同时保持 Android ADB 与 Appium 的既有超时语义。
+ */
+export function adapterOperationTimeoutMs(
+  config: ResolvedConfig,
+  kind: TargetKind,
+  transport?: Transport,
+): number {
+  if (kind === 'web' || transport === 'playwright') return config.targets.web.default_timeout_ms;
+  if (transport === 'uiautodev') return config.targets.uiautodev.default_timeout_ms;
+  if (transport === 'uiautomator2') return config.targets.uiautomator2.default_timeout_ms;
+  if (kind === 'ios' || transport === 'appium') return config.targets.ios.default_timeout_ms;
+  return config.targets.android.default_timeout_ms;
 }
 
 /**
@@ -380,11 +400,7 @@ export class RuntimeCore {
   }
 
   private timeoutForAdapter(adapter: AdapterPort): number {
-    return adapter.kind === 'web'
-      ? this.config.targets.web.default_timeout_ms
-      : adapter.kind === 'ios'
-        ? this.config.targets.ios.default_timeout_ms
-        : this.config.targets.android.default_timeout_ms;
+    return adapterOperationTimeoutMs(this.config, adapter.kind, adapter.transport);
   }
 
   opCtx(

@@ -32,6 +32,12 @@ const ROLE_BY_CLASS: Readonly<Record<string, string>> = {
   'android.widget.RecyclerView': 'list',
   'android.widget.GridView': 'list',
   'android.view.View': 'generic',
+  // HarmonyOS ArkUI 组件类型（uiautodev harmony 适配器以 type 作为 class）。
+  TextInput: 'textbox',
+  TextArea: 'textbox',
+  Search: 'searchbox',
+  Toggle: 'switch',
+  Progress: 'progressbar',
 };
 
 /** 按钮类控件即使 focusable && clickable 也不是文本输入目标。 */
@@ -266,7 +272,7 @@ export function roleForUiClass(className: string): string {
 }
 
 function isTextInputClass(className: string): boolean {
-  return /(?:EditText|AutoCompleteTextView|TextField)$/.test(className);
+  return /(?:EditText|AutoCompleteTextView|TextField|TextInput|TextArea)$/.test(className);
 }
 
 function stringAttr(attrs: Record<string, string>, key: string): string | undefined {
@@ -303,7 +309,7 @@ function isSensitiveNode(
     if (Number.isFinite(inputType) && ((inputType & 0x80) !== 0 || (inputType & 0xf0) === 0x10)) return true;
   }
   if (!isTextInputClass(className)) return false;
-  const hint = attrs['hint'] ?? attrs['hint-text'] ?? '';
+  const hint = attrs['hint'] ?? attrs['hint-text'] ?? attrs['placeholder'] ?? '';
   const candidates = [hint, resourceId ?? '', name ?? ''];
   return candidates.some((value) => value.length > 0 && SENSITIVE_FIELD_PATTERN.test(value));
 }
