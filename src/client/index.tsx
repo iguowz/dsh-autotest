@@ -7015,7 +7015,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       }
     };
     return (
-      <div className="at-page at-detailPage">
+      <div className={`at-page at-detailPage is-${detailTarget.kind}`}>
         {detailTarget.kind === 'web' && debugModalOpen && debugSession === null && (
           <div
             className="at-modalBackdrop"
@@ -7238,7 +7238,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             </div>
             {debugSession === null ? (
-              <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+              <>
+                <div className="at-webSummaryGrid">
+                  <span className="at-metaChip">URL / 页面 · {name}</span>
+                  <span className="at-metaChip">
+                    浏览器 / 通道 · {detailTarget.endpoint_hint ?? detailTarget.transport}
+                  </span>
+                  <span className="at-metaChip">
+                    分辨率 · {captureWidth ?? '—'} × {captureHeight ?? '—'}
+                  </span>
+                  <span className="at-metaChip">
+                    自动化 · {detailTarget.runtime_state ?? 'none'} · leases {detailTarget.active_leases ?? 0}
+                  </span>
+                </div>
+                <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+              </>
             ) : (
               <>
                 <p className="at-metaChip">
