@@ -776,7 +776,7 @@ const zh: LocaleDict = {
   'auto.detail.browserNoSession': '未打开或已关闭调试浏览器，投屏不可用',
   'auto.detail.browserDevices': '加载机型列表',
   'auto.detail.browserOpening': '打开中…',
-  'auto.detail.showRefs': '显示 ref（默认关闭）',
+  'auto.detail.showRefs': '显示元素方框（ref，默认关闭）',
   'auto.detail.browserViewMode': '调试浏览器显示方式',
   'auto.detail.browserEmbedded': '内嵌预览（推荐）',
   'auto.detail.browserExternal': '外展窗口',
@@ -1654,7 +1654,7 @@ const en: LocaleDict = {
   'auto.detail.browserNoSession': 'No active debugging browser; mirroring is unavailable',
   'auto.detail.browserDevices': 'Load device list',
   'auto.detail.browserOpening': 'Opening…',
-  'auto.detail.showRefs': 'Show refs (off by default)',
+  'auto.detail.showRefs': 'Show element boxes (ref, off by default)',
   'auto.detail.browserViewMode': 'Debug browser display mode',
   'auto.detail.browserEmbedded': 'Embedded preview (recommended)',
   'auto.detail.browserExternal': 'External window',
@@ -3519,6 +3519,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [debugBusy, setDebugBusy] = useState(false);
   const [debugError, setDebugError] = useState<SafeError | null>(null);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
+  const [debugPendingTarget, setDebugPendingTarget] = useState<TargetCard | null>(null);
   const [showRefs, setShowRefs] = useState(false);
   const [debugEmbedded, setDebugEmbedded] = useState(true);
   const [modelSettings, setModelSettings] = useState<LocalModelSettingsView | null>(null);
@@ -3723,7 +3724,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       lastCaptureDimsRef.current[detailTargetId] = { width: observedWidth, height: observedHeight };
     }
   }
-  const overlayEnabled = previewElementsExecutable;
+  // 默认不绘制元素位置方框；仅当实时元素可执行且用户显式开启时显示。
+  const overlayEnabled = previewElementsExecutable && showRefs;
 
   const connectionLost = useCallback((error: SafeError): boolean => {
     if (!isConnectionLostError(error)) return false;
@@ -5946,6 +5948,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         setDebugSession(opened);
         setDebugModalOpen(false);
         setDebugShot(null);
+        if (debugPendingTarget !== null) {
+          const pending = debugPendingTarget;
+          setDebugPendingTarget(null);
+          openDetail(pending);
+        }
       } catch (error) {
         setDebugError(toSafeError(error));
       } finally {
@@ -6798,10 +6805,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             type="button"
             className="at-btnSmall at-btnSmallPrimary"
             onClick={() => {
-              openDetail(target);
               if (target.kind === 'web') {
+                setDebugPendingTarget(target);
                 setDebugModalOpen(true);
                 loadBrowserDebugDevices();
+              } else {
+                openDetail(target);
               }
             }}
           >
@@ -6816,6 +6825,162 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const filterKeys: Array<'all' | DeviceStatus> = ['all', 'idle', 'leased', 'running', 'fault', 'offline'];
     return (
       <div className="at-page">
+        {debugModalOpen && debugPendingTarget !== null && (
+          <div
+            className="at-modalBackdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('auto.detail.browserDebug')}
+            data-testid="autotest-debug-modal-overview"
+          >
+            <div className="at-panel at-settingsCard" style={{ maxWidth: 640, width: 'min(92vw, 640px)' }}>
+              <div className="at-panelHead">
+                <div>
+                  <h3 className="at-h3">
+                    {t('auto.detail.browserDebug')} · {deviceDisplayName(debugPendingTarget)}
+                  </h3>
+                  <p className="at-pageSub">{t('auto.detail.browserDebugHint')}</p>
+                </div>
+                <button
+                  type="button"
+                  className="at-btnSmall"
+                  onClick={() => {
+                    setDebugModalOpen(false);
+                    setDebugPendingTarget(null);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              {debugError !== null && (
+                <p className="at-warnText">
+                  [{debugError.code}] {errorSummary(t, debugError)}
+                </p>
+              )}
+              <label className="at-fieldLabel" htmlFor="autotest-overview-debug-url">
+                {t('auto.detail.browserUrl')}
+              </label>
+              <input
+                id="autotest-overview-debug-url"
+                className="at-textInput"
+                type="url"
+                value={debugUrl}
+                placeholder="https://example.com"
+                disabled={debugBusy}
+                onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
+              />
+              <div className="at-inlineActions">
+                <select
+                  className="at-select"
+                  aria-label="Browser"
+                  value={debugBrowser}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) => setDebugBrowser(event.currentTarget.value)}
+                >
+                  <option value="chromium">Chromium（默认）</option>
+                  <option value="chrome">Google Chrome</option>
+                  <option value="msedge">Microsoft Edge</option>
+                  <option value="firefox">Mozilla Firefox</option>
+                  <option value="webkit">WebKit / Safari</option>
+                </select>
+                <select
+                  className="at-select"
+                  aria-label={t('auto.detail.browserDevice')}
+                  value={debugDevice}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) => setDebugDevice(event.currentTarget.value)}
+                >
+                  <option value="">{t('auto.detail.browserNoDevice')}</option>
+                  {[
+                    'iPhone 13',
+                    'iPhone 14 Pro Max',
+                    'Pixel 7',
+                    'Galaxy S9+',
+                    'iPad Pro 11',
+                    ...debugDevices
+                      .map((item) => item.name)
+                      .filter(
+                        (name) =>
+                          ![
+                            'iPhone 13',
+                            'iPhone 14 Pro Max',
+                            'Pixel 7',
+                            'Galaxy S9+',
+                            'iPad Pro 11',
+                          ].includes(name),
+                      ),
+                  ].map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="at-btnSmall"
+                  onClick={loadBrowserDebugDevices}
+                  disabled={debugBusy}
+                >
+                  {t('auto.detail.browserDevices')}
+                </button>
+              </div>
+              <div className="at-inlineActions">
+                <input
+                  className="at-textInput"
+                  type="number"
+                  aria-label={t('auto.detail.browserWidth')}
+                  placeholder={t('auto.detail.browserWidth')}
+                  value={debugWidth}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
+                />
+                <input
+                  className="at-textInput"
+                  type="number"
+                  aria-label={t('auto.detail.browserHeight')}
+                  placeholder={t('auto.detail.browserHeight')}
+                  value={debugHeight}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
+                />
+                <select
+                  className="at-select"
+                  aria-label={t('auto.detail.browserViewMode')}
+                  value={debugEmbedded ? 'embedded' : 'external'}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) =>
+                    setDebugEmbedded(event.currentTarget.value === 'embedded')
+                  }
+                >
+                  <option value="embedded">{t('auto.detail.browserEmbedded')}</option>
+                  <option value="external">{t('auto.detail.browserExternal')}</option>
+                </select>
+              </div>
+              <div className="at-inlineActions">
+                <button
+                  type="button"
+                  className="at-btn at-btnPrimary"
+                  data-testid="autotest-debug-confirm-overview"
+                  onClick={openBrowserDebug}
+                  disabled={debugBusy || phase !== 'ready'}
+                >
+                  {debugBusy ? t('auto.detail.browserOpening') : t('auto.detail.browserOpen')}
+                </button>
+                <button
+                  type="button"
+                  className="at-btnSmall"
+                  onClick={() => {
+                    setDebugModalOpen(false);
+                    setDebugPendingTarget(null);
+                  }}
+                  disabled={debugBusy}
+                >
+                  {t('auto.cases.cancel')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="at-pageHead">
           <div>
             <h2 className="at-h2">{t('auto.devices.title')}</h2>
@@ -7154,7 +7319,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   onClick={() => setDebugModalOpen(false)}
                   disabled={debugBusy}
                 >
-                  {t('auto.schedule.cancel')}
+                  {t('auto.cases.cancel')}
                 </button>
               </div>
             </div>
@@ -7340,6 +7505,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   >
                     {t('auto.detail.inspectMode')}
                   </button>
+                  <label className="at-checkRow" title={t('auto.detail.showRefs')}>
+                    <input
+                      type="checkbox"
+                      data-testid="autotest-toggle-ref-boxes"
+                      checked={showRefs}
+                      onChange={(event: CheckboxChange) => setShowRefs(event.currentTarget.checked)}
+                    />
+                    {t('auto.detail.showRefs')}
+                  </label>
                 </div>
               </div>
               {viewerControls}
@@ -7896,14 +8070,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             {detailTab === 'elements' && (
               <div className="at-elementsPanel">
                 <p className="at-hint">{t('auto.detail.elementsHint')}</p>
-                <label className="at-checkRow">
-                  <input
-                    type="checkbox"
-                    checked={showRefs}
-                    onChange={(event: CheckboxChange) => setShowRefs(event.currentTarget.checked)}
-                  />
-                  {t('auto.detail.showRefs')}
-                </label>
                 {detailElements.length === 0 ? (
                   <p className="at-empty at-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
                 ) : (
@@ -7947,14 +8113,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             {detailTab === 'tree' && (
               <div className="at-treePanel">
                 <div className="at-treeFilters">
-                  <label className="at-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={showRefs}
-                      onChange={(event: CheckboxChange) => setShowRefs(event.currentTarget.checked)}
-                    />
-                    {t('auto.detail.showRefs')}
-                  </label>
                   <label className="at-checkRow">
                     <input
                       type="checkbox"
