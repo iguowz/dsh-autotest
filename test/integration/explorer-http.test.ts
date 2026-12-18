@@ -107,8 +107,8 @@ describe('Explorer Host exact-Fetch routes', () => {
       });
       const dispose = await host.start();
       // 追加 9 条真实任务/计划路由、1 条独立证据附件路由、1 条设备性能路由、
-      // 1 条计划删除路由与 3 条终端安全策略路由。
-      expect(routes.size).toBe(43);
+      // 1 条计划删除路由、3 条终端安全策略路由与 2 条端点配置路由。
+      expect(routes.size).toBe(45);
       for (const added of [
         '/memory/list',
         '/memory/save',
@@ -122,6 +122,8 @@ describe('Explorer Host exact-Fetch routes', () => {
         '/device/performance',
         '/settings/model',
         '/settings/model/save',
+        '/settings/endpoints',
+        '/settings/endpoints/save',
         '/tasks/list',
         '/tasks/get',
         '/tasks/run',

@@ -671,6 +671,16 @@ const zh: LocaleDict = {
   'auto.safety.saved': '安全策略已保存并立即生效',
   'auto.safety.reset': '恢复配置默认',
   'auto.safety.resetDone': '已恢复启动配置默认策略',
+  'auto.env.endpoints': '设备通道端点',
+  'auto.env.endpointsHint':
+    '配置 uiautodev、Appium 与 WDA 的地址/端口；保存后立即热更新，非回环地址必须使用 HTTPS。',
+  'auto.env.uiautodevEndpoint': 'uiautodev 地址',
+  'auto.env.appiumUrl': 'Appium 地址',
+  'auto.env.wdaUrl': 'WDA 地址',
+  'auto.env.endpointSave': '保存端点',
+  'auto.env.endpointSaving': '保存中…',
+  'auto.env.endpointSaved': '端点配置已保存并生效',
+  'auto.env.endpointLoading': '加载端点配置…',
   'auto.safety.loading': '正在读取安全策略…',
   'auto.safety.loadFailed': '安全策略加载失败',
   'auto.safety.empty': '暂无条目',
@@ -1511,6 +1521,16 @@ const en: LocaleDict = {
   'auto.safety.saved': 'Safety policy saved and applied immediately',
   'auto.safety.reset': 'Restore configuration defaults',
   'auto.safety.resetDone': 'Restored startup configuration defaults',
+  'auto.env.endpoints': 'Device channel endpoints',
+  'auto.env.endpointsHint':
+    'Configure uiautodev, Appium and WDA URLs/ports; saved changes apply immediately. Non-loopback endpoints require HTTPS.',
+  'auto.env.uiautodevEndpoint': 'uiautodev endpoint',
+  'auto.env.appiumUrl': 'Appium URL',
+  'auto.env.wdaUrl': 'WDA URL',
+  'auto.env.endpointSave': 'Save endpoints',
+  'auto.env.endpointSaving': 'Saving…',
+  'auto.env.endpointSaved': 'Endpoint settings saved and applied',
+  'auto.env.endpointLoading': 'Loading endpoint settings…',
   'auto.safety.loading': 'Loading safety policy…',
   'auto.safety.loadFailed': 'Failed to load safety policy',
   'auto.safety.empty': 'No entries',
@@ -2305,6 +2325,12 @@ interface LocalModelSettingsView {
   stored: boolean;
   vision_supported_via_dsh: boolean;
 }
+interface EndpointSettingsView {
+  uiautodev_endpoint: string;
+  appium_url: string;
+  wda_url: string;
+  revision: number;
+}
 
 class ExplorerApi {
   private connectionId: string | null = null;
@@ -2625,6 +2651,19 @@ class ExplorerApi {
 
   resetSafetyPolicy(): Promise<SafetyPolicyView> {
     return this.call('/settings/safety/reset', {}, { timeout_ms: 15_000 });
+  }
+
+  getEndpointSettings(): Promise<EndpointSettingsView> {
+    return this.call('/settings/endpoints', {}, { timeout_ms: 15_000 });
+  }
+
+  saveEndpointSettings(body: {
+    uiautodev_endpoint: string;
+    appium_url: string;
+    wda_url: string;
+    expected_revision?: number;
+  }): Promise<EndpointSettingsView> {
+    return this.call('/settings/endpoints/save', body, { timeout_ms: 15_000 });
   }
 
   imageUrl(uri: string): string {
@@ -3410,6 +3449,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [safetyLoading, setSafetyLoading] = useState(false);
   const [safetySaving, setSafetySaving] = useState(false);
   const [safetyError, setSafetyError] = useState<SafeError | null>(null);
+  const [endpointSettings, setEndpointSettings] = useState<EndpointSettingsView | null>(null);
+  const [endpointForm, setEndpointForm] = useState({ uiautodev_endpoint: '', appium_url: '', wda_url: '' });
+  const [endpointLoading, setEndpointLoading] = useState(false);
+  const [endpointSaving, setEndpointSaving] = useState(false);
+  const [endpointError, setEndpointError] = useState<SafeError | null>(null);
 
   const tasksRef = useRef<TaskRunView[]>([]);
   const taskStatusRef = useRef<Map<string, { status: string; items: Map<number, string> }>>(new Map());
@@ -3793,6 +3837,27 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     }
   }, [api, connectionLost]);
 
+  const loadEndpointSettings = useCallback(async (): Promise<void> => {
+    if (api.id === null) return;
+    setEndpointLoading(true);
+    try {
+      const result = await api.getEndpointSettings();
+      setEndpointSettings(result);
+      setEndpointForm({
+        uiautodev_endpoint: result.uiautodev_endpoint,
+        appium_url: result.appium_url,
+        wda_url: result.wda_url,
+      });
+      setEndpointError(null);
+    } catch (error) {
+      const safe = toSafeError(error);
+      setEndpointError(safe);
+      connectionLost(safe);
+    } finally {
+      setEndpointLoading(false);
+    }
+  }, [api, connectionLost]);
+
   const loadTaskConfig = useCallback(async (): Promise<void> => {
     if (api.id === null) return;
     try {
@@ -4020,7 +4085,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     if (phase !== 'ready' || nav !== 'settings') return;
     void loadModelSettings();
     void loadSafetyPolicy();
-  }, [phase, nav, loadModelSettings, loadSafetyPolicy]);
+    void loadEndpointSettings();
+  }, [phase, nav, loadModelSettings, loadSafetyPolicy, loadEndpointSettings]);
 
   // 详情预览开始后刷新一次目标卡片，让分辨率/电量尽快补齐（Host 指标环
   // 的首个采样通常在预览启动后 1 秒内出现）；不等待常规轮询。
@@ -5696,6 +5762,34 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         setNotice({ kind: 'error', error: safe });
       } finally {
         setSafetySaving(false);
+      }
+    })();
+  };
+
+  const saveEndpointSettings = (): void => {
+    if (endpointSaving || endpointSettings === null) return;
+    setEndpointSaving(true);
+    setEndpointError(null);
+    void (async () => {
+      try {
+        const result = await api.saveEndpointSettings({
+          ...endpointForm,
+          expected_revision: endpointSettings.revision,
+        });
+        setEndpointSettings(result);
+        setEndpointForm({
+          uiautodev_endpoint: result.uiautodev_endpoint,
+          appium_url: result.appium_url,
+          wda_url: result.wda_url,
+        });
+        setNotice({ kind: 'success', text: tRef.current('auto.env.endpointSaved') });
+        appendLog('success', tRef.current('auto.env.endpointSaved'));
+      } catch (error) {
+        const safe = toSafeError(error);
+        setEndpointError(safe);
+        setNotice({ kind: 'error', error: safe });
+      } finally {
+        setEndpointSaving(false);
       }
     })();
   };
@@ -10879,6 +10973,105 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     disabled={modelSaving || modelProvider.length === 0 || modelId.length === 0}
                   >
                     {modelSaving ? t('auto.env.modelSaving') : t('auto.env.saveModel')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+          <section
+            className="at-panel at-settingsCard at-envEditable"
+            data-testid="autotest-endpoint-settings"
+          >
+            <h3 className="at-h3">{t('auto.env.endpoints')}</h3>
+            <p className="at-pageSub">{t('auto.env.endpointsHint')}</p>
+            {endpointError !== null && (
+              <div className="at-banner at-bannerWarn" role="alert">
+                <span>
+                  [{endpointError.code}] {errorSummary(t, endpointError)}
+                </span>
+                <button
+                  type="button"
+                  className="at-btnSmall"
+                  onClick={() => void loadEndpointSettings()}
+                  disabled={endpointLoading}
+                >
+                  {t('auto.retry')}
+                </button>
+              </div>
+            )}
+            {endpointLoading && endpointSettings === null ? (
+              <p className="at-empty at-smallEmpty">
+                <span className="at-spinner" aria-hidden="true" /> {t('auto.env.endpointLoading')}
+              </p>
+            ) : endpointSettings === null ? (
+              <div className="at-inlineActions">
+                <button
+                  type="button"
+                  className="at-btnSmall"
+                  onClick={() => void loadEndpointSettings()}
+                  disabled={endpointLoading}
+                >
+                  {t('auto.retry')}
+                </button>
+              </div>
+            ) : (
+              <div className="at-modelForm">
+                <label className="at-fieldLabel" htmlFor="autotest-uiautodev-endpoint">
+                  {t('auto.env.uiautodevEndpoint')}
+                </label>
+                <input
+                  id="autotest-uiautodev-endpoint"
+                  className="at-textInput"
+                  type="url"
+                  value={endpointForm.uiautodev_endpoint}
+                  disabled={endpointSaving}
+                  onChange={(event: TextControlChange) =>
+                    setEndpointForm((current) => ({
+                      ...current,
+                      uiautodev_endpoint: event.currentTarget.value,
+                    }))
+                  }
+                />
+                <label className="at-fieldLabel" htmlFor="autotest-appium-url">
+                  {t('auto.env.appiumUrl')}
+                </label>
+                <input
+                  id="autotest-appium-url"
+                  className="at-textInput"
+                  type="url"
+                  value={endpointForm.appium_url}
+                  disabled={endpointSaving}
+                  onChange={(event: TextControlChange) =>
+                    setEndpointForm((current) => ({ ...current, appium_url: event.currentTarget.value }))
+                  }
+                />
+                <label className="at-fieldLabel" htmlFor="autotest-wda-url">
+                  {t('auto.env.wdaUrl')}
+                </label>
+                <input
+                  id="autotest-wda-url"
+                  className="at-textInput"
+                  type="url"
+                  value={endpointForm.wda_url}
+                  disabled={endpointSaving}
+                  onChange={(event: TextControlChange) =>
+                    setEndpointForm((current) => ({ ...current, wda_url: event.currentTarget.value }))
+                  }
+                />
+                <div className="at-inlineActions">
+                  <button
+                    type="button"
+                    className="at-btn at-btnPrimary"
+                    data-testid="autotest-endpoint-save"
+                    onClick={saveEndpointSettings}
+                    disabled={
+                      endpointSaving ||
+                      endpointForm.uiautodev_endpoint.trim() === '' ||
+                      endpointForm.appium_url.trim() === '' ||
+                      endpointForm.wda_url.trim() === ''
+                    }
+                  >
+                    {endpointSaving ? t('auto.env.endpointSaving') : t('auto.env.endpointSave')}
                   </button>
                 </div>
               </div>
