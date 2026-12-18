@@ -777,6 +777,12 @@ const zh: LocaleDict = {
   'auto.detail.browserDevices': '加载机型列表',
   'auto.detail.browserOpening': '打开中…',
   'auto.detail.showRefs': '显示 ref（默认关闭）',
+  'auto.detail.browserViewMode': '调试浏览器显示方式',
+  'auto.detail.browserEmbedded': '内嵌预览（推荐）',
+  'auto.detail.browserExternal': '外展窗口',
+  'auto.detail.webWorkspace': 'Web 调试工作台',
+  'auto.detail.webWorkspaceHint':
+    '内嵌查看当前调试浏览器画面，并与元素、结构树联动排障；可随时关闭或切换外展。',
   'auto.detail.terminalFailed': '设备终端执行失败',
   'auto.devices.remoteConnect': '远程连接',
   'auto.devices.remoteConnectTitle': '连接远程设备',
@@ -1649,6 +1655,12 @@ const en: LocaleDict = {
   'auto.detail.browserDevices': 'Load device list',
   'auto.detail.browserOpening': 'Opening…',
   'auto.detail.showRefs': 'Show refs (off by default)',
+  'auto.detail.browserViewMode': 'Debug browser display mode',
+  'auto.detail.browserEmbedded': 'Embedded preview (recommended)',
+  'auto.detail.browserExternal': 'External window',
+  'auto.detail.webWorkspace': 'Web debugging workspace',
+  'auto.detail.webWorkspaceHint':
+    'View the debugging browser inline alongside elements and the structure tree; close or switch to an external window anytime.',
   'auto.detail.terminalFailed': 'Device terminal command failed',
   'auto.devices.remoteConnect': 'Remote connect',
   'auto.devices.remoteConnectTitle': 'Connect remote device',
@@ -3507,6 +3519,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [debugError, setDebugError] = useState<SafeError | null>(null);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
   const [showRefs, setShowRefs] = useState(false);
+  const [debugEmbedded, setDebugEmbedded] = useState(true);
   const [modelSettings, setModelSettings] = useState<LocalModelSettingsView | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
@@ -5880,6 +5893,31 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     appendLog('info', tRef.current('auto.logs.detailOpened', { device: deviceDisplayName(target) }));
   };
 
+  // 内嵌调试视图：仅在调试会话打开且用户选择内嵌时低频刷新截图（1.5s），
+  // 使用独立请求避免与“打开/关闭”操作状态互相阻塞，页面隐藏时暂停节省资源。
+  useEffect(() => {
+    if (!debugEmbedded || debugSession === null || api.id === null) return;
+    const sessionId = debugSession.session_id;
+    let cancelled = false;
+    const capture = (): void => {
+      if (document.visibilityState === 'hidden') return;
+      void api
+        .screenshotBrowserDebug({ session_id: sessionId })
+        .then((shot) => {
+          if (!cancelled) setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+        })
+        .catch((error) => {
+          if (!cancelled) setDebugError(toSafeError(error));
+        });
+    };
+    capture();
+    const timer = window.setInterval(capture, 1_500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [api, debugSession, debugEmbedded]);
+
   const openBrowserDebug = (): void => {
     if (debugBusy) return;
     setDebugBusy(true);
@@ -7061,6 +7099,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div className="at-inlineActions">
+                <select
+                  className="at-select"
+                  aria-label={t('auto.detail.browserViewMode')}
+                  value={debugEmbedded ? 'embedded' : 'external'}
+                  disabled={debugBusy}
+                  onChange={(event: TextControlChange) =>
+                    setDebugEmbedded(event.currentTarget.value === 'embedded')
+                  }
+                >
+                  <option value="embedded">{t('auto.detail.browserEmbedded')}</option>
+                  <option value="external">{t('auto.detail.browserExternal')}</option>
+                </select>
                 <button
                   type="button"
                   className="at-btn at-btnPrimary"
@@ -7123,6 +7173,68 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
           </div>
         </div>
+        {detailTarget.kind === 'web' && (
+          <section className="at-panel at-webWorkspace" data-testid="autotest-web-workspace">
+            <div className="at-panelHead">
+              <div>
+                <h3 className="at-h3">{t('auto.detail.webWorkspace')}</h3>
+                <p className="at-pageSub">{t('auto.detail.webWorkspaceHint')}</p>
+              </div>
+              <div className="at-inlineActions">
+                {debugSession !== null && debugEmbedded && (
+                  <button type="button" className="at-btnSmall" onClick={() => setDebugEmbedded(false)}>
+                    {t('auto.detail.browserExternal')}
+                  </button>
+                )}
+                {debugSession !== null && !debugEmbedded && (
+                  <button type="button" className="at-btnSmall" onClick={() => setDebugEmbedded(true)}>
+                    {t('auto.detail.browserEmbedded')}
+                  </button>
+                )}
+                {debugSession === null ? (
+                  <button
+                    type="button"
+                    className="at-btnSmall at-btnSmallPrimary"
+                    onClick={() => {
+                      setDebugModalOpen(true);
+                      loadBrowserDebugDevices();
+                    }}
+                  >
+                    {t('auto.detail.browserDebug')}
+                  </button>
+                ) : (
+                  <button type="button" className="at-btnSmall" onClick={closeBrowserDebug}>
+                    {t('auto.detail.browserClose')}
+                  </button>
+                )}
+              </div>
+            </div>
+            {debugSession === null ? (
+              <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+            ) : (
+              <>
+                <p className="at-metaChip">
+                  {debugSession.browser} · {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
+                  {debugSession.viewport.height} · {debugSession.url}
+                </p>
+                {debugEmbedded ? (
+                  debugShot !== null ? (
+                    <img
+                      className="at-webWorkspaceImg"
+                      data-testid="autotest-web-embedded-screenshot"
+                      src={debugShot}
+                      alt={t('auto.detail.webWorkspace')}
+                    />
+                  ) : (
+                    <p className="at-hint">{t('auto.detail.browserOpening')}</p>
+                  )
+                ) : (
+                  <p className="at-hint">{t('auto.detail.browserExternal')}</p>
+                )}
+              </>
+            )}
+          </section>
+        )}
         <div className="at-detailWorkbench">
           <section className="at-panel at-previewPanel">
             <div className="at-viewerHead">
