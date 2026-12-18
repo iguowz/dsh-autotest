@@ -2033,7 +2033,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // Case library links back to real execution evidence.
       await page.locator('.at-navItem').filter({ hasText: '用例库' }).click();
       await page.waitForSelector('.at-templateCard', { timeout: 10_000 });
-      assert.ok((await page.locator('.at-templateCard').innerText()).includes('快速巡检'));
+      assert.ok((await page.locator('.at-templateCard').first().innerText()).includes('快速巡检'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'));
       const casesDownload = page.waitForEvent('download', { timeout: 10_000 });
       await page.locator('[data-testid="autotest-export-cases-batch"]').selectOption('excel');

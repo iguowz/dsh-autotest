@@ -164,6 +164,43 @@ dsh-autotest run-case examples/cases/notepad-complex-readonly.dsl.json \
 - Exit codes: `0` passed with complete evidence; `2` invalid configuration/arguments; `3` step or assertion failed; `4` infrastructure/evidence failure; `5` cancelled; `1` unexpected internal error.
 - Examples cover home smoke, search flow, logged-out boundary, FakeAdapter complex regression and a read-only real-device Notepad inspection.
 
+#### Browser case scenarios and the offline playground
+
+Three reproducible real-browser (Playwright) cases ship with the repository; the workbench **Case library → Built-in templates** offers the same templates and runs them only on ready Web targets:
+
+| Case file | Coverage |
+|---|---|
+| `examples/cases/web-form-validation.dsl.json` | Required-field validation and error feedback, `input` and `set_text`, checkbox, submit echo, dynamic node removal/appearance assertions |
+| `examples/cases/web-search-catalog.dsl.json` | Search filtering, dynamic visible counts, `test_id` favorite buttons, hidden rows absent from the safe tree, favorite counter and search reset |
+| `examples/cases/web-navigation-iframe.dsl.json` | Link navigation and URL assertions, iframe `frame_path` + `switch_context` switching and return, independent inner/outer controls, navigation again |
+
+Start the built-in offline playground (loopback-only, no external assets or network dependency):
+
+```bash
+# Terminal A: default http://127.0.0.1:43179; override with --port
+dsh-autotest web-playground
+```
+
+```json
+{
+  "safety": { "allowed_origins": ["http://127.0.0.1:43179"] },
+  "targets": { "web": { "playwright": { "headless": true } } }
+}
+```
+
+```bash
+# Terminal B: run a browser case (URLs in the bundled cases use port 43179; adjust them if you change the port)
+dsh-autotest run-case examples/cases/web-form-validation.dsl.json \
+  --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+dsh-autotest run-case examples/cases/web-search-catalog.dsl.json --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+dsh-autotest run-case examples/cases/web-navigation-iframe.dsl.json --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+```
+
+- Playground pages: `/` (home and links), `/form` (required/checkbox validation and submit echo), `/catalog` (search filtering and favorite counters), `/frame` (with `/frame-inner` child frame). Everything is inline, CSP-protected and non-persistent.
+- Typed input belongs to the session secret set and appears as `[REDACTED]` in safe trees and evidence; cases assert stable labels, fixed prefixes and counters (for example “备注：”, “内嵌已确认：”), never the raw typed name or keyword. `element_not_exists` matches only nodes removed from the tree; use `element_visible` for positive visibility.
+- After `switch_context`, later actions and assertions default to the current frame context (an explicit `frame_path` still overrides); canonical iframe paths are `["main","iframe-0"]`.
+- Clicking “Run browser template” saves/updates the built-in template in the local case library by name, then queues real tasks on all ready Web targets with redacted evidence reports. Start the playground in a terminal first.
+
 ### Workbench
 
 The AutoTest panel includes device overview, live mirroring, controlled actions, tree/element inspection, case library, reports and timelines, element memory, task queue, schedules, environment settings and safety policy. UI languages follow DSH/system or can be fixed to Chinese/English. Environment settings separate read-only runtime status from editable controls; quarantined memory explains failures and offers “Reconfirm locator”.

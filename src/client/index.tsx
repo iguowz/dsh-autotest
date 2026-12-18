@@ -11,6 +11,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { clipPreviewRect, mapPreviewClientPoint } from './preview-geometry';
 import { TARGETS_REQUEST_TIMEOUT_MS, isConnectionLostError, reconnectDelayMs } from './request-policy';
 import {
+  BUILTIN_WEB_TEMPLATES,
+  WEB_PLAYGROUND_DEFAULT_BASE_URL,
+  buildBuiltinWebTemplateDsl,
+  type BuiltinWebTemplateId,
+} from '../core/builtin-case-templates';
+import {
   buildTreeRows,
   elementCopyFields,
   findElementIndexForNode,
@@ -521,6 +527,25 @@ const zh: LocaleDict = {
   'auto.cases.templateDesc':
     '在所选（或全部就绪）设备上真实执行内置巡检用例，进入任务队列并产出可查看的报告。',
   'auto.cases.templateTag': '冒烟',
+  'auto.cases.tpl.web-form.name': '浏览器表单校验与提交',
+  'auto.cases.tpl.web-form.desc':
+    '必填校验、错误提示、输入与替换文本、复选框以及提交回显，覆盖完整 Web 表单链路。',
+  'auto.cases.tpl.web-form.tag': 'Web 表单',
+  'auto.cases.tpl.web-search.name': '浏览器搜索筛选与收藏',
+  'auto.cases.tpl.web-search.desc':
+    '搜索框过滤列表、动态数量校验、过滤后元素不可见、收藏计数与清空搜索恢复。',
+  'auto.cases.tpl.web-search.tag': 'Web 交互',
+  'auto.cases.tpl.web-navigation.name': '浏览器导航、链接跳转与 iframe',
+  'auto.cases.tpl.web-navigation.desc':
+    '链接跳转与 URL 断言、iframe 上下文切换与切回、内层与外层控件独立交互。',
+  'auto.cases.tpl.web-navigation.tag': 'Web 导航',
+  'auto.cases.runWebTemplate': '运行浏览器模板',
+  'auto.cases.webTemplateRunning': '保存并创建任务…',
+  'auto.cases.webTemplateNoTarget': '需要至少一个就绪的 Web 目标（Playwright）',
+  'auto.cases.webTemplateQueued': '已保存内置 Web 模板并创建任务：{name}（{count} 个 Web 目标）',
+  'auto.cases.webTemplatePlayground':
+    '离线演练场：运行 dsh-autotest web-playground（默认 http://127.0.0.1:43179），即可无外网复现。',
+  'auto.cases.exportAllTemplates': '导出内置模板',
   'auto.cases.recent': '最近执行用例',
   'auto.cases.recentSub': '来自真实用例运行记录，可打开证据报告',
   'auto.cases.empty': '暂无执行记录',
@@ -1399,6 +1424,25 @@ const en: LocaleDict = {
   'auto.cases.templateDesc':
     'Run the built-in check as a real queued task on selected (or all ready) devices, with traceable reports.',
   'auto.cases.templateTag': 'Smoke',
+  'auto.cases.tpl.web-form.name': 'Browser form validation and submit',
+  'auto.cases.tpl.web-form.desc':
+    'Required-field validation, error feedback, typing/replacing text, checkbox and submit echo across a full Web form flow.',
+  'auto.cases.tpl.web-form.tag': 'Web form',
+  'auto.cases.tpl.web-search.name': 'Browser search, filter and favorites',
+  'auto.cases.tpl.web-search.desc':
+    'Filter a list through the search box, verify visible counts, detached rows, favorite counters and reset behavior.',
+  'auto.cases.tpl.web-search.tag': 'Web interaction',
+  'auto.cases.tpl.web-navigation.name': 'Browser navigation, links and iframe',
+  'auto.cases.tpl.web-navigation.desc':
+    'Link navigation with URL assertions, iframe context switching and return, and independent inner/outer controls.',
+  'auto.cases.tpl.web-navigation.tag': 'Web navigation',
+  'auto.cases.runWebTemplate': 'Run browser template',
+  'auto.cases.webTemplateRunning': 'Saving and queueing…',
+  'auto.cases.webTemplateNoTarget': 'At least one ready Web target (Playwright) is required',
+  'auto.cases.webTemplateQueued': 'Built-in Web template saved and queued: {name} ({count} Web targets)',
+  'auto.cases.webTemplatePlayground':
+    'Offline playground: run dsh-autotest web-playground (default http://127.0.0.1:43179) for a network-free rerun.',
+  'auto.cases.exportAllTemplates': 'Export built-in templates',
   'auto.cases.recent': 'Recent executed cases',
   'auto.cases.recentSub': 'Real case records with evidence reports',
   'auto.cases.empty': 'No executed cases yet',
@@ -3588,6 +3632,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [tasksLoading, setTasksLoading] = useState(false);
   const [tasksError, setTasksError] = useState<SafeError | null>(null);
   const [runBusy, setRunBusy] = useState(false);
+  const [webTemplateBusy, setWebTemplateBusy] = useState<BuiltinWebTemplateId | null>(null);
   const [cancellingRunId, setCancellingRunId] = useState<string | null>(null);
   const [taskConfig, setTaskConfig] = useState<TaskConfigView | null>(null);
   const [configBusy, setConfigBusy] = useState(false);
@@ -6832,6 +6877,60 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     })();
   };
 
+  /**
+   * 运行内置 Web 模板：只选择就绪的 Web 目标；先按名称复用/更新用例库中的模板定义，
+   * 再通过真实任务队列执行，与手工保存用例走完全相同的校验、租约、证据与报告链路。
+   */
+  const runBuiltinWebTemplate = (templateId: BuiltinWebTemplateId): void => {
+    if (runBusy || webTemplateBusy !== null) return;
+    const webTargets = readyTargets.filter((target) => target.kind === 'web');
+    if (webTargets.length === 0) {
+      setNotice({ kind: 'error', text: tRef.current('auto.cases.webTemplateNoTarget') });
+      return;
+    }
+    setWebTemplateBusy(templateId);
+    void (async () => {
+      try {
+        const name = tRef.current(`auto.cases.tpl.${templateId}.name`);
+        const description = tRef.current(`auto.cases.tpl.${templateId}.desc`);
+        const tag = tRef.current(`auto.cases.tpl.${templateId}.tag`);
+        const dsl = buildBuiltinWebTemplateDsl(templateId, {
+          target: webTargets[0]!.target_id,
+          baseUrl: WEB_PLAYGROUND_DEFAULT_BASE_URL,
+          name,
+        });
+        // 模板描述用于用例库展示，写入本地化后的说明与标签。
+        dsl.description = `${description} · ${tag}`;
+        const listed = await api.listCaseDefinitions({ limit: 200, query: name });
+        const existing = listed.items.find((item) => item.name === name);
+        const saved = await api.saveCaseDefinition({
+          ...(existing !== undefined
+            ? { definition_id: existing.definition_id, expected_revision: existing.revision }
+            : {}),
+          dsl,
+        });
+        await loadCaseDefinitions();
+        startRun(
+          webTargets.map((target) => target.target_id),
+          {
+            definitionId: saved.item.definition_id,
+            sourceName: saved.item.name,
+            name: `${saved.item.name} · ${webTargets.length}`,
+          },
+        );
+        const text = tRef.current('auto.cases.webTemplateQueued', {
+          name: saved.item.name,
+          count: webTargets.length,
+        });
+        appendLog('info', text);
+      } catch (error) {
+        reportError(error, templateId);
+      } finally {
+        setWebTemplateBusy(null);
+      }
+    })();
+  };
+
   const replaceSchedule = (updated: ScheduleView): void => {
     setSchedules((previous) =>
       previous.some((item) => item.schedule_id === updated.schedule_id)
@@ -8360,9 +8459,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       );
                     })}
                   {debugShot !== null &&
-                    overlayEnabled &&
                     selectedTreeNode !== undefined &&
-                    selectedTreeNodeElementIndex < 0 &&
+                    previewElementsExecutable &&
+                    // 树选中高亮不依赖“显示元素方框”开关：方框默认关闭时仍要
+                    // 高亮当前树节点；方框开启且已映射到元素时由元素框负责选中态。
+                    (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
                     selectedTreeNode.visible !== false &&
                     clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
                       <div
@@ -8439,9 +8540,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         />
                       );
                     })}
-                  {overlayEnabled &&
-                    selectedTreeNode !== undefined &&
-                    selectedTreeNodeElementIndex < 0 &&
+                  {selectedTreeNode !== undefined &&
+                    previewElementsExecutable &&
+                    // 同调试分支：树选中是用户显式定位结果，不应被默认关闭的
+                    // ref 方框开关隐藏，否则选中结构树后预览区没有任何反馈。
+                    (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
                     selectedTreeNode.visible !== false &&
                     clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
                       <div
@@ -10182,6 +10285,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       );
       const now = Date.now();
       const builtinTarget = readyTargets[0]?.target_id ?? targets[0]?.target_id ?? 'target-not-selected';
+      const builtinWebTarget =
+        readyTargets.find((target) => target.kind === 'web')?.target_id ?? builtinTarget;
       const builtinRows: Array<Record<string, unknown>> = includeBuiltin
         ? [
             {
@@ -10205,6 +10310,28 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 ],
               },
             },
+            ...BUILTIN_WEB_TEMPLATES.map((template) => {
+              const name = t(`auto.cases.tpl.${template.id}.name`);
+              const description = t(`auto.cases.tpl.${template.id}.desc`);
+              const tag = t(`auto.cases.tpl.${template.id}.tag`);
+              const dsl = buildBuiltinWebTemplateDsl(template.id, {
+                target: builtinWebTarget,
+                baseUrl: WEB_PLAYGROUND_DEFAULT_BASE_URL,
+                name,
+              });
+              // 导出 DSL 与离线演练场默认端口保持一致，保存后可直接在 Web 目标上运行。
+              dsl.description = `${description} · ${tag}`;
+              return {
+                definition_id: `builtin:${template.id}`,
+                name,
+                description: `${description} · ${tag}`,
+                target: builtinWebTarget,
+                step_count: template.step_count,
+                revision: 1,
+                updated_at: now,
+                dsl,
+              };
+            }),
           ]
         : [];
       const table: ExportTable = {
@@ -12145,31 +12272,75 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           )}
         </section>
-        <div className="at-templateCard at-panel">
-          <div>
-            <div className="at-templateTitleRow">
-              <h3 className="at-h3">{t('auto.cases.templateName')}</h3>
-              <span className="at-chip at-chipBlue">{t('auto.cases.templateTag')}</span>
-            </div>
-            <p className="at-pageSub">{t('auto.cases.templateDesc')}</p>
-          </div>
-          <div className="at-inlineActions">
-            {exportMenu('cases', (format) => void exportCaseDefinitions([], format, true))}
-            <button
-              type="button"
-              className="at-btn at-btnPrimary"
-              onClick={() => {
-                const ids =
-                  selectedReadyTargets.length > 0
-                    ? selectedReadyTargets.map((target) => target.target_id)
-                    : readyTargets.map((target) => target.target_id);
-                startRun(ids);
-              }}
-              disabled={readyTargets.length === 0 || runBusy}
-            >
-              ▶ {t('auto.cases.runTemplate')}
-            </button>
-          </div>
+        <div className="at-templateGrid">
+          {[
+            {
+              id: 'smoke' as const,
+              name: t('auto.cases.templateName'),
+              desc: t('auto.cases.templateDesc'),
+              tag: t('auto.cases.templateTag'),
+              web: false,
+            },
+            ...BUILTIN_WEB_TEMPLATES.map((template) => ({
+              id: template.id,
+              name: t(`auto.cases.tpl.${template.id}.name`),
+              desc: t(`auto.cases.tpl.${template.id}.desc`),
+              tag: t(`auto.cases.tpl.${template.id}.tag`),
+              web: true,
+            })),
+          ].map((template) => {
+            // Web 模板只对就绪的 Web 目标开放运行；先把模板保存/更新到用例库，再进入真实任务队列。
+            const webReady = readyTargets.filter((target) => target.kind === 'web');
+            const runningThisTemplate = webTemplateBusy === template.id;
+            const disabled = template.web
+              ? webReady.length === 0 || runBusy || webTemplateBusy !== null
+              : readyTargets.length === 0 || runBusy;
+            return (
+              <div key={template.id} className="at-templateCard at-panel">
+                <div>
+                  <div className="at-templateTitleRow">
+                    <h3 className="at-h3">{template.name}</h3>
+                    <span className="at-chip at-chipBlue">{template.tag}</span>
+                  </div>
+                  <p className="at-pageSub">{template.desc}</p>
+                  {template.web && (
+                    <p className="at-pageSub at-templateHint">{t('auto.cases.webTemplatePlayground')}</p>
+                  )}
+                </div>
+                <div className="at-inlineActions">
+                  {!template.web &&
+                    exportMenu('cases', (format) => void exportCaseDefinitions([], format, true))}
+                  {template.web ? (
+                    <button
+                      type="button"
+                      className="at-btn at-btnPrimary"
+                      onClick={() => runBuiltinWebTemplate(template.id as BuiltinWebTemplateId)}
+                      disabled={disabled}
+                    >
+                      {runningThisTemplate
+                        ? t('auto.cases.webTemplateRunning')
+                        : `▶ ${t('auto.cases.runWebTemplate')}`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="at-btn at-btnPrimary"
+                      onClick={() => {
+                        const ids =
+                          selectedReadyTargets.length > 0
+                            ? selectedReadyTargets.map((target) => target.target_id)
+                            : readyTargets.map((target) => target.target_id);
+                        startRun(ids);
+                      }}
+                      disabled={disabled}
+                    >
+                      ▶ {t('auto.cases.runTemplate')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
         <div className="at-panelHead">
           <div>
@@ -13690,6 +13861,9 @@ const AUTOTEST_CSS = `
 .at-switchKnob { position:absolute; top:3px; left:3px; width:21px; height:21px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.22); transition:transform .18s ease; }
 .at-switch.isOn .at-switchKnob { transform:translateX(21px); }
 .at-templateCard { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; border-color:color-mix(in srgb, var(--at-blue) 20%, var(--at-border)); background:linear-gradient(115deg, var(--at-blue-soft), var(--at-card-bg)); }
+.at-templateGrid { display:flex; flex-direction:column; gap:10px; }
+.at-templateGrid .at-templateCard { margin-top:0; }
+.at-templateHint { margin-top:4px; font-size:12px; }
 .at-templateTitleRow { display:flex; align-items:center; gap:7px; margin-bottom:3px; }
 .at-chip { display:inline-flex; align-items:center; border-radius:999px; padding:2px 8px; font-size:10px; white-space:nowrap; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); color:var(--dsw-alias-label-secondary); }
 .at-chipBlue { color:var(--at-blue); background:color-mix(in srgb, var(--at-blue) 12%, transparent); }

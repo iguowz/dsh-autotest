@@ -1,0 +1,201 @@
+{
+  "dsl_version": 1,
+  "target": {
+    "kind": "web",
+    "transport": "playwright"
+  },
+  "timeout_ms": 90000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "name": "浏览器搜索筛选与收藏",
+  "description": "搜索框过滤列表、可见数量校验、隐藏项不可见、收藏计数与清空搜索恢复。",
+  "steps": [
+    {
+      "action": "navigate",
+      "url": "http://127.0.0.1:43179/catalog",
+      "timeout_ms": 15000,
+      "wait": {
+        "stable": true,
+        "quiet_ms": 200,
+        "timeout_ms": 10000
+      }
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "catalog-url",
+          "that": "url_matches",
+          "expected": "http://127.0.0.1:43179/catalog"
+        },
+        {
+          "id": "search-ready",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "catalog-search"
+          }
+        },
+        {
+          "id": "initial-count",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "visible-count"
+          },
+          "expected": "显示 4 项"
+        },
+        {
+          "id": "alpha-fav-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "test_id",
+            "value": "fav-alpha"
+          }
+        }
+      ]
+    },
+    {
+      "action": "set_text",
+      "by": {
+        "type": "id",
+        "value": "catalog-search"
+      },
+      "text": "Beta",
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "filtered-count",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "visible-count"
+          },
+          "expected": "显示 1 项"
+        },
+        {
+          "id": "beta-fav-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "test_id",
+            "value": "fav-beta"
+          }
+        },
+        {
+          "id": "alpha-hidden-by-filter",
+          "that": "element_not_exists",
+          "by": {
+            "type": "test_id",
+            "value": "fav-alpha"
+          }
+        }
+      ]
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "test_id",
+        "value": "fav-beta"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "favorite-one",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "fav-count"
+          },
+          "expected": "已收藏 1 项"
+        }
+      ]
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "reset-search"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "restored-count",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "visible-count"
+          },
+          "expected": "显示 4 项"
+        },
+        {
+          "id": "alpha-fav-visible-again",
+          "that": "element_visible",
+          "by": {
+            "type": "test_id",
+            "value": "fav-alpha"
+          }
+        }
+      ]
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "test_id",
+        "value": "fav-alpha"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "favorite-two",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "fav-count"
+          },
+          "expected": "已收藏 2 项"
+        }
+      ]
+    }
+  ]
+}

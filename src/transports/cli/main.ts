@@ -7,6 +7,7 @@ import { runMcpServe } from './run-mcp.js';
 import { runDoctor } from './run-doctor.js';
 import { runIntegrate } from './run-integrate.js';
 import { runUi } from './run-ui.js';
+import { runWebPlayground } from './web-playground.js';
 
 const controller = new AbortController();
 const onSigint = (): void => {
@@ -43,10 +44,12 @@ try {
           ? await runIntegrate(argv.slice(1))
           : argv[0] === 'ui'
             ? await runUi(argv.slice(1), undefined, controller.signal)
-            : await runCli(argv, {
-                signal: controller.signal,
-                createRuntime,
-              });
+            : argv[0] === 'web-playground'
+              ? await runWebPlayground(argv.slice(1), { signal: controller.signal })
+              : await runCli(argv, {
+                  signal: controller.signal,
+                  createRuntime,
+                });
 } finally {
   process.removeListener('SIGINT', onSigint);
   process.removeListener('SIGTERM', onSigint);

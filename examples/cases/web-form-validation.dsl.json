@@ -1,0 +1,188 @@
+{
+  "dsl_version": 1,
+  "target": {
+    "kind": "web",
+    "transport": "playwright"
+  },
+  "timeout_ms": 90000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "name": "浏览器表单校验与提交",
+  "description": "必填校验、错误提示、输入/替换文本、复选框与提交结果回显的完整 Web 链路。",
+  "steps": [
+    {
+      "action": "navigate",
+      "url": "http://127.0.0.1:43179/form",
+      "timeout_ms": 15000,
+      "wait": {
+        "stable": true,
+        "quiet_ms": 200,
+        "timeout_ms": 10000
+      }
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "form-url",
+          "that": "url_matches",
+          "expected": "http://127.0.0.1:43179/form"
+        },
+        {
+          "id": "form-heading",
+          "that": "element_visible",
+          "by": {
+            "type": "role",
+            "value": "heading",
+            "name": "用户资料表单"
+          }
+        },
+        {
+          "id": "name-ready",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "full-name"
+          }
+        },
+        {
+          "id": "submit-ready",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "submit-profile"
+          }
+        },
+        {
+          "id": "error-initially-hidden",
+          "that": "element_not_exists",
+          "by": {
+            "type": "id",
+            "value": "form-error"
+          }
+        }
+      ]
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "submit-profile"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "required-error",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "form-error"
+          },
+          "expected": "请填写姓名"
+        },
+        {
+          "id": "result-stays-hidden",
+          "that": "element_not_exists",
+          "by": {
+            "type": "id",
+            "value": "result-panel"
+          }
+        }
+      ]
+    },
+    {
+      "action": "input",
+      "by": {
+        "type": "id",
+        "value": "full-name"
+      },
+      "text": "Ada",
+      "wait": {
+        "stable": false
+      }
+    },
+    {
+      "action": "set_text",
+      "by": {
+        "type": "id",
+        "value": "note"
+      },
+      "text": "final note",
+      "wait": {
+        "stable": false
+      }
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "agree"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "submit-profile"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "result-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "result-panel"
+          }
+        },
+        {
+          "id": "result-summary",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "result-summary"
+          },
+          "expected": "备注："
+        },
+        {
+          "id": "error-cleared",
+          "that": "element_not_exists",
+          "by": {
+            "type": "id",
+            "value": "form-error"
+          }
+        }
+      ]
+    }
+  ]
+}

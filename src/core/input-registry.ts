@@ -66,9 +66,12 @@ export class InputValueRegistry {
     const pathKey = node.frame_path.join('\u0000');
     for (const target of list) {
       if (target.frame_path.join('\u0000') !== pathKey) continue;
-      if (target.node_id !== undefined && target.node_id === node.node_id) return true;
-      if (target.locator !== undefined && node.locator !== undefined) {
+      if (target.locator !== undefined) {
+        // 录入目标同时带稳定 locator 时只按 locator 识别：node_id 是每次采集的
+        // 顺序编号，导航/重渲染后会被其他元素复用，继续用旧 node_id 判定会把
+        // 无关文案误标为敏感并让断言报 sensitive_value_redacted。
         if (
+          node.locator !== undefined &&
           target.locator.type === node.locator.type &&
           'value' in target.locator &&
           'value' in node.locator &&
@@ -76,7 +79,9 @@ export class InputValueRegistry {
         ) {
           return true;
         }
+        continue;
       }
+      if (target.node_id !== undefined && target.node_id === node.node_id) return true;
     }
     return false;
   }

@@ -269,6 +269,29 @@ describe('maskSecretsInText and InputValueRegistry', () => {
     expect(registry.isTargetSensitive('s-1', nodeById)).toBe(false);
   });
 
+  it('does not treat a reused node_id as sensitive when the recorded target has a stable locator', () => {
+    const registry = new InputValueRegistry();
+    registry.register('s-1', 'secret', {
+      frame_path: ['main'],
+      node_id: 'n-3',
+      locator: { type: 'id', value: 'full-name' },
+    });
+    // 同一输入元素在重渲染后 node_id 变化，但稳定 locator 仍应命中敏感标记。
+    expect(
+      registry.isTargetSensitive(
+        's-1',
+        rawNode({ node_id: 'n-9', locator: { type: 'id', value: 'full-name' } }),
+      ),
+    ).toBe(true);
+    // 导航后另一个元素复用 n-3 时不得被误判为敏感。
+    expect(
+      registry.isTargetSensitive(
+        's-1',
+        rawNode({ node_id: 'n-3', locator: { type: 'id', value: 'outer-count' } }),
+      ),
+    ).toBe(false);
+  });
+
   it('masks registered input values in all node/frame text and makes later frames of target nodes sensitive', () => {
     const registry = new InputValueRegistry();
     registry.register('s-1', 's3cr3t!', { frame_path: ['main'], node_id: 'n-input' });

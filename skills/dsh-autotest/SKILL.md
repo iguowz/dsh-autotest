@@ -113,6 +113,11 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 4. 证据建议 `screenshots:"each_step"`（关键流程）、`structures:"on_failure"`、`metrics:true`；只读/短流程可关闭截图以减 token 与磁盘。
 5. 运行前先校验 DSL；失败时读 `failed_step`、步骤 `error`、断言 `reason`、`memory` 与证据修正，不盲目重跑写步骤。
 6. 读取步骤 `memory` 与顶层 `memory_summary`：`hits/saved/refreshed` 只表示定位器复用成功；后续断言失败不会回滚此前成功，只有记忆定位失败才计入 `misses`。
+7. 浏览器（Web/WebView）场景：
+   - 页面跳转用 `navigate`（目标 origin 必须先加入 `safety.allowed_origins`，不要依赖弹窗/新标签页）；iframe 使用规范 `frame_path`（顶层 `["main"]`，首个子 frame `["main","iframe-0"]`），可用 `switch_context` 切换当前上下文；**切换后动作与断言默认沿用该上下文**，显式 `frame_path` 仍优先覆盖。切回 `["main"]` 后再操作外层控件。
+   - 输入的文本会进入会话秘密集合并在安全树/证据中替换为 `[REDACTED]`；断言回显时只匹配稳定标签、固定前缀或计数（例如“备注：”“内嵌已确认：”），不要用刚输入的姓名/关键词做期望文本。需要验证隐藏/移除状态时，优先选择动态移除节点（`element_not_exists` 只匹配不存在，隐藏但仍在 DOM 的节点仍存在）；正向可见性用 `element_visible`。
+   - 内置离线演练场与真实用例：`dsh-autotest web-playground` 提供 `/form`、`/catalog`、`/frame`；对应 `examples/cases/web-form-validation.dsl.json`、`web-search-catalog.dsl.json`、`web-navigation-iframe.dsl.json`，以及工作台“用例库 → 内置任务模板”的三个 Web 模板（仅对就绪 Web 目标运行，首次运行会保存/更新到用例库并走任务队列与证据链）。先启动演练场（默认 `http://127.0.0.1:43179`）并配置允许的 origin；不需要外部网络。
+   - 浏览器交互写操作优先 `wait.stable=true`、较小的 `quiet_ms`（静态表单约 150–300ms）与足够 `timeout_ms`；视频/动画页面不强制整页静止。`test_id`/唯一 `id` 优先于 role+name 和文本。
 
 ### 6. 证据与汇报
 

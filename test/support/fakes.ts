@@ -448,6 +448,13 @@ export class FakeAdapter implements AdapterPort {
   }
 
   private structure(req: CaptureRequest): RawStructure {
+    // 父 frame 先出现；节点里出现的子 frame 自动补齐 frame 描述，供 switch_context 与
+    // 断言上下文测试使用。默认节点全在 main，不会改变既有测试的 frames 结构。
+    const framePaths: FramePath[] = [['main']];
+    for (const node of this.screen.nodes) {
+      if (framePaths.some((path) => path.join('\u0000') === node.frame_path.join('\u0000'))) continue;
+      framePaths.push([...node.frame_path]);
+    }
     return {
       backend:
         this.kind === 'web'
@@ -463,13 +470,11 @@ export class FakeAdapter implements AdapterPort {
         frame_path: [...node.frame_path],
         bounds: { ...node.bounds },
       })),
-      frames: [
-        {
-          frame_path: ['main'],
-          bounds: { x: 0, y: 0, w: this.screen.width, h: this.screen.height },
-          ...(this.screen.url ? { url: this.screen.url } : {}),
-        },
-      ],
+      frames: framePaths.map((framePath) => ({
+        frame_path: [...framePath],
+        bounds: { x: 0, y: 0, w: this.screen.width, h: this.screen.height },
+        ...(this.screen.url ? { url: this.screen.url } : {}),
+      })),
       facts: {
         ...(this.screen.foreground ? { foreground_app: this.screen.foreground } : {}),
         ...(this.screen.url ? { url: this.screen.url } : {}),

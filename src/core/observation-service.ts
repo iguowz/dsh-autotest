@@ -1121,12 +1121,18 @@ export class ObservationService {
     if (!Array.isArray(req.assertions) || req.assertions.length < 1 || req.assertions.length > 100) {
       argInvalid('assertions 数量必须为 1..100', '/assertions');
     }
-    const framePath = validateFramePathInput(req.frame_path);
+    const explicitFramePath = validateFramePathInput(req.frame_path);
     const timeout = req.timeout_ms ?? 10_000;
     if (!Number.isInteger(timeout) || timeout < 100 || timeout > 600_000)
       argInvalid('timeout_ms 越界', '/timeout_ms');
     const continueOnFailure = req.continue_on_failure ?? true;
     const runtime = this.core.requireAttachment(req.target_id, principal_id);
+    // switch_context 已把附件的当前 frame 切换到子 frame；断言必须与动作一样
+    // 默认沿用该上下文，否则 iframe 内的断言仍会错误落到 main。显式 frame_path
+    // （步骤级或断言级）仍优先覆盖附件默认值。
+    const framePath = explicitFramePath ?? [
+      ...(runtime.attachments.get(principal_id)?.frame_path ?? ['main']),
+    ];
     const holder = this.core.acquireTransientHolder(runtime, principal_id, NEED.STATIC);
     const started = this.core.clock.mono_now_ms();
     const deadline = started + timeout;

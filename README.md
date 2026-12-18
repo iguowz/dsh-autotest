@@ -164,6 +164,43 @@ dsh-autotest run-case examples/cases/notepad-complex-readonly.dsl.json \
 - 退出码：`0` 通过且证据完整；`2` 配置/参数错误；`3` 步骤或断言失败；`4` 基础设施/证据错误；`5` 取消；`1` 未预期内部错误。
 - 内置示例覆盖首页冒烟、搜索链路、未登录边界、FakeAdapter 复杂回归与真机备忘录只读巡检。
 
+#### 浏览器用例场景与离线演练场
+
+仓库附带三个可离线复现的真实浏览器（Playwright）用例；工作台“用例库 → 内置任务模板”也提供同名模板，只对就绪的 Web 目标开放运行：
+
+| 用例文件 | 覆盖能力 |
+|---|---|
+| `examples/cases/web-form-validation.dsl.json` | 表单必填校验与错误提示、`input` 与 `set_text` 替换文本、复选框、提交回显、动态节点移除/出现断言 |
+| `examples/cases/web-search-catalog.dsl.json` | 搜索过滤、动态可见数量、`test_id` 定位收藏按钮、隐藏项不在安全树、收藏计数、清空搜索恢复 |
+| `examples/cases/web-navigation-iframe.dsl.json` | 首页链接跳转、URL 断言、iframe `frame_path` 与 `switch_context` 切换/切回、内层与外层控件独立交互、再次导航 |
+
+用内置离线演练场提供确定性页面（仅绑定回环地址，无外部资源/网络依赖）：
+
+```bash
+# 终端 A：启动演练场；默认 http://127.0.0.1:43179，可用 --port 覆盖
+dsh-autotest web-playground
+```
+
+```json
+{
+  "safety": { "allowed_origins": ["http://127.0.0.1:43179"] },
+  "targets": { "web": { "playwright": { "headless": true } } }
+}
+```
+
+```bash
+# 终端 B：运行任一浏览器用例（默认配置里的端口为 43179；如换端口请同步修改用例中的 URL）
+dsh-autotest run-case examples/cases/web-form-validation.dsl.json \
+  --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+dsh-autotest run-case examples/cases/web-search-catalog.dsl.json --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+dsh-autotest run-case examples/cases/web-navigation-iframe.dsl.json --config ./browser-case.json --data-dir ./data-web --evidence-root /absolute/path/evidence-web
+```
+
+- 演练场页面：`/`（首页与链接）、`/form`（必填/勾选校验与提交回显）、`/catalog`（搜索过滤与收藏计数）、`/frame`（含 `/frame-inner` 子 frame）。页面全部内联并带 CSP，不持久化数据。
+- 受控输入文本属于会话秘密集合，安全树与证据中显示为 `[REDACTED]`；用例断言稳定标签、固定前缀与计数（例如“备注：”“内嵌已确认：”），不要断言刚输入的姓名或关键词。`element_not_exists` 只匹配已从树中移除的节点，正向可见性用 `element_visible`。
+- `switch_context` 切换后，后续动作与断言默认沿用当前 frame 上下文（显式 `frame_path` 仍优先覆盖），iframe 路径规范为 `["main","iframe-0"]`。
+- 用例库中点击“运行浏览器模板”会按名称保存/更新内置模板到本地用例库，再对全部就绪 Web 目标创建真实任务并产出脱敏证据报告；运行前请先在终端启动演练场。
+
 ### 工作台
 
 AutoTest 面板提供设备总览、实时镜像、受控操作、结构树/元素检查、用例库、报告与时间线、元素记忆、任务队列、定时计划、环境配置与安全策略。界面支持跟随 DSH / 跟随系统 / 简体中文 / English；环境配置将只读运行状态与可编辑设置分区展示；隔离记忆会显示原因并支持“重新确认定位器”。

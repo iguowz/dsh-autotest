@@ -47,6 +47,7 @@ const HELP = [
   '  dsh-autotest mcp-serve [--config <path>] (features.mcp_bridge=true; stdio only)',
   '  dsh-autotest integrate <client...> [--list] [--root <dir>] [--launcher npx|bin] [--force] [--json]',
   '  dsh-autotest ui [--config <path>] [--data-dir <dir>] [--port 43110] [--host 127.0.0.1] [--json]',
+  '  dsh-autotest web-playground [--port 43179] [--host 127.0.0.1]',
   '',
   'Options:',
   '  --case <path>            Case DSL v1 JSON file (alternative to positional path)',

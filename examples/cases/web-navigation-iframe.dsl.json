@@ -1,0 +1,252 @@
+{
+  "dsl_version": 1,
+  "target": {
+    "kind": "web",
+    "transport": "playwright"
+  },
+  "timeout_ms": 90000,
+  "evidence": {
+    "screenshots": "each_step",
+    "structures": "on_failure",
+    "metrics": true
+  },
+  "name": "浏览器导航、链接跳转与 iframe",
+  "description": "链接跳转与 URL 断言、iframe 上下文切换与切回、内层与外层控件独立交互。",
+  "steps": [
+    {
+      "action": "navigate",
+      "url": "http://127.0.0.1:43179/",
+      "timeout_ms": 15000,
+      "wait": {
+        "stable": true,
+        "quiet_ms": 200,
+        "timeout_ms": 10000
+      }
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "home-url",
+          "that": "url_matches",
+          "expected": "http://127.0.0.1:43179/"
+        },
+        {
+          "id": "home-heading",
+          "that": "element_visible",
+          "by": {
+            "type": "role",
+            "value": "heading",
+            "name": "浏览器自动化演练场"
+          }
+        },
+        {
+          "id": "nav-frame-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "nav-frame"
+          }
+        }
+      ]
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "nav-frame"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 200,
+        "timeout_ms": 10000
+      }
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "frame-page-url",
+          "that": "url_matches",
+          "expected": "http://127.0.0.1:43179/frame"
+        },
+        {
+          "id": "frame-heading",
+          "that": "element_visible",
+          "by": {
+            "type": "role",
+            "value": "heading",
+            "name": "iframe 嵌套页面"
+          }
+        },
+        {
+          "id": "outer-button-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "outer-btn"
+          }
+        }
+      ]
+    },
+    {
+      "action": "switch_context",
+      "frame_path": ["main", "iframe-0"]
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "inner-name-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "frame-name"
+          }
+        },
+        {
+          "id": "inner-submit-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "frame-submit"
+          }
+        }
+      ]
+    },
+    {
+      "action": "set_text",
+      "by": {
+        "type": "id",
+        "value": "frame-name"
+      },
+      "text": "Ada",
+      "wait": {
+        "stable": false
+      }
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "frame-submit"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "inner-result",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "frame-result"
+          },
+          "expected": "内嵌已确认："
+        }
+      ]
+    },
+    {
+      "action": "switch_context",
+      "frame_path": ["main"]
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "click",
+      "by": {
+        "type": "id",
+        "value": "outer-btn"
+      },
+      "wait": {
+        "stable": true,
+        "quiet_ms": 150,
+        "timeout_ms": 8000
+      }
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "outer-count",
+          "that": "text_contains",
+          "by": {
+            "type": "id",
+            "value": "outer-count"
+          },
+          "expected": "外层点击 1"
+        },
+        {
+          "id": "back-to-main-frame",
+          "that": "element_exists",
+          "by": {
+            "type": "id",
+            "value": "outer-btn"
+          }
+        }
+      ]
+    },
+    {
+      "action": "navigate",
+      "url": "http://127.0.0.1:43179/catalog",
+      "timeout_ms": 15000,
+      "wait": {
+        "stable": true,
+        "quiet_ms": 200,
+        "timeout_ms": 10000
+      }
+    },
+    {
+      "action": "wait_stable",
+      "quiet_ms": 200,
+      "timeout_ms": 8000
+    },
+    {
+      "action": "assert",
+      "continue_on_failure": false,
+      "assertions": [
+        {
+          "id": "catalog-after-navigate",
+          "that": "url_matches",
+          "expected": "http://127.0.0.1:43179/catalog"
+        },
+        {
+          "id": "catalog-search-visible",
+          "that": "element_visible",
+          "by": {
+            "type": "id",
+            "value": "catalog-search"
+          }
+        }
+      ]
+    }
+  ]
+}
