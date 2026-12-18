@@ -513,7 +513,11 @@ describe('Explorer application service', () => {
       expect(probeSpy).toHaveBeenCalledTimes(1);
       await explorer.listTargets({ refresh: true }, c);
       expect(probeSpy).toHaveBeenCalledTimes(2);
-      h.clock.advance(5500);
+      // 客户端每 5s 轮询一次；缓存必须跨过这个周期，不能每次轮询都触发完整探测。
+      h.clock.advance(5_000);
+      await explorer.listTargets({}, c);
+      expect(probeSpy).toHaveBeenCalledTimes(2);
+      h.clock.advance(10_000);
       await explorer.listTargets({}, c);
       expect(probeSpy).toHaveBeenCalledTimes(3);
     } finally {

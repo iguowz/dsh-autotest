@@ -51,6 +51,9 @@ class FakeElement implements DebugDomElementLike {
     }
     return this;
   }
+  get children(): FakeElement[] {
+    return this.own;
+  }
   getAttribute(name: string): string | null {
     return this.attrs.get(name) ?? null;
   }
@@ -95,6 +98,9 @@ function fakeDom(options: { width?: number; height?: number } = {}): {
       if (selector === 'body *') return all;
       if (selector === '[data-dsh-autotest-ref]') {
         return all.filter((el) => el.hasAttribute('data-dsh-autotest-ref'));
+      }
+      if (selector === '[id]') {
+        return all.filter((el) => (el.getAttribute('id') ?? '') !== '');
       }
       return [];
     },
@@ -293,7 +299,7 @@ describe('browser debug DOM inspection', () => {
     const form = new FakeElement('FORM', { rect: box(0, 50, 600, 300) });
     const label = new FakeElement('LABEL', { text: 'Name', rect: box(10, 60, 80, 20) });
     const input = new FakeElement('INPUT', {
-      attrs: { placeholder: 'name', name: 'username', 'data-testid': 'username-input' },
+      attrs: { id: 'username', placeholder: 'name', name: 'username', 'data-testid': 'username-input' },
       rect: box(100, 60, 200, 30),
     });
     const save = new FakeElement('BUTTON', {
@@ -375,8 +381,17 @@ describe('browser debug DOM inspection', () => {
       inputable: true,
       clickable: true,
       read_only: false,
+      dom_id: 'username',
       test_id: 'username-input',
+      xpath: '//*[@id="username"]',
+      css_path: '#username',
       bounds: { x: 100, y: 60, w: 200, h: 30 },
+    });
+    expect(byName.get('Save')).toMatchObject({
+      test_id: 'save-button',
+      xpath: '//*[@id="root"]/main[1]/section[1]/form[1]/button[1]',
+      css_path:
+        '#root > main:nth-of-type(1) > section:nth-of-type(1) > form:nth-of-type(1) > button:nth-of-type(1)',
     });
     expect(byName.get('Password')).toMatchObject({ sensitive: true, inputable: true });
     expect(byName.get('Disabled')).toMatchObject({
@@ -450,6 +465,41 @@ describe('browser debug DOM inspection', () => {
     ]);
     expect(snapshot.nodes.map((node) => node.role)).toEqual(['body', 'button']);
     expect(snapshot.truncated).toBe(false);
+  });
+
+  it('anchors unique ids and falls back to structural paths for duplicate ids', () => {
+    const { body, doc, win } = fakeDom();
+    const duplicateA = new FakeElement('DIV', { attrs: { id: 'dup' }, rect: box(0, 0, 400, 100) });
+    duplicateA.append(new FakeElement('BUTTON', { text: 'Alpha', rect: box(10, 10, 80, 20) }));
+    const duplicateB = new FakeElement('DIV', { attrs: { id: 'dup' }, rect: box(0, 110, 400, 100) });
+    duplicateB.append(new FakeElement('BUTTON', { text: 'Beta', rect: box(10, 110, 80, 20) }));
+    const panel = new FakeElement('DIV', { attrs: { id: 'panel-2' }, rect: box(0, 220, 400, 100) });
+    panel.append(new FakeElement('BUTTON', { text: 'Gamma', rect: box(10, 220, 80, 20) }));
+    body.append(duplicateA, duplicateB, panel);
+
+    const snapshot = collectDebugDomSnapshot({ doc, win });
+    const byName = new Map(snapshot.elements.map((element) => [element.name, element]));
+    const alpha = byName.get('Alpha')!;
+    const beta = byName.get('Beta')!;
+    const gamma = byName.get('Gamma')!;
+    // 重复 id 不能作为唯一锚点，否则 XPath/CSS 会同时命中两个容器。
+    expect(alpha).toMatchObject({
+      xpath: '/body[1]/div[1]/button[1]',
+      css_path: 'body:nth-of-type(1) > div:nth-of-type(1) > button:nth-of-type(1)',
+    });
+    expect(alpha.xpath).not.toContain('@id');
+    expect(alpha.css_path).not.toContain('#dup');
+    expect(beta.css_path).toBe('body:nth-of-type(1) > div:nth-of-type(2) > button:nth-of-type(1)');
+    expect(gamma).toMatchObject({
+      xpath: '//*[@id="panel-2"]/button[1]',
+      css_path: '#panel-2 > button:nth-of-type(1)',
+    });
+    // 结构树节点共享同一份定位信息，供树面板复制与定位。
+    const gammaNode = snapshot.nodes.find((node) => node.ref === gamma.ref);
+    expect(gammaNode).toMatchObject({
+      xpath: '//*[@id="panel-2"]/button[1]',
+      css_path: '#panel-2 > button:nth-of-type(1)',
+    });
   });
 
   it('caps elements at 250 with unique sequential refs while the tree keeps container context', () => {

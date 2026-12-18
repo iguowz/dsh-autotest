@@ -38,6 +38,8 @@ export interface DebugInspectElement {
   sensitive: boolean;
   dom_id?: string;
   test_id?: string;
+  xpath?: string;
+  css_path?: string;
 }
 /** 调试页面结构树节点：parent_index 指回更早的祖先节点，供前端恢复真实层级。 */
 export interface DebugInspectNode {
@@ -55,6 +57,8 @@ export interface DebugInspectNode {
   depth: number;
   dom_id?: string;
   test_id?: string;
+  xpath?: string;
+  css_path?: string;
 }
 export interface DebugInspectSnapshot {
   elements: DebugInspectElement[];
@@ -84,7 +88,10 @@ export interface DebugDomStyleLike {
 }
 export interface DebugDomElementLike {
   tagName: string;
+  /** SVG 元素保留大小写；HTML 元素为小写。用于生成可直接定位的路径。 */
+  localName?: string;
   parentElement: DebugDomElementLike | null;
+  children?: ArrayLike<DebugDomElementLike>;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
@@ -149,6 +156,8 @@ export function collectDebugDomSnapshot(input?: {
     included: boolean;
     domId: string;
     testId: string;
+    xpath: string;
+    cssPath: string;
   }
   const collapse = (value: string | null | undefined): string =>
     (value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
@@ -406,6 +415,8 @@ export function collectDebugDomSnapshot(input?: {
       included: structural,
       domId,
       testId,
+      xpath: '',
+      cssPath: '',
     };
     records.set(el, rec);
     order.push(el);
@@ -426,6 +437,102 @@ export function collectDebugDomSnapshot(input?: {
       cur = cur.parentElement;
       guard += 1;
     }
+  }
+
+  // 定位信息（XPath / CSS 路径）只为进入元素列表或结构树的节点生成：
+  // 对整页所有节点计算路径会做大量兄弟遍历，而且这些节点根本不会展示给用户。
+  // 唯一 id 作为锚点缩短路径；重复 id 会破坏唯一性，必须回退到结构路径。
+  const idCounts = new Map<string, number>();
+  const withIds = doc.querySelectorAll('[id]');
+  for (let i = 0; i < withIds.length; i += 1) {
+    const id = (withIds[i]?.getAttribute('id') ?? '').trim();
+    if (id !== '') idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
+  const localNameOf = (el: DebugDomElementLike): string => {
+    const raw = el.localName ?? el.tagName ?? '';
+    return String(raw).toLowerCase();
+  };
+  const anchorIdOf = (el: DebugDomElementLike): string => {
+    const id = (el.getAttribute('id') ?? '').trim();
+    // XPath 用双引号包裹 id 值；含双引号时交给结构路径，避免注入或语法错误。
+    if (id === '' || id.includes('"')) return '';
+    return idCounts.get(id) === 1 ? id : '';
+  };
+  const findAnchor = (el: DebugDomElementLike): DebugDomElementLike | null => {
+    let cur: DebugDomElementLike | null = el;
+    let guard = 0;
+    while (cur !== null && guard < 512) {
+      if (anchorIdOf(cur) !== '') return cur;
+      cur = cur.parentElement;
+      guard += 1;
+    }
+    return null;
+  };
+  const stepIndex = (el: DebugDomElementLike): number => {
+    const parent = el.parentElement;
+    if (parent === null) return 1;
+    const kids = parent.children;
+    if (kids === undefined) return 1;
+    const name = localNameOf(el);
+    let index = 1;
+    for (let i = 0; i < kids.length; i += 1) {
+      const sibling = kids[i];
+      if (sibling === undefined) continue;
+      if (sibling === el) break;
+      if (localNameOf(sibling) === name) index += 1;
+    }
+    return index;
+  };
+  const cssEscape = (value: string): string => {
+    const cssApi = (win as unknown as { CSS?: { escape?: (text: string) => string } }).CSS;
+    if (cssApi !== undefined && typeof cssApi.escape === 'function') return cssApi.escape(value);
+    let out = '';
+    for (let i = 0; i < value.length; i += 1) {
+      const ch = value[i] ?? '';
+      const code = ch.codePointAt(0) ?? 0;
+      const digitStart = i === 0 && /[0-9]/.test(ch);
+      const hyphenDigit = i === 0 && ch === '-' && /[0-9-]/.test(value[1] ?? '');
+      if (/[A-Za-z0-9_-]/.test(ch) && !digitStart && !hyphenDigit) out += ch;
+      else out += `\\${code.toString(16)} `;
+    }
+    return out;
+  };
+  const buildXPath = (el: DebugDomElementLike): string => {
+    const anchor = findAnchor(el);
+    const parts: string[] = [];
+    let node: DebugDomElementLike | null = el;
+    let guard = 0;
+    while (node !== null && node !== anchor && guard < 1024) {
+      parts.unshift(`${localNameOf(node)}[${stepIndex(node)}]`);
+      node = node.parentElement;
+      guard += 1;
+    }
+    if (anchor !== null) {
+      const base = `//*[@id="${anchorIdOf(anchor)}"]`;
+      return parts.length === 0 ? base : `${base}/${parts.join('/')}`;
+    }
+    return `/${parts.join('/')}`;
+  };
+  const buildCssPath = (el: DebugDomElementLike): string => {
+    const anchor = findAnchor(el);
+    const parts: string[] = [];
+    let node: DebugDomElementLike | null = el;
+    let guard = 0;
+    while (node !== null && node !== anchor && guard < 1024) {
+      parts.unshift(`${localNameOf(node)}:nth-of-type(${stepIndex(node)})`);
+      node = node.parentElement;
+      guard += 1;
+    }
+    if (anchor !== null) {
+      const base = `#${cssEscape(anchorIdOf(anchor))}`;
+      return parts.length === 0 ? base : `${base} > ${parts.join(' > ')}`;
+    }
+    return parts.join(' > ');
+  };
+  for (const rec of records.values()) {
+    if (!rec.candidate && !rec.included) continue;
+    rec.xpath = buildXPath(rec.el);
+    rec.cssPath = buildCssPath(rec.el);
   }
 
   const elements: DebugInspectElement[] = [];
@@ -453,6 +560,8 @@ export function collectDebugDomSnapshot(input?: {
       sensitive: rec.sensitive,
       ...(rec.domId !== '' ? { dom_id: rec.domId } : {}),
       ...(rec.testId !== '' ? { test_id: rec.testId } : {}),
+      ...(rec.xpath !== '' ? { xpath: rec.xpath } : {}),
+      ...(rec.cssPath !== '' ? { css_path: rec.cssPath } : {}),
     });
   }
 
@@ -496,6 +605,8 @@ export function collectDebugDomSnapshot(input?: {
       depth,
       ...(rec.domId !== '' ? { dom_id: rec.domId } : {}),
       ...(rec.testId !== '' ? { test_id: rec.testId } : {}),
+      ...(rec.xpath !== '' ? { xpath: rec.xpath } : {}),
+      ...(rec.cssPath !== '' ? { css_path: rec.cssPath } : {}),
     });
     nodeIndexByEl.set(el, nodes.length - 1);
   }

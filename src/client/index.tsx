@@ -9,6 +9,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clipPreviewRect, mapPreviewClientPoint } from './preview-geometry';
+import { TARGETS_REQUEST_TIMEOUT_MS, isConnectionLostError, reconnectDelayMs } from './request-policy';
 import {
   buildTreeRows,
   elementCopyFields,
@@ -253,7 +254,8 @@ const zh: LocaleDict = {
   'error.ACTION_TIMEOUT': '动作在限定时间内未完成。',
   'error.ACTION_UNCERTAIN': '动作结果不确定，请重新观察界面；不会自动重放。',
   'error.RESOURCE_LIMIT': '资源达到上限。',
-  'error.NETWORK_ERROR': '网络请求失败，正在等待重连。',
+  'error.NETWORK_ERROR': '网络请求失败，正在自动重试。',
+  'error.REQUEST_TIMEOUT': '请求超时，正在自动重试。',
   'a11y.targets': '目标列表',
   'a11y.preview': '目标预览',
   'a11y.elements': '预览元素列表',
@@ -727,6 +729,8 @@ const zh: LocaleDict = {
   'auto.detail.actMode': '操作模式',
   'auto.detail.inspectMode': '取色/检查',
   'auto.detail.inspectHint': '取色/检查模式下点击画面只读取颜色与元素层级，不会操作设备。',
+  'auto.detail.webDebugControlHint':
+    '点击黑色区域即可直接控制调试浏览器，无需租约；点击后会同步刷新画面与元素。',
   'auto.detail.sampledColor': '取样颜色',
   'auto.detail.sampledPoint': '采集坐标',
   'auto.detail.hierarchy': '元素层级',
@@ -1110,7 +1114,8 @@ const en: LocaleDict = {
   'error.ACTION_UNCERTAIN':
     'The action outcome is uncertain. Observe the screen; it will not be replayed automatically.',
   'error.RESOURCE_LIMIT': 'A resource limit was reached.',
-  'error.NETWORK_ERROR': 'Network request failed; waiting to reconnect.',
+  'error.NETWORK_ERROR': 'Network request failed; retrying automatically.',
+  'error.REQUEST_TIMEOUT': 'Request timed out; retrying automatically.',
   'a11y.targets': 'Target list',
   'a11y.preview': 'Target preview',
   'a11y.elements': 'Preview elements',
@@ -1602,6 +1607,8 @@ const en: LocaleDict = {
   'auto.detail.inspectMode': 'Pick color / inspect',
   'auto.detail.inspectHint':
     'In pick/inspect mode, clicking the screen only samples color and element hierarchy; it never acts on the device.',
+  'auto.detail.webDebugControlHint':
+    'Click the dark stage to control the debug browser directly without a lease; the view and elements refresh after each click.',
   'auto.detail.sampledColor': 'Sampled color',
   'auto.detail.sampledPoint': 'Capture coordinate',
   'auto.detail.hierarchy': 'Element hierarchy',
@@ -2400,8 +2407,17 @@ class ExplorerApi {
     let response: Response;
     const controller = opts.timeout_ms !== undefined ? new AbortController() : null;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    // AbortController 同时用于主动取消与超时；单独记录超时原因，
+    // 才能把“请求超时”与“网络不可达”区分成不同的可恢复错误。
+    let timedOut = false;
     if (controller !== null) {
-      timer = setTimeout(() => controller.abort(), Math.max(1, opts.timeout_ms ?? 1));
+      timer = setTimeout(
+        () => {
+          timedOut = true;
+          controller.abort();
+        },
+        Math.max(1, opts.timeout_ms ?? 1),
+      );
     }
     try {
       response = await fetch(`${BASE}${path}`, {
@@ -2413,12 +2429,28 @@ class ExplorerApi {
       });
     } catch {
       if (timer !== null) clearTimeout(timer);
+      if (timedOut) {
+        throw new ApiError({
+          code: 'REQUEST_TIMEOUT',
+          message: 'request timed out',
+          retryable: true,
+          details: { timeout_ms: opts.timeout_ms ?? 0 },
+        });
+      }
       throw new ApiError({ code: 'NETWORK_ERROR', message: 'network request failed', retryable: true });
     }
     let envelope: unknown;
     try {
       envelope = await response.json();
     } catch {
+      if (timedOut) {
+        throw new ApiError({
+          code: 'REQUEST_TIMEOUT',
+          message: 'request timed out',
+          retryable: true,
+          details: { timeout_ms: opts.timeout_ms ?? 0 },
+        });
+      }
       throw new ApiError({ code: 'NETWORK_ERROR', message: 'invalid response from host', retryable: true });
     } finally {
       // Keep the abort timer alive through body consumption: fetch resolves on
@@ -2474,7 +2506,9 @@ class ExplorerApi {
   targets(
     body: Record<string, unknown>,
   ): Promise<{ items: TargetCard[]; total: number; next_cursor?: string }> {
-    return this.call('/targets', body, { timeout_ms: 5_000 });
+    // 目标发现可能串行探测 ADB/uiautodev/Playwright 并达到 Host 的 10s 总预算；
+    // 客户端预算必须更大，否则会提前中止仍在正常工作的发现请求并误报重连。
+    return this.call('/targets', body, { timeout_ms: TARGETS_REQUEST_TIMEOUT_MS });
   }
 
   subscribe(target_id: string, mode: 'thumb' | 'full', wait_ms = 1200): Promise<PreviewEnvelope> {
@@ -3051,13 +3085,6 @@ function deviceDisplayName(target: TargetCard): string {
   return target.target_id;
 }
 
-function isConnectionLostError(error: SafeError): boolean {
-  return (
-    (error.code === 'PERMISSION_DENIED' && error.details?.reason === 'connection_unknown') ||
-    error.code === 'NETWORK_ERROR'
-  );
-}
-
 /**
  * 自动租约失败后是否值得在后台重试：
  * - 可重试错误（占用冲突、适配器暂不可用等）会随时间恢复；
@@ -3611,6 +3638,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   // 调试投屏/结构快照请求序号：轮询与动作后刷新可能并发，只接受最新一次请求结果，
   // 防止慢响应覆盖刚完成动作的新截图与新 DOM。
   const debugSnapshotSeqRef = useRef(0);
+  // 设备发现单飞与排队：慢发现期间跳过静默轮询，手动刷新最多排队一次，
+  // 并用请求代号丢弃旧响应，避免过期列表覆盖新模式或清空新连接的错误状态。
+  const targetsActiveReqRef = useRef(0);
+  const targetsInFlightRef = useRef(false);
+  const targetsQueuedModeRef = useRef<'silent' | 'loaded' | 'refresh' | null>(null);
+  const refreshTargetsRef = useRef<(mode: 'silent' | 'loaded' | 'refresh') => Promise<void>>(
+    async () => undefined,
+  );
+  const reconnectAttemptRef = useRef(0);
   const terminalSeqRef = useRef(0);
   const performanceReqRef = useRef(0);
   const connectWallRef = useRef(Date.now());
@@ -3788,6 +3824,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const connectNow = useCallback(async (): Promise<void> => {
     setPhase('connecting');
     setConnError(null);
+    // 旧连接上的发现请求即使稍后返回也不得写入新会话；同时解除单飞占用，
+    // 让重连后的首次发现可以立即开始。
+    targetsActiveReqRef.current += 1;
+    targetsInFlightRef.current = false;
+    targetsQueuedModeRef.current = null;
+    setRefreshing(false);
     setListError(null);
     setCasesError(null);
     setViews({});
@@ -3838,12 +3880,49 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     };
   }, [api, connectNow]);
 
+  // 连接失效（Host 返回 connection_unknown）或首次连接失败后自动重连，退避封顶 15s；
+  // 手动点击重连会切到 connecting 清理本定时器，成功后 phase=ready 重置退避计数。
+  useEffect(() => {
+    if (phase === 'ready') {
+      reconnectAttemptRef.current = 0;
+      return;
+    }
+    if (phase !== 'error') return;
+    const delay = reconnectDelayMs(reconnectAttemptRef.current);
+    reconnectAttemptRef.current += 1;
+    const timer = window.setTimeout(() => {
+      void connectNow();
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [phase, connectNow]);
+
   const refreshTargets = useCallback(
     async (mode: 'silent' | 'loaded' | 'refresh'): Promise<void> => {
-      if (api.id === null) return;
+      if (api.id === null) {
+        if (mode === 'refresh') setRefreshing(false);
+        return;
+      }
+      // 页面隐藏时不做后台静默发现，避免无意义的 ADB/Playwright 探测与电量消耗；
+      // 手动刷新和首次加载仍由用户操作触发。
+      if (mode === 'silent' && document.visibilityState === 'hidden') return;
+      if (targetsInFlightRef.current) {
+        // 慢发现期间 5s 定时器不叠加请求；手动刷新排队一次，等当前请求结束后补跑。
+        if (mode === 'refresh') {
+          targetsQueuedModeRef.current = 'refresh';
+          setRefreshing(true);
+        } else if (mode === 'loaded' && targetsQueuedModeRef.current === null) {
+          targetsQueuedModeRef.current = 'loaded';
+        }
+        return;
+      }
+      const requestId = targetsActiveReqRef.current + 1;
+      targetsActiveReqRef.current = requestId;
+      targetsInFlightRef.current = true;
       if (mode === 'refresh') setRefreshing(true);
       try {
         const result = await api.targets(mode === 'refresh' ? { refresh: true } : {});
+        // 重连或更新的请求已开启时，这份旧响应已经过期。
+        if (targetsActiveReqRef.current !== requestId) return;
         setTargets(result.items);
         setListError(null);
         const readyCount = result.items.filter((item) => item.status === 'ready').length;
@@ -3857,6 +3936,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           if (readyCount === 0) appendLog('warn', tRef.current('auto.logs.noTargets'));
         }
       } catch (error) {
+        if (targetsActiveReqRef.current !== requestId) return;
         const safe = toSafeError(error);
         setListError(safe);
         if (mode !== 'silent') {
@@ -3867,11 +3947,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         }
         connectionLost(safe);
       } finally {
-        if (mode === 'refresh') setRefreshing(false);
+        if (targetsActiveReqRef.current === requestId) {
+          targetsInFlightRef.current = false;
+          const queued = targetsQueuedModeRef.current;
+          targetsQueuedModeRef.current = null;
+          if (queued !== null && api.id !== null) {
+            // 排队请求自己负责 refreshing 状态；此处不提前清除转圈提示。
+            void refreshTargetsRef.current(queued);
+          } else if (mode === 'refresh' || queued === 'refresh') {
+            setRefreshing(false);
+          }
+        }
       }
     },
     [api, appendLog, connectionLost],
   );
+  refreshTargetsRef.current = refreshTargets;
 
   const refreshCases = useCallback(
     async (force = false): Promise<void> => {
@@ -5238,6 +5329,23 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     clientX: number,
     clientY: number,
   ): { x: number; y: number; localX: number; localY: number } | null => {
+    // 调试会话的画面尺寸来自真实调试浏览器 viewport；调试 stage 没有缩放/旋转，
+    // 按渲染后图片矩形线性映射即可，不依赖自动化预览帧是否存在。
+    if (debugPreviewActive) {
+      const viewport = debugInspect?.viewport ?? debugSession?.viewport;
+      if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) return null;
+      const rect = image.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const localX = clientX - rect.left;
+      const localY = clientY - rect.top;
+      if (localX < 0 || localY < 0 || localX > rect.width || localY > rect.height) return null;
+      return {
+        x: (localX / rect.width) * viewport.width,
+        y: (localY / rect.height) * viewport.height,
+        localX,
+        localY,
+      };
+    }
     if (!detailView) return null;
     const rect = image.getBoundingClientRect();
     const captureWidth = detailView.capture_width ?? detailView.image.width;
@@ -5324,15 +5432,23 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
    * 从外层容器到最内层节点的层级，不向设备派发任何动作。
    */
   const inspectPreviewPoint = (event: PreviewImageClick): void => {
-    if (!detailView) return;
+    if (!detailView && !debugPreviewActive) return;
     const image = event.currentTarget;
     const point = capturePointFromEvent(image, event.clientX, event.clientY);
     if (point === null) return;
-    const seq = detailView.live?.seq ?? detailView.seq;
+    const seq = debugPreviewActive
+      ? debugSnapshotSeqRef.current
+      : (detailView?.live?.seq ?? detailView?.seq ?? 0);
     try {
       const canvas = document.createElement('canvas');
-      const naturalWidth = image.naturalWidth || detailView.capture_width || detailView.image.width;
-      const naturalHeight = image.naturalHeight || detailView.capture_height || detailView.image.height;
+      const fallbackWidth = debugPreviewActive
+        ? detailCaptureWidth
+        : (detailView?.capture_width ?? detailView?.image.width ?? 0);
+      const fallbackHeight = debugPreviewActive
+        ? detailCaptureHeight
+        : (detailView?.capture_height ?? detailView?.image.height ?? 0);
+      const naturalWidth = image.naturalWidth || fallbackWidth;
+      const naturalHeight = image.naturalHeight || fallbackHeight;
       if (naturalWidth <= 0 || naturalHeight <= 0) {
         setInspectError(tRef.current('auto.detail.hierarchyEmpty'));
         return;
@@ -5440,12 +5556,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     if (event.button !== undefined && event.button !== 0) return;
     // 检查模式无需租约；手动操作只需要本页面租约，允许对失效/过渡中的预览
     // 继续点击或拖动，由后端按实时几何校验坐标。
-    if (
-      !inspectMode &&
-      !previewActionable &&
-      !(detailTarget?.kind === 'web' && debugSession !== null && debugEmbedded)
-    )
-      return;
+    if (!inspectMode && !previewActionable && !debugPreviewActive) return;
     if (event.pointerId !== undefined) {
       try {
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -5478,35 +5589,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       return;
     }
     // 内嵌调试浏览器：点击黑色区域直接换算到 Playwright 页面 viewport 坐标并派发鼠标点击，
-    // 不依赖自动化租约；点击后立即重新抓取截图与 DOM，让元素/结构树同步刷新。
-    if (detailTarget?.kind === 'web' && debugSession !== null && debugEmbedded) {
+    // 不依赖自动化租约；复用 actDebugThenRefresh 的请求序号与截图/DOM 刷新，
+    // 防止轮询旧响应覆盖动作后的新状态。
+    if (debugPreviewActive) {
       if (Math.hypot(dx, dy) >= 12) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const x = ((event.clientX - rect.left) / rect.width) * debugSession.viewport.width;
-      const y = ((event.clientY - rect.top) / rect.height) * debugSession.viewport.height;
-      setDebugBusy(true);
-      void api
-        .actBrowserDebug({ session_id: debugSession.session_id, action: 'click', x, y })
-        .then(async () => {
-          const [shot, inspected] = await Promise.all([
-            api.screenshotBrowserDebug({ session_id: debugSession.session_id }),
-            api.inspectBrowserDebug({ session_id: debugSession.session_id }),
-          ]);
-          setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
-          setDebugInspect({
-            elements: inspected.elements,
-            nodes: inspected.nodes,
-            url: inspected.url,
-            title: inspected.title,
-            viewport: inspected.viewport,
-            total_elements: inspected.total_elements,
-            total_nodes: inspected.total_nodes,
-            truncated: inspected.truncated,
-          });
-        })
-        .catch((error) => setDebugError(toSafeError(error)))
-        .finally(() => setDebugBusy(false));
+      const point = capturePointFromEvent(event.currentTarget, event.clientX, event.clientY);
+      if (point === null || detailCaptureWidth <= 0 || detailCaptureHeight <= 0) return;
+      const maxX = Math.max(0, detailCaptureWidth - 1);
+      const maxY = Math.max(0, detailCaptureHeight - 1);
+      const x = Math.min(maxX, Math.max(0, Math.round(point.x)));
+      const y = Math.min(maxY, Math.max(0, Math.round(point.y)));
+      // 点击画面同时同步元素列表与结构树选中项，便于继续输入/按键。
+      selectElementAtPoint(x, y);
+      actDebugThenRefresh({ action: 'click', x, y });
       return;
     }
     if (!previewActionable || !detailView) return;
@@ -7324,8 +7419,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       detailTarget.kind !== 'web'
         ? autoLeaseError.details.package
         : null;
-    const actBlockedMessage =
-      !ownLease && !inspectMode
+    const actBlockedMessage = debugPreviewActive
+      ? null
+      : !ownLease && !inspectMode
         ? (autoLeaseMessage ?? t('actions.needLease'))
         : busy !== null && !inspectMode
           ? t('auto.detail.actionPending')
@@ -7704,11 +7800,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <div className="at-stage at-webDebugStage" data-testid="autotest-web-embedded-preview">
                   {debugShot !== null ? (
                     <img
-                      className="at-stageImg at-webDebugImg"
+                      className={`at-stageImg at-webDebugImg ${
+                        inspectMode ? 'isInspecting' : 'isActionable'
+                      }`}
                       data-testid="autotest-web-embedded-screenshot"
                       src={debugShot}
                       alt={t('auto.detail.webWorkspace')}
+                      draggable={false}
                       decoding="async"
+                      onPointerDown={handleStagePointerDown}
+                      onPointerUp={handleStagePointerUp}
+                      onPointerCancel={() => {
+                        stagePointerRef.current = null;
+                      }}
                     />
                   ) : (
                     <div className="at-stageEmpty">
@@ -7861,10 +7965,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               <span className={actBlockedMessage !== null ? 'at-warnText' : 'at-hint'}>
                 {inspectMode
                   ? t('auto.detail.inspectHint')
-                  : (actBlockedMessage ??
-                    (stageInteractive && !inspectMode
-                      ? t('auto.detail.actScreenHint')
-                      : t('auto.detail.frameHint')))}
+                  : debugPreviewActive
+                    ? t('auto.detail.webDebugControlHint')
+                    : (actBlockedMessage ??
+                      (stageInteractive && !inspectMode
+                        ? t('auto.detail.actScreenHint')
+                        : t('auto.detail.frameHint')))}
               </span>
               {captureWidth !== undefined && captureHeight !== undefined && (
                 <span className="at-metaChip">

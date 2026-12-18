@@ -243,7 +243,9 @@ interface PreviewSubscription {
 // Adapter probing can spawn processes/HTTP calls (and logs an unavailable
 // adapter every time). A five-second cache keeps a 1 fps UI responsive while
 // avoiding repeated probes that no user can observe at that cadence.
-const EXPLORER_DISCOVERY_TTL_MS = 5_000;
+// 客户端后台轮询为 5s；发现缓存必须明显长于轮询周期，否则每次轮询都恰好过期，
+// 会把完整 ADB/uiautodev/Playwright 探测变成每 5s 一次。手动刷新仍绕过缓存。
+const EXPLORER_DISCOVERY_TTL_MS = 15_000;
 /** Poll refreshes use a short wait so an unstable frame never blocks a UI tick. */
 const PREVIEW_REFRESH_TIMEOUT_MS = 1_500;
 /** Re-materialize a stable preview before the active-artifact TTL can evict it (5 min default). */
