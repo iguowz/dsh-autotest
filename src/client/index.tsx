@@ -763,6 +763,19 @@ const zh: LocaleDict = {
   'auto.detail.terminalTruncated': '输出已截断',
   'auto.detail.terminalNeedLease': '取得租约后可执行设备终端命令',
   'auto.detail.terminalUnsupported': '设备终端仅支持 Android 设备',
+  'auto.detail.browserDebug': '远程调试（Playwright 浏览器）',
+  'auto.detail.browserDebugHint': '直接打开本机可视 Chromium，不需要写租约；链接留空则打开 about:blank。',
+  'auto.detail.browserUrl': '自动访问链接（可选）',
+  'auto.detail.browserDevice': '模拟机型（可选）',
+  'auto.detail.browserNoDevice': '桌面默认',
+  'auto.detail.browserWidth': '自定义宽度（可选）',
+  'auto.detail.browserHeight': '自定义高度（可选）',
+  'auto.detail.browserOpen': '打开调试浏览器',
+  'auto.detail.browserClose': '关闭浏览器',
+  'auto.detail.browserMirror': '投屏当前调试浏览器',
+  'auto.detail.browserNoSession': '未打开或已关闭调试浏览器，投屏不可用',
+  'auto.detail.browserDevices': '加载机型列表',
+  'auto.detail.browserOpening': '打开中…',
   'auto.detail.terminalFailed': '设备终端执行失败',
   'auto.devices.remoteConnect': '远程连接',
   'auto.devices.remoteConnectTitle': '连接远程设备',
@@ -1620,6 +1633,20 @@ const en: LocaleDict = {
   'auto.detail.terminalTruncated': 'Output truncated',
   'auto.detail.terminalNeedLease': 'Acquire a lease to run device terminal commands',
   'auto.detail.terminalUnsupported': 'Device terminal is available for Android devices only',
+  'auto.detail.browserDebug': 'Remote debugging (Playwright browser)',
+  'auto.detail.browserDebugHint':
+    'Opens a visible local Chromium without requiring a write lease; an empty URL opens about:blank.',
+  'auto.detail.browserUrl': 'Auto-open URL (optional)',
+  'auto.detail.browserDevice': 'Emulated device (optional)',
+  'auto.detail.browserNoDevice': 'Desktop default',
+  'auto.detail.browserWidth': 'Custom width (optional)',
+  'auto.detail.browserHeight': 'Custom height (optional)',
+  'auto.detail.browserOpen': 'Open debugging browser',
+  'auto.detail.browserClose': 'Close browser',
+  'auto.detail.browserMirror': 'Mirror current debugging browser',
+  'auto.detail.browserNoSession': 'No active debugging browser; mirroring is unavailable',
+  'auto.detail.browserDevices': 'Load device list',
+  'auto.detail.browserOpening': 'Opening…',
   'auto.detail.terminalFailed': 'Device terminal command failed',
   'auto.devices.remoteConnect': 'Remote connect',
   'auto.devices.remoteConnectTitle': 'Connect remote device',
@@ -2626,6 +2653,33 @@ class ExplorerApi {
     return this.call('/device/connect', body, { timeout_ms: 20_000 });
   }
 
+  getBrowserDebugDevices(): Promise<{
+    devices: Array<{ name: string; viewport: { width: number; height: number }; isMobile: boolean }>;
+  }> {
+    return this.call('/browser/debug/devices', {}, { timeout_ms: 15_000 });
+  }
+  openBrowserDebug(body: {
+    url?: string;
+    device?: string;
+    viewport_width?: number;
+    viewport_height?: number;
+  }): Promise<{
+    session_id: string;
+    url: string;
+    device: string | null;
+    viewport: { width: number; height: number };
+  }> {
+    return this.call('/browser/debug/open', body, { timeout_ms: 30_000 });
+  }
+  closeBrowserDebug(body: { session_id: string }): Promise<{ closed: boolean }> {
+    return this.call('/browser/debug/close', body, { timeout_ms: 10_000 });
+  }
+  screenshotBrowserDebug(body: {
+    session_id: string;
+  }): Promise<{ session_id: string; media_type: string; data_base64: string; url: string }> {
+    return this.call('/browser/debug/screenshot', body, { timeout_ms: 10_000 });
+  }
+
   getModelSettings(): Promise<LocalModelSettingsView> {
     return this.call('/settings/model', {}, { timeout_ms: 15_000 });
   }
@@ -3429,6 +3483,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [remoteResult, setRemoteResult] = useState<RemoteConnectResult | null>(null);
   const [remoteError, setRemoteError] = useState<SafeError | null>(null);
+  const [debugDevices, setDebugDevices] = useState<
+    Array<{ name: string; viewport: { width: number; height: number } }>
+  >([]);
+  const [debugUrl, setDebugUrl] = useState('');
+  const [debugDevice, setDebugDevice] = useState('');
+  const [debugWidth, setDebugWidth] = useState('');
+  const [debugHeight, setDebugHeight] = useState('');
+  const [debugSession, setDebugSession] = useState<{
+    session_id: string;
+    url: string;
+    device: string | null;
+    viewport: { width: number; height: number };
+  } | null>(null);
+  const [debugShot, setDebugShot] = useState<string | null>(null);
+  const [debugBusy, setDebugBusy] = useState(false);
+  const [debugError, setDebugError] = useState<SafeError | null>(null);
   const [modelSettings, setModelSettings] = useState<LocalModelSettingsView | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
   const [modelSaving, setModelSaving] = useState(false);
@@ -5802,6 +5872,62 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     appendLog('info', tRef.current('auto.logs.detailOpened', { device: deviceDisplayName(target) }));
   };
 
+  const openBrowserDebug = (): void => {
+    if (debugBusy) return;
+    setDebugBusy(true);
+    setDebugError(null);
+    void (async () => {
+      try {
+        const body: { url?: string; device?: string; viewport_width?: number; viewport_height?: number } = {};
+        if (debugUrl.trim() !== '') body.url = debugUrl.trim();
+        if (debugDevice !== '') body.device = debugDevice;
+        if (debugWidth !== '' || debugHeight !== '') {
+          const w = Number(debugWidth);
+          const h = Number(debugHeight);
+          if (!Number.isInteger(w) || !Number.isInteger(h))
+            throw new Error('自定义分辨率需要同时填写整数宽和高');
+          body.viewport_width = w;
+          body.viewport_height = h;
+        }
+        const opened = await api.openBrowserDebug(body);
+        setDebugSession(opened);
+        setDebugShot(null);
+      } catch (error) {
+        setDebugError(toSafeError(error));
+      } finally {
+        setDebugBusy(false);
+      }
+    })();
+  };
+  const closeBrowserDebug = (): void => {
+    if (debugSession === null) return;
+    const id = debugSession.session_id;
+    setDebugSession(null);
+    setDebugShot(null);
+    void api.closeBrowserDebug({ session_id: id }).catch(() => undefined);
+  };
+  const captureBrowserDebug = (): void => {
+    if (debugSession === null || debugBusy) return;
+    setDebugBusy(true);
+    setDebugError(null);
+    void (async () => {
+      try {
+        const shot = await api.screenshotBrowserDebug({ session_id: debugSession.session_id });
+        setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+      } catch (error) {
+        setDebugError(toSafeError(error));
+      } finally {
+        setDebugBusy(false);
+      }
+    })();
+  };
+  const loadBrowserDebugDevices = (): void => {
+    void api
+      .getBrowserDebugDevices()
+      .then((result) => setDebugDevices(result.devices))
+      .catch((error) => setDebugError(toSafeError(error)));
+  };
+
   const openMirror = (target: TargetCard): void => {
     setMirrorTargetId(target.target_id);
     setZoom(1);
@@ -7661,7 +7787,128 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             {detailTab === 'terminal' && (
               <div className="at-terminalPanel">
                 {detailTarget.kind !== 'android' ? (
-                  <p className="at-warnText">{t('auto.detail.terminalUnsupported')}</p>
+                  detailTarget.kind === 'web' ? (
+                    <div className="at-browserDebug">
+                      <h4 className="at-h4">{t('auto.detail.browserDebug')}</h4>
+                      <p className="at-hint">{t('auto.detail.browserDebugHint')}</p>
+                      {debugError !== null && (
+                        <p className="at-warnText">
+                          [{debugError.code}] {errorSummary(t, debugError)}
+                        </p>
+                      )}
+                      <label className="at-fieldLabel" htmlFor="autotest-debug-url">
+                        {t('auto.detail.browserUrl')}
+                      </label>
+                      <input
+                        id="autotest-debug-url"
+                        className="at-textInput"
+                        type="url"
+                        value={debugUrl}
+                        placeholder="https://example.com"
+                        disabled={debugBusy || debugSession !== null}
+                        onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
+                      />
+                      <div className="at-inlineActions">
+                        <select
+                          id="autotest-debug-device"
+                          className="at-select"
+                          aria-label={t('auto.detail.browserDevice')}
+                          value={debugDevice}
+                          disabled={debugBusy || debugSession !== null}
+                          onChange={(event: TextControlChange) => setDebugDevice(event.currentTarget.value)}
+                        >
+                          <option value="">{t('auto.detail.browserNoDevice')}</option>
+                          {debugDevices.map((item) => (
+                            <option key={item.name} value={item.name}>
+                              {item.name} · {item.viewport.width}×{item.viewport.height}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="at-btnSmall"
+                          onClick={loadBrowserDebugDevices}
+                          disabled={debugBusy}
+                        >
+                          {t('auto.detail.browserDevices')}
+                        </button>
+                      </div>
+                      <div className="at-inlineActions">
+                        <input
+                          id="autotest-debug-width"
+                          className="at-textInput"
+                          type="number"
+                          aria-label={t('auto.detail.browserWidth')}
+                          placeholder={t('auto.detail.browserWidth')}
+                          value={debugWidth}
+                          disabled={debugBusy || debugSession !== null}
+                          onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
+                        />
+                        <input
+                          id="autotest-debug-height"
+                          className="at-textInput"
+                          type="number"
+                          aria-label={t('auto.detail.browserHeight')}
+                          placeholder={t('auto.detail.browserHeight')}
+                          value={debugHeight}
+                          disabled={debugBusy || debugSession !== null}
+                          onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
+                        />
+                      </div>
+                      <div className="at-inlineActions">
+                        {debugSession === null ? (
+                          <button
+                            type="button"
+                            className="at-btnSmall at-btnSmallPrimary"
+                            data-testid="autotest-debug-open"
+                            onClick={openBrowserDebug}
+                            disabled={debugBusy || phase !== 'ready'}
+                          >
+                            {debugBusy ? t('auto.detail.browserOpening') : t('auto.detail.browserOpen')}
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="at-btnSmall at-btnSmallPrimary"
+                              data-testid="autotest-debug-mirror"
+                              onClick={captureBrowserDebug}
+                              disabled={debugBusy}
+                            >
+                              {t('auto.detail.browserMirror')}
+                            </button>
+                            <button
+                              type="button"
+                              className="at-btnSmall"
+                              data-testid="autotest-debug-close"
+                              onClick={closeBrowserDebug}
+                            >
+                              {t('auto.detail.browserClose')}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {debugSession === null ? (
+                        <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+                      ) : (
+                        <>
+                          <p className="at-mono">
+                            {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
+                            {debugSession.viewport.height} · {debugSession.url}
+                          </p>
+                          {debugShot !== null && (
+                            <img
+                              className="at-mirrorImg"
+                              src={debugShot}
+                              alt={t('auto.detail.browserMirror')}
+                            />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="at-warnText">{t('auto.detail.terminalUnsupported')}</p>
+                  )
                 ) : (
                   <>
                     <p className="at-hint">{t('auto.detail.terminalHint')}</p>

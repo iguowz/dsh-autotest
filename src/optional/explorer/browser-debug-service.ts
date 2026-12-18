@@ -1,0 +1,230 @@
+import { randomUUID } from 'node:crypto';
+import { AutomationError } from '../../contracts/errors.js';
+import type { RuntimeCore } from '../../core/runtime-core.js';
+interface DebugSession {
+  id: string;
+  browser: any;
+  context: any;
+  page: any;
+  url: string;
+  device: string | null;
+  viewport: { width: number; height: number };
+  created_at: number;
+}
+export interface BrowserDeviceInfo {
+  name: string;
+  viewport: { width: number; height: number };
+  deviceScaleFactor: number;
+  isMobile: boolean;
+  hasTouch: boolean;
+}
+function invalid(pointer: string, message: string): AutomationError {
+  return new AutomationError('INVALID_ARGUMENT', message, { retryable: false, details: { pointer } });
+}
+/**
+ * 独立的用户可视浏览器调试会话：由用户从 Web 终端点击启动，打开浏览器不需要写租约；
+ * 它只负责人工调试与投屏，不派发自动化的受控动作，也不复用/绕过引擎写租约。
+ */
+export class BrowserDebugService {
+  private readonly sessions = new Map<string, DebugSession>();
+  private devicesPromise: Promise<BrowserDeviceInfo[]> | null = null;
+  constructor(private readonly core: RuntimeCore) {}
+  private async playwright(): Promise<any> {
+    try {
+      return await import('playwright');
+    } catch {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', 'Playwright 未安装，无法打开远程调试浏览器', {
+        retryable: false,
+        details: { reason: 'playwright_unavailable' },
+        hint: '请按环境配置的依赖指引安装 Playwright 与 Chromium',
+      });
+    }
+  }
+  async listDevices(): Promise<BrowserDeviceInfo[]> {
+    this.devicesPromise ??= (async () => {
+      const pw = await this.playwright();
+      const devices = pw.devices ?? {};
+      return Object.entries(devices)
+        .map(([name, raw]) => {
+          const d = raw as Record<string, unknown>;
+          const viewport = d.viewport as { width?: unknown; height?: unknown } | undefined;
+          if (!viewport || typeof viewport.width !== 'number' || typeof viewport.height !== 'number')
+            return null;
+          return {
+            name,
+            viewport: { width: viewport.width, height: viewport.height },
+            deviceScaleFactor: typeof d.deviceScaleFactor === 'number' ? d.deviceScaleFactor : 1,
+            isMobile: d.isMobile === true,
+            hasTouch: d.hasTouch === true,
+          } satisfies BrowserDeviceInfo;
+        })
+        .filter((item): item is BrowserDeviceInfo => item !== null)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    })().catch((error) => {
+      this.devicesPromise = null;
+      throw error;
+    });
+    return this.devicesPromise;
+  }
+  async open(principal: string, req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const allowed = new Set(['url', 'device', 'viewport_width', 'viewport_height']);
+    for (const key of Object.keys(req))
+      if (!allowed.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
+    let url = typeof req.url === 'string' ? req.url.trim() : '';
+    if (url === '') url = 'about:blank';
+    if (url !== 'about:blank') {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        throw invalid('/url', '自动访问链接必须是合法 URL');
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+        throw invalid('/url', '仅允许 http/https 链接或留空打开空白页');
+      if (parsed.username !== '' || parsed.password !== '') throw invalid('/url', '链接不得包含凭据');
+    }
+    const device = typeof req.device === 'string' && req.device.trim() !== '' ? req.device.trim() : null;
+    let viewport: { width: number; height: number } | null = null;
+    const hasW = req.viewport_width !== undefined;
+    const hasH = req.viewport_height !== undefined;
+    if (hasW !== hasH) throw invalid('/viewport_width', '自定义分辨率必须同时提供宽和高');
+    if (hasW && hasH) {
+      const width = req.viewport_width;
+      const height = req.viewport_height;
+      if (
+        typeof width !== 'number' ||
+        typeof height !== 'number' ||
+        !Number.isInteger(width) ||
+        !Number.isInteger(height) ||
+        width < 240 ||
+        width > 4096 ||
+        height < 240 ||
+        height > 4096
+      ) {
+        throw invalid('/viewport_width', '分辨率必须是 240..4096 的整数');
+      }
+      viewport = { width, height };
+    }
+    const pw = await this.playwright();
+    let contextOptions: Record<string, unknown> = {};
+    if (device !== null) {
+      const descriptor = pw.devices?.[device] as Record<string, unknown> | undefined;
+      if (!descriptor || typeof descriptor !== 'object')
+        throw invalid('/device', `未知的 Playwright 设备机型：${device}`);
+      contextOptions = { ...descriptor };
+    }
+    if (viewport !== null) contextOptions.viewport = viewport;
+    let browser: any = null;
+    try {
+      browser = await pw.chromium.launch({ headless: false, browser: 'chromium' });
+      const context = await browser.newContext(contextOptions);
+      const page = await context.newPage();
+      if (url !== 'about:blank') await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+      const actualViewport = page.viewportSize?.() ?? viewport ?? { width: 1280, height: 720 };
+      const id = `browser-${randomUUID()}`;
+      const session: DebugSession = {
+        id,
+        browser,
+        context,
+        page,
+        url,
+        device,
+        viewport: actualViewport,
+        created_at: this.core.clock.wall_now_ms(),
+      };
+      this.sessions.set(id, session);
+      this.core.logger.log('info', 'explorer.browser_debug_opened', {
+        principal,
+        device,
+        width: actualViewport.width,
+        height: actualViewport.height,
+      });
+      return {
+        session_id: id,
+        url: page.url?.() ?? url,
+        device,
+        viewport: actualViewport,
+        created_at: session.created_at,
+      };
+    } catch (error) {
+      try {
+        await browser?.close?.();
+      } catch {
+        /* 启动失败尽力关闭已创建浏览器 */
+      }
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '无法打开远程调试浏览器', {
+        retryable: true,
+        details: { reason: 'browser_debug_launch_failed' },
+        cause_code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  status(): Record<string, unknown> {
+    return {
+      sessions: [...this.sessions.values()].map((s) => ({
+        session_id: s.id,
+        url: s.page.url?.() ?? s.url,
+        device: s.device,
+        viewport: s.viewport,
+        created_at: s.created_at,
+      })),
+    };
+  }
+  requireSession(req: Record<string, unknown>): DebugSession {
+    for (const key of Object.keys(req))
+      if (key !== 'session_id') throw invalid(`/${key}`, `不支持的字段 ${key}`);
+    if (typeof req.session_id !== 'string' || req.session_id.length === 0 || req.session_id.length > 128)
+      throw invalid('/session_id', '需要有效的调试会话 ID');
+    const session = this.sessions.get(req.session_id);
+    if (!session)
+      throw new AutomationError('SESSION_NOT_FOUND', '浏览器调试会话不存在或已关闭', {
+        retryable: false,
+        details: { reason: 'browser_debug_session_closed' },
+      });
+    return session;
+  }
+  async screenshot(req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const session = this.requireSession(req);
+    try {
+      const buffer = await session.page.screenshot({ type: 'jpeg', quality: 65, timeout: 5_000 });
+      const viewport = session.page.viewportSize?.() ?? session.viewport;
+      return {
+        session_id: session.id,
+        media_type: 'image/jpeg',
+        data_base64: Buffer.from(buffer).toString('base64'),
+        viewport,
+        url: session.page.url?.() ?? session.url,
+        captured_at: this.core.clock.wall_now_ms(),
+      };
+    } catch (error) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '浏览器投屏截图失败，浏览器可能已关闭', {
+        retryable: true,
+        details: { reason: 'browser_debug_capture_failed' },
+        cause_code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  async close(req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const session = this.requireSession(req);
+    this.sessions.delete(session.id);
+    try {
+      await session.browser.close();
+    } catch {
+      /* 用户可能已手动关闭浏览器 */
+    }
+    return { session_id: session.id, closed: true };
+  }
+  async dispose(): Promise<void> {
+    const all = [...this.sessions.values()];
+    this.sessions.clear();
+    await Promise.all(
+      all.map(async (s) => {
+        try {
+          await s.browser.close();
+        } catch {
+          /* 关闭清理尽力而为 */
+        }
+      }),
+    );
+  }
+}

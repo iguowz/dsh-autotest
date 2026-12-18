@@ -292,6 +292,20 @@ export class ExplorerHttpHost {
         handler: (body, request) => this.handleDeviceConnect(body, request),
       },
       {
+        path: '/browser/debug/devices',
+        handler: (_body, request) => this.handleBrowserDebugDevices(request),
+      },
+      { path: '/browser/debug/open', handler: (body, request) => this.handleBrowserDebugOpen(body, request) },
+      { path: '/browser/debug/status', handler: (_body, request) => this.handleBrowserDebugStatus(request) },
+      {
+        path: '/browser/debug/screenshot',
+        handler: (body, request) => this.handleBrowserDebugScreenshot(body, request),
+      },
+      {
+        path: '/browser/debug/close',
+        handler: (body, request) => this.handleBrowserDebugClose(body, request),
+      },
+      {
         // AutoTest 设备电量/性能只读入口：沿用同一连接鉴权与安全错误信封，
         // 只读取既有 MetricsRing 快照，不触发采样、不修改设备状态。
         path: '/device/performance',
@@ -823,6 +837,29 @@ export class ExplorerHttpHost {
     return ok(result);
   }
 
+  private async handleBrowserDebugDevices(request: Request): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.listBrowserDebugDevices(this.contextFor(connection)));
+  }
+  private async handleBrowserDebugOpen(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.openBrowserDebug(body, this.contextFor(connection)));
+  }
+  private async handleBrowserDebugStatus(request: Request): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.getBrowserDebugStatus(this.contextFor(connection)));
+  }
+  private async handleBrowserDebugScreenshot(
+    body: Record<string, unknown>,
+    request: Request,
+  ): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.screenshotBrowserDebug(body, this.contextFor(connection)));
+  }
+  private async handleBrowserDebugClose(body: Record<string, unknown>, request: Request): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.closeBrowserDebug(body, this.contextFor(connection)));
+  }
   private async handleDeviceConnect(body: Record<string, unknown>, request: Request): Promise<Response> {
     const connection = this.requireConnection(request);
     const result = await this.options.explorer.connectRemoteDevice(body, this.contextFor(connection));

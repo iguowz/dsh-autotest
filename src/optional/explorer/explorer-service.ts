@@ -35,6 +35,7 @@ import { isAutomationError } from '../../contracts/errors.js';
 import type { LivePreviewFrame, PreviewTier } from '../../core/frame-gate.js';
 import { WorkbenchService } from './workbench-service.js';
 import { RemoteDeviceService } from './remote-device-service.js';
+import { BrowserDebugService } from './browser-debug-service.js';
 import { previewElementPriority } from '../../core/element-preview.js';
 import type { DshLocalModelCatalog } from '../local-ai/dsh-model-catalog.js';
 import {
@@ -284,6 +285,7 @@ export class ExplorerService {
   /** AutoTest 真实任务运行、定时计划与并发配置服务（与工作台共享同一状态库）。 */
   readonly tasks: TaskService;
   private readonly remoteDevices: RemoteDeviceService;
+  private readonly browserDebug: BrowserDebugService;
 
   constructor(
     private readonly core: RuntimeCore,
@@ -297,6 +299,7 @@ export class ExplorerService {
   ) {
     this.workbench = new WorkbenchService(core, modelCatalog);
     this.remoteDevices = new RemoteDeviceService(core);
+    this.browserDebug = new BrowserDebugService(core);
     // 任务服务复用同一个 RuntimeCore（clock/ids/stateStore）与 CaseService，不另建引擎或存储。
     this.tasks = new TaskService(core, cases);
   }
@@ -1897,6 +1900,36 @@ export class ExplorerService {
       this.lastDiscoveryMono = Number.NEGATIVE_INFINITY;
     }
     return result;
+  }
+
+  /** Web 远程调试浏览器：仅认证连接，不需要写租约；只用于人工调试与投屏。 */
+  async listBrowserDebugDevices(ctx: ExplorerConnContext): Promise<unknown> {
+    principalIdOf(ctx);
+    return { devices: await this.browserDebug.listDevices() };
+  }
+  async openBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    return this.browserDebug.open(principalIdOf(ctx), req);
+  }
+  async getBrowserDebugStatus(ctx: ExplorerConnContext): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.status();
+  }
+  async screenshotBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.screenshot(req);
+  }
+  async closeBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.close(req);
   }
 
   async getLocalModelSettings(
