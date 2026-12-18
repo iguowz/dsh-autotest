@@ -97,7 +97,7 @@ export class DependencyService {
     });
     return consent;
   }
-  private async detect(): Promise<Record<DependencyId, boolean>> {
+  private async detect(probeServices = true): Promise<Record<DependencyId, boolean>> {
     const report = collectDependencyReport({ config: this.config, probe: true });
     const adb = this.options.probeAdb
       ? this.options.probeAdb()
@@ -135,7 +135,7 @@ export class DependencyService {
         }
       });
     for (const id of ['uiautodev', 'appium', 'wda'] as const) {
-      if (this.configured(id)) result[id] = await probe(id);
+      if (probeServices && this.configured(id)) result[id] = await probe(id);
       if (result[id]) this.lastReady.add(id);
     }
     return result;
@@ -150,12 +150,12 @@ export class DependencyService {
       );
     return true;
   }
-  async status(): Promise<{
+  async status(probeServices = true): Promise<{
     dependencies: DependencyStateView[];
     consent: Record<string, DependencyConsent>;
   }> {
     const consents = await this.readConsents();
-    const detected = await this.detect();
+    const detected = await this.detect(probeServices);
     const requirements = new Map<DependencyId, Array<TargetKind | 'browser'>>();
     for (const id of ALL) requirements.set(id, []);
     for (const kind of ['android', 'ios', 'web', 'webview'] as const) {
@@ -231,7 +231,9 @@ export class DependencyService {
   }
   /** 自动化总门禁：ADB 必须 ready；随后按平台/transport 检查推荐依赖的拒绝/未许可。 */
   async ensure(kind?: TargetKind | 'browser', transport?: Transport): Promise<void> {
-    const snapshot = await this.status();
+    // 自动化门禁用轻量探测（只查 ADB/模块），避免每个发现请求额外访问推荐服务；
+    // 完整服务探活只在显式 status/doctor 调用时执行，不产生未带凭据的 HTTP 请求。
+    const snapshot = await this.status(false);
     const adb = snapshot.dependencies.find((item) => item.id === 'adb')!;
     if (!adb.detected) throw this.failure(adb);
     if (kind === undefined) return;

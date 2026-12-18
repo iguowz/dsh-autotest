@@ -164,7 +164,7 @@ describe('DSH Host plugin apply and optional credential bridge', () => {
       while (routes.size < 43 && Date.now() < deadline) {
         await new Promise<void>((resolve) => setTimeout(resolve, 20));
       }
-      expect(routes.size).toBe(43);
+      expect(routes.size).toBe(45);
       expect(routes.has('/api/automation/explorer/connect')).toBe(true);
       expect(routes.has('/api/automation/explorer/artifact')).toBe(true);
       expect(routes.has('/api/automation/explorer/preview/stream')).toBe(true);
