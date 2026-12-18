@@ -2696,6 +2696,28 @@ class ExplorerApi {
   }): Promise<{ session_id: string; media_type: string; data_base64: string; url: string }> {
     return this.call('/browser/debug/screenshot', body, { timeout_ms: 10_000 });
   }
+  inspectBrowserDebug(body: { session_id: string }): Promise<{
+    session_id: string;
+    elements: InspectorElementLike[];
+    nodes: InspectorNodeLike[];
+    url: string;
+    title: string;
+    viewport: { width: number; height: number };
+    truncated: boolean;
+  }> {
+    return this.call('/browser/debug/inspect', body, { timeout_ms: 10_000 });
+  }
+  actBrowserDebug(body: {
+    session_id: string;
+    action: 'click' | 'type' | 'press';
+    x?: number;
+    y?: number;
+    text?: string;
+    key?: string;
+    ref?: string;
+  }): Promise<{ applied: boolean }> {
+    return this.call('/browser/debug/act', body, { timeout_ms: 10_000 });
+  }
 
   getModelSettings(): Promise<LocalModelSettingsView> {
     return this.call('/settings/model', {}, { timeout_ms: 15_000 });
@@ -3518,6 +3540,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [debugShot, setDebugShot] = useState<string | null>(null);
   const [debugBusy, setDebugBusy] = useState(false);
   const [debugError, setDebugError] = useState<SafeError | null>(null);
+  const [debugInspect, setDebugInspect] = useState<{
+    elements: any[];
+    nodes: any[];
+    url: string;
+    title: string;
+    viewport: { width: number; height: number };
+    truncated: boolean;
+  } | null>(null);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
   const [debugPendingTarget, setDebugPendingTarget] = useState<TargetCard | null>(null);
   const [showRefs, setShowRefs] = useState(false);
@@ -3653,11 +3683,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const mirrorView = mirrorTargetId !== null ? views[`${mirrorTargetId}:${previewMode}`] : undefined;
   const activePreviewIssue = previewKey !== null ? previewIssues[previewKey] : undefined;
   const detailLive = detailView?.live;
+  // Web 调试会话内嵌时，以真实调试浏览器的实时 DOM 快照替换自动化目标旧帧的结构。
+  const debugPreviewActive =
+    detailTarget?.kind === 'web' && debugSession !== null && debugEmbedded && detailTab !== undefined;
   const detailStaleReasonKey =
     detailView?.stale_reason !== undefined ? previewStaleReasonKey(detailView.stale_reason) : null;
   const detailTier = detailLive?.tier ?? (detailView?.valid ? 'static' : null);
-  const detailElements = detailView?.elements ?? [];
-  const detailTreeNodes = detailView?.tree?.nodes ?? [];
+  const detailElements = debugPreviewActive ? (debugInspect?.elements ?? []) : (detailView?.elements ?? []);
+  const detailTreeNodes = debugPreviewActive ? (debugInspect?.nodes ?? []) : (detailView?.tree?.nodes ?? []);
   const selectedTreeNode =
     selectedTreeNodeIndex !== null ? detailTreeNodes[selectedTreeNodeIndex] : undefined;
   const selectedTreeNodeElementIndex = findElementIndexForNode(detailElements, selectedTreeNode);
@@ -3689,15 +3722,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const previewActionable = Boolean(canOperate && detailView);
   // 元素动作以界面元素稳定性为准：static 帧或 live.refs_executable=true 的
   // 元素稳定实时帧都可执行；结构变化过渡中的 old/read-only 元素仍禁用。
-  const previewElementsExecutable = Boolean(
-    detailView &&
-    (detailView.live !== undefined
-      ? detailView.live.refs_executable === true
-      : detailView.valid && !detailView.stale),
-  );
+  const previewElementsExecutable =
+    debugPreviewActive ||
+    Boolean(
+      detailView &&
+      (detailView.live !== undefined
+        ? detailView.live.refs_executable === true
+        : detailView.valid && !detailView.stale),
+    );
   const canAct = Boolean(canOperate && previewElementsExecutable);
-  const detailCaptureWidth = detailView?.capture_width ?? detailView?.image.width ?? 0;
-  const detailCaptureHeight = detailView?.capture_height ?? detailView?.image.height ?? 0;
+  const detailCaptureWidth = debugPreviewActive
+    ? (debugInspect?.viewport.width ?? debugSession?.viewport.width ?? 0)
+    : (detailView?.capture_width ?? detailView?.image.width ?? 0);
+  const detailCaptureHeight = debugPreviewActive
+    ? (debugInspect?.viewport.height ?? debugSession?.viewport.height ?? 0)
+    : (detailView?.capture_height ?? detailView?.image.height ?? 0);
   // 真实设备的无障碍树常含 0 宽/越界的占位布局节点；它们可保留在列表中
   // 只读查看，但没有可点击区域，不能作为元素动作的依据或落点。
   const selectedElementBounds = clipPreviewRect(
@@ -5323,7 +5362,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     if (event.button !== undefined && event.button !== 0) return;
     // 检查模式无需租约；手动操作只需要本页面租约，允许对失效/过渡中的预览
     // 继续点击或拖动，由后端按实时几何校验坐标。
-    if (!inspectMode && !previewActionable) return;
+    if (
+      !inspectMode &&
+      !previewActionable &&
+      !(detailTarget?.kind === 'web' && debugSession !== null && debugEmbedded)
+    )
+      return;
     if (event.pointerId !== undefined) {
       try {
         event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -5353,6 +5397,36 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const dy = event.clientY - start.clientY;
     if (inspectMode) {
       if (Math.hypot(dx, dy) < 12) inspectPreviewPoint(event);
+      return;
+    }
+    // 内嵌调试浏览器：点击黑色区域直接换算到 Playwright 页面 viewport 坐标并派发鼠标点击，
+    // 不依赖自动化租约；点击后立即重新抓取截图与 DOM，让元素/结构树同步刷新。
+    if (detailTarget?.kind === 'web' && debugSession !== null && debugEmbedded) {
+      if (Math.hypot(dx, dy) >= 12) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const x = ((event.clientX - rect.left) / rect.width) * debugSession.viewport.width;
+      const y = ((event.clientY - rect.top) / rect.height) * debugSession.viewport.height;
+      setDebugBusy(true);
+      void api
+        .actBrowserDebug({ session_id: debugSession.session_id, action: 'click', x, y })
+        .then(async () => {
+          const [shot, inspected] = await Promise.all([
+            api.screenshotBrowserDebug({ session_id: debugSession.session_id }),
+            api.inspectBrowserDebug({ session_id: debugSession.session_id }),
+          ]);
+          setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+          setDebugInspect({
+            elements: inspected.elements,
+            nodes: inspected.nodes,
+            url: inspected.url,
+            title: inspected.title,
+            viewport: inspected.viewport,
+            truncated: inspected.truncated,
+          });
+        })
+        .catch((error) => setDebugError(toSafeError(error)))
+        .finally(() => setDebugBusy(false));
       return;
     }
     if (!previewActionable || !detailView) return;
@@ -5912,6 +5986,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         .catch((error) => {
           if (!cancelled) setDebugError(toSafeError(error));
         });
+      void api
+        .inspectBrowserDebug({ session_id: sessionId })
+        .then((data) => {
+          if (!cancelled) {
+            setDebugInspect({
+              elements: data.elements,
+              nodes: data.nodes,
+              url: data.url,
+              title: data.title,
+              viewport: data.viewport,
+              truncated: data.truncated,
+            });
+          }
+        })
+        .catch(() => undefined);
     };
     capture();
     const timer = window.setInterval(capture, 1_500);
@@ -5965,6 +6054,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const id = debugSession.session_id;
     setDebugSession(null);
     setDebugShot(null);
+    setDebugInspect(null);
     void api.closeBrowserDebug({ session_id: id }).catch(() => undefined);
   };
   const captureBrowserDebug = (): void => {
@@ -5998,6 +6088,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const closeMirror = (): void => setMirrorTargetId(null);
   const backToOverview = (): void => {
+    closeBrowserDebug();
     setDetailTargetId(null);
     setLogsOpen(false);
     setPickedElement(null);
@@ -6006,6 +6097,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const goNav = (key: NavKey): void => {
+    closeBrowserDebug();
     setMirrorTargetId(null);
     setDetailTargetId(null);
     setEvidenceOpen(false);
@@ -7082,7 +7174,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       clipPreviewRect(bounds, captureWidth ?? 0, captureHeight ?? 0);
     const selectedInputable = selectedElement?.inputable === true;
     const keyNames = ['enter', 'delete', 'tab', 'escape', 'volume_up', 'volume_down'] as const;
-    const rawTreeNodes = detailView?.tree?.nodes ?? [];
+    const rawTreeNodes = detailTreeNodes;
     const totalTreeNodes = detailView?.tree?.total_nodes ?? rawTreeNodes.length;
     const minTreePx = parsePxFilter(treeMinPx);
     const treeQuery = treeSearch.trim().toLowerCase();

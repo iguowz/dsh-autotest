@@ -188,9 +188,12 @@ export class BrowserDebugService {
       })),
     };
   }
-  requireSession(req: Record<string, unknown>): DebugSession {
+  requireSession(
+    req: Record<string, unknown>,
+    permitted: ReadonlySet<string> = new Set(['session_id']),
+  ): DebugSession {
     for (const key of Object.keys(req))
-      if (key !== 'session_id') throw invalid(`/${key}`, `不支持的字段 ${key}`);
+      if (!permitted.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
     if (typeof req.session_id !== 'string' || req.session_id.length === 0 || req.session_id.length > 128)
       throw invalid('/session_id', '需要有效的调试会话 ID');
     const session = this.sessions.get(req.session_id);
@@ -218,6 +221,156 @@ export class BrowserDebugService {
       throw new AutomationError('ADAPTER_UNAVAILABLE', '浏览器投屏截图失败，浏览器可能已关闭', {
         retryable: true,
         details: { reason: 'browser_debug_capture_failed' },
+        cause_code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  /** 读取当前调试浏览器 DOM 的可视元素与结构树摘要；方框坐标基于实时截图 viewport。 */
+  async inspect(req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const session = this.requireSession(req);
+    try {
+      const data = await session.page.evaluate(() => {
+        for (const old of document.querySelectorAll('[data-dsh-autotest-ref]'))
+          old.removeAttribute('data-dsh-autotest-ref');
+        const interactiveTags = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION', 'SUMMARY']);
+        const elements: Array<Record<string, unknown>> = [];
+        const nodes: Array<Record<string, unknown>> = [];
+        const all = Array.from(document.querySelectorAll('body *'));
+        let seq = 0;
+        for (const raw of all) {
+          if (!(raw instanceof HTMLElement)) continue;
+          const tag = raw.tagName;
+          if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'META' || tag === 'LINK')
+            continue;
+          const rect = raw.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) continue;
+          const style = getComputedStyle(raw);
+          if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0)
+            continue;
+          if (rect.right < 0 || rect.bottom < 0 || rect.left > innerWidth || rect.top > innerHeight) continue;
+          const role =
+            raw.getAttribute('role') ||
+            (tag === 'A'
+              ? 'link'
+              : tag === 'BUTTON'
+                ? 'button'
+                : tag === 'INPUT' || tag === 'TEXTAREA'
+                  ? 'textbox'
+                  : tag === 'SELECT'
+                    ? 'combobox'
+                    : tag.toLowerCase());
+          const name = (
+            raw.getAttribute('aria-label') ||
+            raw.getAttribute('title') ||
+            (tag === 'INPUT' || tag === 'TEXTAREA' ? raw.getAttribute('placeholder') : '') ||
+            (raw.innerText || '').replace(/\s+/g, ' ').trim()
+          ).slice(0, 160);
+          const clickable =
+            interactiveTags.has(tag) ||
+            raw.getAttribute('role') === 'button' ||
+            raw.getAttribute('role') === 'link' ||
+            raw.getAttribute('tabindex') !== null ||
+            style.cursor === 'pointer' ||
+            typeof raw.onclick === 'function';
+          const inputable =
+            tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || raw.isContentEditable;
+          const clickableResolved = Boolean(clickable || inputable);
+          // 只为真实可交互或语义可见的元素分配 ref，避免普通布局容器产生大量噪声方框。
+          if (!clickableResolved && !name) continue;
+          const ref = `wref-${++seq}`;
+          raw.setAttribute('data-dsh-autotest-ref', ref);
+          const bounds = {
+            x: Math.round(rect.left),
+            y: Math.round(rect.top),
+            w: Math.round(rect.width),
+            h: Math.round(rect.height),
+          };
+          const readOnly = !clickableResolved;
+          elements.push({
+            ref,
+            role,
+            name,
+            text: name,
+            bounds,
+            visible: true,
+            clickable: clickableResolved,
+            inputable,
+            read_only: readOnly,
+            sensitive: false,
+          });
+          nodes.push({
+            ref,
+            role,
+            name,
+            bounds_rounded: bounds,
+            visible: true,
+            clickable: clickableResolved,
+            inputable,
+            read_only: readOnly,
+            sensitive: false,
+          });
+          if (elements.length >= 250) break;
+        }
+        return {
+          elements,
+          nodes,
+          url: location.href,
+          title: document.title,
+          viewport: { width: innerWidth, height: innerHeight },
+        };
+      });
+      return {
+        session_id: session.id,
+        ...data,
+        total_nodes: data.nodes.length,
+        truncated: data.elements.length >= 250,
+      };
+    } catch (error) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '读取调试浏览器页面结构失败，浏览器可能已关闭', {
+        retryable: true,
+        details: { reason: 'browser_debug_inspect_failed' },
+        cause_code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+  /** 向当前调试页面派发真实鼠标/键盘输入（仅调试会话，不经过自动化写租约）。 */
+  async act(req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const permitted = new Set(['session_id', 'action', 'x', 'y', 'text', 'key', 'ref']);
+    for (const key of Object.keys(req))
+      if (!permitted.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
+    const session = this.requireSession(req, permitted);
+    const action = req.action;
+    if (action !== 'click' && action !== 'type' && action !== 'press')
+      throw invalid('/action', 'action 仅支持 click/type/press');
+    try {
+      if (action === 'click') {
+        const x = req.x;
+        const y = req.y;
+        if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
+          throw invalid('/x', 'click 需要有效坐标');
+        const vp = session.page.viewportSize?.() ?? session.viewport;
+        if (x < 0 || y < 0 || x > vp.width || y > vp.height) throw invalid('/x', '点击坐标超出当前页面视口');
+        await session.page.mouse.click(x, y);
+      } else if (action === 'type') {
+        if (typeof req.text !== 'string' || req.text.length === 0)
+          throw invalid('/text', 'type 需要非空文本');
+        if (typeof req.ref === 'string' && req.ref.length > 0) {
+          if (!/^wref-\d+$/.test(req.ref)) throw invalid('/ref', '无效的调试元素 ref');
+          await session.page.locator(`[data-dsh-autotest-ref="${req.ref}"]`).first().fill(req.text);
+        } else {
+          await session.page.keyboard.type(req.text);
+        }
+      } else {
+        if (typeof req.key !== 'string' || req.key.length === 0 || req.key.length > 32)
+          throw invalid('/key', 'press 需要有效按键');
+        await session.page.keyboard.press(req.key);
+      }
+      return { session_id: session.id, applied: true, action };
+    } catch (error) {
+      if (error instanceof AutomationError) throw error;
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '调试浏览器输入派发失败', {
+        retryable: true,
+        details: { reason: 'browser_debug_act_failed' },
         cause_code: error instanceof Error ? error.name : 'unknown',
       });
     }

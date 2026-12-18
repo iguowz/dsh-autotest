@@ -1924,6 +1924,20 @@ export class ExplorerService {
     principalIdOf(ctx);
     return this.browserDebug.screenshot(req);
   }
+  async inspectBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.inspect(req);
+  }
+  async actBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.act(req);
+  }
   async closeBrowserDebug(
     req: Record<string, unknown>,
     ctx: ExplorerConnContext,
