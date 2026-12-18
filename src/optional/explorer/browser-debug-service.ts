@@ -4,6 +4,8 @@ import { AutomationError } from '../../contracts/errors.js';
 import type { RuntimeCore } from '../../core/runtime-core.js';
 interface DebugSession {
   id: string;
+  /** 打开会话的 Explorer 主体，供人工调试动作自动写入审计。 */
+  principal: string;
   browser: any;
   context: any;
   page: any;
@@ -1079,6 +1081,7 @@ export class BrowserDebugService {
     const id = `browser-${randomUUID()}`;
     const session: DebugSession = {
       id,
+      principal,
       browser,
       browserName,
       browserKind: kind,
@@ -1347,6 +1350,36 @@ export class BrowserDebugService {
     }
   }
 
+  /**
+   * 调试浏览器的输入派发不经过自动化写账本，但属于插件执行的人工动作；
+   * 补写安全审计（动作、结果、文本长度/按键长度等），不记录输入原文或坐标。
+   */
+  private async auditDebugAction(
+    session: DebugSession,
+    action: string,
+    outcome: 'ok' | 'failed' | 'cancelled',
+    errorCode: string | null,
+    durationMs: number,
+    details: Record<string, import('../../contracts/errors.js').SafeDetail>,
+  ): Promise<void> {
+    await this.core.audit({
+      occurred_at: this.core.clock.wall_now_ms(),
+      principal_id: session.principal,
+      session_id: session.id,
+      event_type: outcome === 'ok' ? 'command.applied' : 'command.failed',
+      kind: 'action',
+      outcome,
+      action: `browser_debug.${action}`,
+      error_code: errorCode,
+      duration_ms: durationMs,
+      details_safe: {
+        browser: session.browserName,
+        ...(session.device !== null ? { device: session.device } : {}),
+        ...details,
+      },
+    });
+  }
+
   /** 向当前调试页面派发真实鼠标/键盘/滚轮/滑动输入（仅调试会话，不经过自动化写租约）。 */
   async act(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     const permitted = new Set([
@@ -1378,6 +1411,24 @@ export class BrowserDebugService {
     const page = this.activePage(session);
     const vp = page.viewportSize?.() ?? session.viewport;
     const beforeIds = session.pageOrder.slice();
+    const startedMono = this.core.clock.mono_now_ms();
+    const debugDetails = (): Record<string, import('../../contracts/errors.js').SafeDetail> => {
+      if (action === 'type' && typeof req.text === 'string') {
+        return { text_length: req.text.length, has_ref: typeof req.ref === 'string' && req.ref.length > 0 };
+      }
+      if (action === 'press' && typeof req.key === 'string') return { key_length: req.key.length };
+      return {};
+    };
+    const finishAudit = async (outcome: 'ok' | 'failed' | 'cancelled', errorCode: string | null) => {
+      await this.auditDebugAction(
+        session,
+        action,
+        outcome,
+        errorCode,
+        Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+        debugDetails(),
+      );
+    };
     try {
       if (action === 'click') {
         const point = this.viewportPoint(req, 'x', 'y', vp, '点击');
@@ -1409,13 +1460,15 @@ export class BrowserDebugService {
         )
           throw invalid('/duration_ms', 'duration_ms 必须是 50..3000 的数值');
         const duration = Math.round(rawDuration);
-        if (from.x === toPoint.x && from.y === toPoint.y)
+        if (from.x === toPoint.x && from.y === toPoint.y) {
+          await finishAudit('ok', null);
           return {
             session_id: session.id,
             applied: true,
             action,
             ...this.pageState(session),
           };
+        }
         let touched = false;
         if (
           session.hasTouch &&
@@ -1456,14 +1509,20 @@ export class BrowserDebugService {
         await page.keyboard.press(req.key);
       }
       if (action === 'click') await this.activateNewPopup(session, beforeIds);
+      await finishAudit('ok', null);
       return { session_id: session.id, applied: true, action, ...this.pageState(session) };
     } catch (error) {
-      if (error instanceof AutomationError) throw error;
-      throw new AutomationError('ADAPTER_UNAVAILABLE', '调试浏览器输入派发失败', {
+      if (error instanceof AutomationError) {
+        await finishAudit(error.safe.code === 'CANCELLED' ? 'cancelled' : 'failed', error.safe.code);
+        throw error;
+      }
+      const failure = new AutomationError('ADAPTER_UNAVAILABLE', '调试浏览器输入派发失败', {
         retryable: true,
         details: { reason: 'browser_debug_act_failed' },
         cause_code: error instanceof Error ? error.name : 'unknown',
       });
+      await finishAudit('failed', failure.safe.code);
+      throw failure;
     }
   }
 

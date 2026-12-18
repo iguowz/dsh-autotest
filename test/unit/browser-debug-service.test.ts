@@ -299,10 +299,18 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
       },
     },
   };
-  const core = { clock: { wall_now_ms: () => 1234 }, logger: { log: () => undefined } };
+  const audits: Array<Record<string, unknown>> = [];
+  const core = {
+    clock: { wall_now_ms: () => 1234, mono_now_ms: () => 1234 },
+    logger: { log: () => undefined },
+    audit: async (record: Record<string, unknown>) => {
+      audits.push(record);
+    },
+  };
   return {
     service: new BrowserDebugService(core as never, async () => fake),
     launches,
+    audits,
     contexts,
     evaluated,
     clicks,
@@ -780,6 +788,23 @@ describe('browser debug input dispatch', () => {
     expect(h.typed).toEqual(['hello']);
     expect(h.fills).toEqual([{ selector: '[data-dsh-autotest-ref="wref-3"]', value: 'world' }]);
     expect(h.pressed).toEqual(['Enter']);
+    // 插件内嵌调试浏览器同样是受控人工动作：每次输入派发自动留痕且不记录原文。
+    expect(h.audits.map((row) => row.action)).toEqual([
+      'browser_debug.click',
+      'browser_debug.type',
+      'browser_debug.type',
+      'browser_debug.press',
+    ]);
+    expect(h.audits[0]).toMatchObject({
+      kind: 'action',
+      principal_id: 'explorer:p',
+      outcome: 'ok',
+      error_code: null,
+    });
+    expect(h.audits[1]?.details_safe).toMatchObject({ text_length: 5, has_ref: false });
+    expect(h.audits[2]?.details_safe).toMatchObject({ text_length: 5, has_ref: true });
+    expect(JSON.stringify(h.audits)).not.toContain('hello');
+    expect(JSON.stringify(h.audits)).not.toContain('world');
   });
 
   it('rejects malformed coordinates, refs, keys and unknown fields before touching the page', async () => {

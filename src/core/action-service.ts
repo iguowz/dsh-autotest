@@ -846,6 +846,8 @@ export class ActionService {
     }
     entry.accepted = true;
     entry.phase = 'accepted';
+    // 受理即留痕：即便随后取消、准备失败或进程中断，审计中仍有本次动作意图。
+    await this.auditAction(entry, 'command.accepted', 'ok', null, null);
 
     // 3) Preparation (all failures after accepted leave a cached failed row).
     let runtime: TargetRuntime;
@@ -1279,6 +1281,13 @@ export class ActionService {
         this.core.storageState.state_store = 'degraded';
         this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
       }
+      await this.auditAction(
+        entry,
+        'command.applied',
+        'ok',
+        null,
+        Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+      );
       this.recordActionMetric(entry, null, 'applied', adapterLatency, undefined);
       this.settleEntry(entry, { result: finalResult });
       return;
@@ -1301,6 +1310,17 @@ export class ActionService {
         this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
       }
       releaseDispatch();
+      await this.auditAction(
+        entry,
+        'command.failed',
+        error.safe.code === 'PERMISSION_DENIED'
+          ? 'denied'
+          : error.safe.code === 'CANCELLED'
+            ? 'cancelled'
+            : 'failed',
+        error.safe.code,
+        Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+      );
       this.recordActionMetric(entry, null, 'failed', adapterLatency, error.safe.code);
       this.settleEntry(entry, { error });
       return;
@@ -1335,6 +1355,13 @@ export class ActionService {
       this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
     }
     releaseDispatch();
+    await this.auditAction(
+      entry,
+      'command.uncertain',
+      'uncertain',
+      'ACTION_UNCERTAIN',
+      Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+    );
     this.recordActionMetric(entry, null, 'uncertain', adapterLatency, 'ACTION_UNCERTAIN');
     this.settleEntry(entry, { error: uncertain });
   }
@@ -1775,6 +1802,17 @@ export class ActionService {
       }
     }
     if (recorded) entry.terminalLedger = 'failed';
+    await this.auditAction(
+      entry,
+      'command.failed',
+      error.safe.code === 'PERMISSION_DENIED'
+        ? 'denied'
+        : error.safe.code === 'CANCELLED'
+          ? 'cancelled'
+          : 'failed',
+      error.safe.code,
+      Math.max(0, this.core.clock.mono_now_ms() - entry.startedAtMono),
+    );
     this.recordActionMetric(entry, null, 'failed', null, error.safe.code);
     this.settleEntry(entry, {
       error: isAutomationError(error)
@@ -1795,6 +1833,13 @@ export class ActionService {
       this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
     }
     void recorded;
+    await this.auditAction(
+      entry,
+      'command.cancelled_before_dispatch',
+      'cancelled',
+      timedOut ? 'ACTION_TIMEOUT' : 'CANCELLED',
+      Math.max(0, this.core.clock.mono_now_ms() - entry.startedAtMono),
+    );
     const error = timedOut
       ? new AutomationError('ACTION_TIMEOUT', '动作在派发前等待超时并已撤回', {
           retryable: true,
@@ -2234,6 +2279,71 @@ export class ActionService {
       status,
       latency_ms: latencyOverride ?? latency,
       ...(errorCode !== undefined ? { error_code: errorCode } : {}),
+    });
+  }
+
+  /**
+   * 动作审计只投影安全字段（类型、长度、来源主机、包名等），绝不记录用户输入、
+   * 选择器值或 URL 路径。`details_safe` 必须保持很小，避免审计表被大对象撑大。
+   */
+  private auditActionDetails(req: NormalizedAct): Record<string, SafeDetail> {
+    const details: Record<string, SafeDetail> = {};
+    if (req.by !== null) details.by_type = req.by.type;
+    if ((req.action === 'input' || req.action === 'set_text') && typeof req.params.text === 'string') {
+      details.text_length = req.params.text.length;
+    }
+    if (req.action === 'navigate' && typeof req.params.url === 'string') {
+      try {
+        // 只记录 origin（无 path/query），既方便定位是哪个站点，又不会带出凭据参数。
+        details.origin = new URL(req.params.url).origin;
+      } catch {
+        // 非法 URL 不记录任何原始字符串。
+      }
+    }
+    if (
+      (req.action === 'launch' || req.action === 'install' || req.action === 'uninstall') &&
+      typeof req.params.package === 'string'
+    ) {
+      details.package = req.params.package;
+    }
+    if (req.frame_independent) details.frame_independent = true;
+    return details;
+  }
+
+  /**
+   * 追加动作审计事件。动作与用例（principal 形如 case:<case_id>）都要自动留痕：
+   * 审计写入失败由 RuntimeCore.audit 标记健康降级，不改变已确定的动作结果。
+   */
+  private async auditAction(
+    entry: PendingEntry,
+    event_type:
+      | 'command.accepted'
+      | 'command.applied'
+      | 'command.failed'
+      | 'command.uncertain'
+      | 'command.cancelled_before_dispatch',
+    outcome: 'ok' | 'denied' | 'error' | 'failed' | 'uncertain' | 'cancelled',
+    errorCode: ErrorCode | null,
+    durationMs: number | null,
+  ): Promise<void> {
+    const runtime = entry.runtime;
+    const principal = entry.scope.principal_id;
+    const caseId = principal.startsWith('case:') && principal.length > 5 ? principal.slice(5) : undefined;
+    await this.core.audit({
+      occurred_at: this.core.clock.wall_now_ms(),
+      principal_id: principal,
+      target_id: entry.req.target_id,
+      ...(runtime ? { session_id: runtime.sessionId, epoch: runtime.epoch } : {}),
+      lease_id: entry.req.lease_id,
+      cmd_id: entry.req.cmd_id,
+      ...(caseId !== undefined ? { case_id: caseId } : {}),
+      event_type,
+      kind: 'action',
+      outcome,
+      action: entry.req.action,
+      error_code: errorCode,
+      duration_ms: durationMs,
+      details_safe: this.auditActionDetails(entry.req),
     });
   }
 

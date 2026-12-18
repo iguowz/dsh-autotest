@@ -275,6 +275,41 @@ export class CaseService {
     return truncateText(redacted, 200).value;
   }
 
+  /**
+   * 用例/证据生命周期审计：只记录安全计数、状态与错误码，不写步骤内容、输入值
+   * 或树文本。审计独立追加，写入失败只降级健康，不影响已生成的报告与结果。
+   */
+  private async auditLifecycle(input: {
+    event_type: 'case.started' | 'case.finished' | 'evidence.completed' | 'evidence.incomplete';
+    kind: 'case' | 'evidence';
+    outcome: 'ok' | 'failed' | 'cancelled';
+    principal_id: string;
+    target_id: string;
+    case_id: string;
+    error_code?: string | null;
+    duration_ms?: number | null;
+    session_id?: string;
+    epoch?: string;
+    lease_id?: string | null;
+    details_safe: Record<string, import('../contracts/errors.js').SafeDetail>;
+  }): Promise<void> {
+    await this.core.audit({
+      occurred_at: this.core.clock.wall_now_ms(),
+      principal_id: input.principal_id,
+      target_id: input.target_id,
+      case_id: input.case_id,
+      event_type: input.event_type,
+      kind: input.kind,
+      outcome: input.outcome,
+      ...(input.error_code !== undefined ? { error_code: input.error_code } : {}),
+      ...(input.duration_ms !== undefined ? { duration_ms: input.duration_ms } : {}),
+      ...(input.session_id !== undefined ? { session_id: input.session_id } : {}),
+      ...(input.epoch !== undefined ? { epoch: input.epoch } : {}),
+      ...(input.lease_id !== undefined && input.lease_id !== null ? { lease_id: input.lease_id } : {}),
+      details_safe: input.details_safe,
+    });
+  }
+
   private readActionChain(
     chain: Array<{
       step: number;
@@ -463,6 +498,21 @@ export class CaseService {
           details: { reason: 'state_store_unavailable' },
         });
       }
+      // 用例一旦进入索引立即留痕；即便后续步骤失败/取消，也有 case_id 可追溯。
+      await this.auditLifecycle({
+        event_type: 'case.started',
+        kind: 'case',
+        outcome: 'ok',
+        principal_id: parent_principal_id,
+        target_id: target.target_id,
+        case_id: caseId,
+        details_safe: {
+          status: 'running',
+          target_kind: target.kind,
+          steps_total: definition.steps.length,
+          evidence_status: 'in_progress',
+        },
+      });
 
       // Initialize every step as not_run; executed steps overwrite their row.
       const stepResults: CaseStepResult[] = definition.steps.map((step, i) => ({
@@ -1486,6 +1536,45 @@ export class CaseService {
           this.core.storageState.state_store = 'degraded';
           this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
         }
+        // 证据收尾与用例终态分别留痕：可按 case_id 还原“何时开始、证据是否完整、
+        // 用例最终结果”，且不把报告正文或界面文本写入审计。
+        const auditFields = {
+          principal_id: parent_principal_id,
+          target_id: target.target_id,
+          case_id: caseId,
+          ...(runtime ? { session_id: runtime.sessionId, epoch: runtime.epoch } : {}),
+          ...(leaseId !== null ? { lease_id: leaseId } : {}),
+        };
+        await this.auditLifecycle({
+          ...auditFields,
+          event_type: 'evidence.completed',
+          kind: 'evidence',
+          outcome: 'ok',
+          error_code: null,
+          duration_ms: finalDuration,
+          details_safe: {
+            evidence_status: 'complete',
+            artifact_count: manifest?.files.length ?? 0,
+          },
+        });
+        await this.auditLifecycle({
+          ...auditFields,
+          event_type: 'case.finished',
+          kind: 'case',
+          outcome: status === 'passed' ? 'ok' : status === 'cancelled' ? 'cancelled' : 'failed',
+          error_code: finalError?.code ?? null,
+          duration_ms: finalDuration,
+          details_safe: {
+            status,
+            finish_reason: finishReason,
+            evidence_status: 'complete',
+            steps_total: definition.steps.length,
+            steps_passed: stepsPassed,
+            steps_failed: stepsFailed,
+            steps_not_run: stepsNotRun,
+            steps_cancelled: stepsCancelled,
+          },
+        });
         let exitCode: number;
         if (status === 'passed') exitCode = 0;
         else if (status === 'cancelled') exitCode = 5;
@@ -1584,6 +1673,40 @@ export class CaseService {
         } catch {
           this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
         }
+        const incompleteAuditFields = {
+          principal_id: parent_principal_id,
+          target_id: target.target_id,
+          case_id: caseId,
+          ...(runtime ? { session_id: runtime.sessionId, epoch: runtime.epoch } : {}),
+          ...(leaseId !== null ? { lease_id: leaseId } : {}),
+        };
+        await this.auditLifecycle({
+          ...incompleteAuditFields,
+          event_type: 'evidence.incomplete',
+          kind: 'evidence',
+          outcome: 'failed',
+          error_code: incompleteError.code,
+          duration_ms: duration,
+          details_safe: { evidence_status: 'incomplete', reason: reasonCode },
+        });
+        await this.auditLifecycle({
+          ...incompleteAuditFields,
+          event_type: 'case.finished',
+          kind: 'case',
+          outcome: incompleteStatus === 'cancelled' ? 'cancelled' : 'failed',
+          error_code: incompleteError.code,
+          duration_ms: duration,
+          details_safe: {
+            status: incompleteStatus,
+            finish_reason: incompleteFinish,
+            evidence_status: 'incomplete',
+            steps_total: definition.steps.length,
+            steps_passed: stepsPassed,
+            steps_failed: stepsFailed,
+            steps_not_run: stepsNotRun,
+            steps_cancelled: stepsCancelled,
+          },
+        });
         const exitCode = incompleteStatus === 'cancelled' ? 5 : exitCodeForError(incompleteError.code, false);
         return {
           case_id: caseId,

@@ -201,6 +201,13 @@ dsh-autotest run-case examples/cases/web-navigation-iframe.dsl.json --config ./b
 - `switch_context` 切换后，后续动作与断言默认沿用当前 frame 上下文（显式 `frame_path` 仍优先覆盖），iframe 路径规范为 `["main","iframe-0"]`。
 - 用例库中点击“运行浏览器模板”会按名称保存/更新内置模板到本地用例库，再对全部就绪 Web 目标创建真实任务并产出脱敏证据报告；运行前请先在终端启动演练场。
 
+#### 自动留痕与报告位置
+
+- **用例报告**：通过 `auto_case`、工作台用例/任务、计划或 CLI `run-case` 执行的每个真实用例都会写入插件 StateStore 的 `case_runs`，并在证据根目录生成 `report.json`/`manifest.json`/`summary.md` 与步骤附件；工作台“报告中心/用例库最近执行”读取同一份数据。DSH 插件默认数据目录为 `~/.dsh/data/dsh-autotest`（`DSH_AUTOTEST_DATA_DIR`/`DSH_PROFILE_DIR` 可覆盖），证据根为 `evidence.root_dir` 或 DSH 工作区下的 `automation-evidence/<case_id>/`。
+- **动作留痕**：`auto_act`、Explorer 设备操作、用例步骤等所有受控写动作都会进入命令账本并自动追加 `audit_records` 审计：`command.accepted` 与 `command.applied`/`failed`/`uncertain`/`cancelled_before_dispatch`（只记录动作、结果、耗时、目标/租约/命令 ID、输入长度、来源 origin、包名等安全投影，不写输入原文、选择器值、URL path/query 或输出）；用例追加 `case.started`、`case.finished`、`evidence.completed`/`incomplete`。Android 设备终端（`action:"terminal"`）与内嵌浏览器调试输入（`action:"browser_debug.*"`）同样自动留痕。
+- **通道一致性**：Android ADB / uiautodev / uiautomator2、iOS Appium/WDA / uiautodev、HarmonyOS uiautodev、Web Playwright、WebView CDP 共用 `ActionService`/`CaseService`/`StateStore`，审计按 `target_id` 关联真实通道，不存在按 transport 分叉的旁路。审计写入失败只降级健康（`AUDIT_DEGRADED`），不回滚已发生的动作或已生成的报告；`audit_records` 为追加写、独立保留（30 天/30000 行上限）。
+- **隔离测试与真实运行**：自动化测试/E2E 使用临时 `data_dir`/`evidence_root` 并在结束时清理，属于隔离环境，不会出现在你的工作台；请不要把真实运行的 `--data-dir` 指向临时目录后删除。真实插件运行、MCP 工具与未显式覆盖数据目录的 CLI 都会落在上述默认位置。
+
 ### 工作台
 
 AutoTest 面板提供设备总览、实时镜像、受控操作、结构树/元素检查、用例库、报告与时间线、元素记忆、任务队列、定时计划、环境配置与安全策略。界面支持跟随 DSH / 跟随系统 / 简体中文 / English；环境配置将只读运行状态与可编辑设置分区展示；隔离记忆会显示原因并支持“重新确认定位器”。

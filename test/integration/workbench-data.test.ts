@@ -509,6 +509,24 @@ describe('AutoTest workbench data service', () => {
       expect(ok.stdout).not.toContain('SUPERSECRET-123');
       expect(ok.stdout).toContain('exit-ok');
       expect(ok.redaction_masks).toBeGreaterThan(0);
+      // Android ADB 设备终端是旁路执行入口，也必须自动留痕且不能写入命令原文/输出。
+      const terminalAudit = (await h.stateStore.queryAudit({ target_id: 'android-fake-1' })).filter(
+        (row) => row.action === 'terminal',
+      );
+      expect(terminalAudit.at(-1)).toMatchObject({
+        kind: 'action',
+        action: 'terminal',
+        outcome: 'ok',
+        target_id: 'android-fake-1',
+      });
+      expect(terminalAudit.at(-1)?.error_code ?? null).toBeNull();
+      expect(terminalAudit.at(-1)?.details_safe).toMatchObject({
+        command_length: 'getprop ro.product.model'.length,
+        exit_code: 0,
+        timed_out: false,
+      });
+      expect(JSON.stringify(terminalAudit)).not.toContain('getprop');
+      expect(JSON.stringify(terminalAudit)).not.toContain('SUPERSECRET-123');
 
       scenario = 'nonzero';
       const failed = await drive(

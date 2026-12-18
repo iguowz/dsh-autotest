@@ -21,6 +21,7 @@ import type {
   OperationContext,
 } from '../contracts/raw.js';
 import type {
+  AuditRecord,
   CapabilityName,
   LeaseView,
   MetricsRequest,
@@ -368,6 +369,23 @@ export class RuntimeCore {
       policyVersion: this.config.derived.redaction_policy_version,
       patterns: this.config.safety.sensitive_patterns,
     });
+  }
+
+  /**
+   * 追加一条安全审计事件。审计与业务账本分离：写入失败不回滚已经发生的
+   * 外部动作，但必须把存储健康标成 degraded 并记录原因，避免静默丢失留痕。
+   */
+  async audit(rec: AuditRecord): Promise<void> {
+    try {
+      await this.stateStore.appendAudit(rec);
+    } catch (error) {
+      this.storageState.audit = 'degraded';
+      this.pluginReasons.add('AUDIT_DEGRADED');
+      this.logger.log('warn', 'audit.write_failed', {
+        event_type: rec.event_type,
+        code: toAutomationError(error, 'INTERNAL_ERROR').safe.code,
+      });
+    }
   }
 
   adapterFor(adapterId: string): AdapterPort {

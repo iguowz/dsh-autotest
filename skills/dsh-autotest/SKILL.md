@@ -122,6 +122,8 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 ### 6. 证据与汇报
 
 - 用 `auto_evidence(case_id, limit)` 读取完整性校验后的脱敏证据；不要整包重复转述日志/截图或输出原始安全树。
+- 通过本插件/MCP 的受控动作与用例会自动留痕：`auto_act`/Explorer 动作写入命令账本并追加 `command.accepted`、`command.applied`/`failed`/`uncertain`/`cancelled_before_dispatch` 审计；`auto_case`/工作台任务写入 `case_runs`、证据文件，并追加 `case.started`、`case.finished`、`evidence.completed`/`incomplete` 审计。Android 设备终端与内嵌浏览器调试动作也分别以 `action:"terminal"`、`browser_debug.*` 记录。通道（Android ADB/uiautodev/uiautomator2、iOS Appium/uiautodev、HarmonyOS uiautodev、Web/WebView）都经过同一核心，不因 transport 不同而漏记。
+- 留痕落在插件 StateStore（DSH 下通常为 `~/.dsh/data/dsh-autotest/automation/state.sqlite3` 的 `commands`/`case_runs`/`audit_records`）与用例证据根目录（DSH 工作台默认 workspace 的 `automation-evidence/<case_id>/`）。只用于隔离测试的临时 `--data-dir`/`--evidence-root` 在执行后删除时，工作台自然不会出现这些报告；真实运行请使用默认数据目录并保留证据根。审计写入失败会把健康标记为 `AUDIT_DEGRADED` 而不回滚已发生的动作/报告。
 - 向用户汇报：目标与范围、关键步骤结果、失败码/原因、可恢复建议、租约是否已释放、是否还有未运行步骤。避免只贴大段 JSON。
 - 对不确定/失败保留证据与状态，不把失败改写成通过；部分完成要明确说明。
 

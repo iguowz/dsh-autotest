@@ -81,6 +81,37 @@ async function waitExitOrAbort(
 export class RemoteDeviceService {
   constructor(private readonly core: RuntimeCore) {}
 
+  /**
+   * 设备终端是 Android ADB 的旁路执行入口，不经过 ActionService 的命令账本；
+   * 因此在这里补一条同语义的安全审计（只含长度、退出码、字节数与耗时，绝不写命令原文/输出）。
+   */
+  private async auditTerminal(
+    principal: string,
+    targetId: string,
+    leaseId: string,
+    commandLength: number,
+    outcome: 'ok' | 'failed' | 'cancelled',
+    errorCode: string | null,
+    durationMs: number,
+    details: Record<string, import('../../contracts/errors.js').SafeDetail>,
+  ): Promise<void> {
+    const runtime = this.core.runtimes.get(targetId);
+    await this.core.audit({
+      occurred_at: this.core.clock.wall_now_ms(),
+      principal_id: principal,
+      target_id: targetId,
+      ...(runtime ? { session_id: runtime.sessionId, epoch: runtime.epoch } : {}),
+      lease_id: leaseId,
+      event_type: outcome === 'ok' ? 'command.applied' : 'command.failed',
+      kind: 'action',
+      outcome,
+      action: 'terminal',
+      error_code: errorCode,
+      duration_ms: durationMs,
+      details_safe: { command_length: commandLength, ...details },
+    });
+  }
+
   private targetSerial(targetId: string): { serial: string; target: { kind: string; transport: string } } {
     const target = this.core.targets.get(targetId);
     if (!target) {
@@ -164,11 +195,22 @@ export class RemoteDeviceService {
       });
     } catch (error) {
       const auto = toAutomationError(error, 'ADAPTER_UNAVAILABLE');
-      throw new AutomationError('ADAPTER_UNAVAILABLE', '无法启动 adb 设备终端', {
+      const failure = new AutomationError('ADAPTER_UNAVAILABLE', '无法启动 adb 设备终端', {
         retryable: true,
         details: { reason: 'adb_spawn_failed' },
         cause_code: auto.safe.code,
       });
+      await this.auditTerminal(
+        principal,
+        req.target_id,
+        req.lease_id,
+        command.length,
+        'failed',
+        failure.safe.code,
+        Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+        { phase: 'spawn_failed' },
+      );
+      throw failure;
     }
     let exited: { exited: boolean; code: number | null; signal: string | null };
     try {
@@ -189,12 +231,36 @@ export class RemoteDeviceService {
         await handle.waitExit(2_000);
       }
     } catch (error) {
-      if (error instanceof AutomationError) throw error;
+      if (error instanceof AutomationError) {
+        const cancelled = error.safe.code === 'CANCELLED';
+        await this.auditTerminal(
+          principal,
+          req.target_id,
+          req.lease_id,
+          command.length,
+          cancelled ? 'cancelled' : 'failed',
+          error.safe.code,
+          Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+          { phase: 'wait_failed' },
+        );
+        throw error;
+      }
       await handle.killTree('SIGKILL').catch(() => undefined);
-      throw new AutomationError('ADAPTER_UNAVAILABLE', '等待设备终端结果失败', {
+      const failure = new AutomationError('ADAPTER_UNAVAILABLE', '等待设备终端结果失败', {
         retryable: true,
         details: { reason: 'terminal_wait_failed' },
       });
+      await this.auditTerminal(
+        principal,
+        req.target_id,
+        req.lease_id,
+        command.length,
+        'failed',
+        failure.safe.code,
+        Math.max(0, this.core.clock.mono_now_ms() - startedMono),
+        { phase: 'wait_failed' },
+      );
+      throw failure;
     }
     const output = await collectOutput(handle).catch(() => ({
       stdout: '',
@@ -208,6 +274,26 @@ export class RemoteDeviceService {
     const stderrRedacted = this.core.redactor.redactText(output.stderr);
     const durationMs = Math.max(0, this.core.clock.mono_now_ms() - startedMono);
     const timedOut = !exited.exited;
+    const truncated =
+      output.truncated ||
+      output.stdout_bytes >= TERMINAL_OUTPUT_LIMIT_BYTES ||
+      output.stderr_bytes >= TERMINAL_OUTPUT_LIMIT_BYTES;
+    await this.auditTerminal(
+      principal,
+      req.target_id,
+      req.lease_id,
+      command.length,
+      timedOut ? 'failed' : 'ok',
+      timedOut ? 'ACTION_TIMEOUT' : null,
+      durationMs,
+      {
+        exit_code: timedOut ? null : exited.code,
+        timed_out: timedOut,
+        stdout_bytes: output.stdout_bytes,
+        stderr_bytes: output.stderr_bytes,
+        truncated,
+      },
+    );
     this.core.logger.log('info', 'explorer.terminal_exec', {
       target_id: req.target_id,
       exit_code: timedOut ? null : exited.code,
@@ -224,10 +310,7 @@ export class RemoteDeviceService {
       stderr: stderrRedacted.text,
       stdout_bytes: output.stdout_bytes,
       stderr_bytes: output.stderr_bytes,
-      truncated:
-        output.truncated ||
-        output.stdout_bytes >= TERMINAL_OUTPUT_LIMIT_BYTES ||
-        output.stderr_bytes >= TERMINAL_OUTPUT_LIMIT_BYTES,
+      truncated,
       redaction_masks: stdoutRedacted.masks + stderrRedacted.masks,
       duration_ms: durationMs,
     };

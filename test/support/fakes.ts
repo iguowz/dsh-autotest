@@ -39,6 +39,14 @@ import type {
 import { encodePng } from '../../src/core/image-codec.js';
 import { sha256, sha256Jcs } from '../../src/core/canonical.js';
 import { Redactor } from '../../src/core/redactor.js';
+import type { DependencyServiceOptions } from '../../src/core/dependency-service.js';
+
+/** 测试替身不依赖宿主机 SDK；构造测试引擎时注入全部就绪的探针，保证 Linux CI 与本地一致。 */
+export const fakeDependencyOptions: DependencyServiceOptions = {
+  probeAdb: () => true,
+  probeModule: () => true,
+  probeService: async () => true,
+};
 
 export class FakeClock implements Clock {
   private mono: number;
@@ -341,7 +349,10 @@ export class FakeAdapter implements AdapterPort {
       status: this.available ? 'ready' : 'unavailable',
       capabilities: [...this.caps],
       scope: {
-        ...(this.kind === 'android' || this.kind === 'webview' || this.kind === 'ios'
+        ...(this.kind === 'android' ||
+        this.kind === 'harmony' ||
+        this.kind === 'webview' ||
+        this.kind === 'ios'
           ? {
               package: this.screen.foreground ?? 'com.example.app',
               app: this.screen.foreground ?? 'com.example.app',
