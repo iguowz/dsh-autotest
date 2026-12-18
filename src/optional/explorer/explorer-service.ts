@@ -1940,6 +1940,13 @@ export class ExplorerService {
     principalIdOf(ctx);
     return this.browserDebug.act(req);
   }
+  async navigateBrowserDebug(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    return this.browserDebug.navigate(req);
+  }
   async closeBrowserDebug(
     req: Record<string, unknown>,
     ctx: ExplorerConnContext,

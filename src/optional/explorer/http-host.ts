@@ -310,6 +310,10 @@ export class ExplorerHttpHost {
         handler: (body, request) => this.handleBrowserDebugAct(body, request),
       },
       {
+        path: '/browser/debug/navigate',
+        handler: (body, request) => this.handleBrowserDebugNavigate(body, request),
+      },
+      {
         path: '/browser/debug/close',
         handler: (body, request) => this.handleBrowserDebugClose(body, request),
       },
@@ -878,6 +882,13 @@ export class ExplorerHttpHost {
   private async handleBrowserDebugAct(body: Record<string, unknown>, request: Request): Promise<Response> {
     const connection = this.requireConnection(request);
     return ok(await this.options.explorer.actBrowserDebug(body, this.contextFor(connection)));
+  }
+  private async handleBrowserDebugNavigate(
+    body: Record<string, unknown>,
+    request: Request,
+  ): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.navigateBrowserDebug(body, this.contextFor(connection)));
   }
   private async handleDeviceConnect(body: Record<string, unknown>, request: Request): Promise<Response> {
     const connection = this.requireConnection(request);

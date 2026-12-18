@@ -730,7 +730,7 @@ const zh: LocaleDict = {
   'auto.detail.inspectMode': '取色/检查',
   'auto.detail.inspectHint': '取色/检查模式下点击画面只读取颜色与元素层级，不会操作设备。',
   'auto.detail.webDebugControlHint':
-    '点击黑色区域即可直接控制调试浏览器，无需租约；点击后会同步刷新画面与元素。',
+    '点击黑色区域直接控制调试浏览器：滚轮或按住拖动上下滚动、点击按钮/链接、在输入框键入；页面标签与导航栏可切换或返回页面，全程无需租约。',
   'auto.detail.sampledColor': '取样颜色',
   'auto.detail.sampledPoint': '采集坐标',
   'auto.detail.hierarchy': '元素层级',
@@ -780,6 +780,15 @@ const zh: LocaleDict = {
   'auto.detail.browserNoSession': '未打开或已关闭调试浏览器，投屏不可用',
   'auto.detail.browserDevices': '加载机型列表',
   'auto.detail.browserOpening': '打开中…',
+  'auto.detail.browserBack': '后退',
+  'auto.detail.browserForward': '前进',
+  'auto.detail.browserReload': '刷新',
+  'auto.detail.browserGo': '转到',
+  'auto.detail.browserAddress': '当前页面地址',
+  'auto.detail.browserPages': '页面标签',
+  'auto.detail.browserPageN': '页面 {n}',
+  'auto.detail.browserNavTimeout': '页面仍在加载，调试会话已保留；可稍后刷新或继续操作。',
+  'auto.detail.browserNavFailed': '链接未能打开，调试会话仍可使用；请检查地址后重试。',
   'auto.detail.showRefs': '显示元素方框（ref，默认关闭）',
   'auto.detail.browserViewMode': '调试浏览器显示方式',
   'auto.detail.browserEmbedded': '内嵌预览（推荐）',
@@ -1608,7 +1617,7 @@ const en: LocaleDict = {
   'auto.detail.inspectHint':
     'In pick/inspect mode, clicking the screen only samples color and element hierarchy; it never acts on the device.',
   'auto.detail.webDebugControlHint':
-    'Click the dark stage to control the debug browser directly without a lease; the view and elements refresh after each click.',
+    'Control the debug browser directly from the dark stage without a lease: wheel or drag to scroll, click buttons/links, type into fields, and use the navigation bar or page tabs to switch pages.',
   'auto.detail.sampledColor': 'Sampled color',
   'auto.detail.sampledPoint': 'Capture coordinate',
   'auto.detail.hierarchy': 'Element hierarchy',
@@ -1661,6 +1670,17 @@ const en: LocaleDict = {
   'auto.detail.browserNoSession': 'No active debugging browser; mirroring is unavailable',
   'auto.detail.browserDevices': 'Load device list',
   'auto.detail.browserOpening': 'Opening…',
+  'auto.detail.browserBack': 'Back',
+  'auto.detail.browserForward': 'Forward',
+  'auto.detail.browserReload': 'Reload',
+  'auto.detail.browserGo': 'Go',
+  'auto.detail.browserAddress': 'Current page address',
+  'auto.detail.browserPages': 'Page tabs',
+  'auto.detail.browserPageN': 'Page {n}',
+  'auto.detail.browserNavTimeout':
+    'The page is still loading; the debug session is kept. Refresh or keep working.',
+  'auto.detail.browserNavFailed':
+    'The link could not be opened; the debug session is still usable. Check the address and retry.',
   'auto.detail.showRefs': 'Show element boxes (ref, off by default)',
   'auto.detail.browserViewMode': 'Debug browser display mode',
   'auto.detail.browserEmbedded': 'Embedded preview (recommended)',
@@ -1852,6 +1872,30 @@ interface SafeError {
   retryable?: boolean;
   hint?: string;
   details?: Record<string, unknown>;
+}
+
+/** 调试浏览器标签页；page_id 在会话内稳定，用于切换活动页与高亮当前标签。 */
+interface DebugPageInfo {
+  page_id: string;
+  url: string;
+  active: boolean;
+}
+
+/** 调试浏览器动作参数；坐标/滚动量均由黑区指针或操作面板换算后传入。 */
+interface DebugActBody {
+  action: 'click' | 'type' | 'press' | 'scroll' | 'swipe';
+  x?: number;
+  y?: number;
+  text?: string;
+  key?: string;
+  ref?: string;
+  delta_x?: number;
+  delta_y?: number;
+  from_x?: number;
+  from_y?: number;
+  to_x?: number;
+  to_y?: number;
+  duration_ms?: number;
 }
 
 class ApiError extends Error {
@@ -2722,15 +2766,23 @@ class ExplorerApi {
     device: string | null;
     browser: string;
     viewport: { width: number; height: number };
+    navigation_status?: 'completed' | 'timeout' | 'failed' | 'not_requested';
+    page_id?: string;
+    pages?: DebugPageInfo[];
   }> {
     return this.call('/browser/debug/open', body, { timeout_ms: 30_000 });
   }
   closeBrowserDebug(body: { session_id: string }): Promise<{ closed: boolean }> {
     return this.call('/browser/debug/close', body, { timeout_ms: 10_000 });
   }
-  screenshotBrowserDebug(body: {
+  screenshotBrowserDebug(body: { session_id: string }): Promise<{
     session_id: string;
-  }): Promise<{ session_id: string; media_type: string; data_base64: string; url: string }> {
+    media_type: string;
+    data_base64: string;
+    url: string;
+    page_id?: string;
+    pages?: DebugPageInfo[];
+  }> {
     return this.call('/browser/debug/screenshot', body, { timeout_ms: 10_000 });
   }
   inspectBrowserDebug(body: { session_id: string }): Promise<{
@@ -2743,19 +2795,44 @@ class ExplorerApi {
     total_elements: number;
     total_nodes: number;
     truncated: boolean;
+    page_id?: string;
+    pages?: DebugPageInfo[];
   }> {
     return this.call('/browser/debug/inspect', body, { timeout_ms: 10_000 });
   }
   actBrowserDebug(body: {
     session_id: string;
-    action: 'click' | 'type' | 'press';
+    action: 'click' | 'type' | 'press' | 'scroll' | 'swipe';
     x?: number;
     y?: number;
     text?: string;
     key?: string;
     ref?: string;
-  }): Promise<{ applied: boolean }> {
+    delta_x?: number;
+    delta_y?: number;
+    from_x?: number;
+    from_y?: number;
+    to_x?: number;
+    to_y?: number;
+    duration_ms?: number;
+  }): Promise<{ applied: boolean; page_id?: string; url?: string; pages?: DebugPageInfo[] }> {
     return this.call('/browser/debug/act', body, { timeout_ms: 10_000 });
+  }
+  navigateBrowserDebug(body: {
+    session_id: string;
+    op: 'goto' | 'back' | 'forward' | 'reload' | 'switch_page';
+    url?: string;
+    page_id?: string;
+  }): Promise<{
+    applied: boolean;
+    op: string;
+    navigation_status?: 'completed' | 'timeout' | 'failed';
+    page_id: string;
+    url: string;
+    pages: DebugPageInfo[];
+  }> {
+    // goto 最多等待 15s 导航提交，客户端预算留出传输与渲染余量。
+    return this.call('/browser/debug/navigate', body, { timeout_ms: 25_000 });
   }
 
   getModelSettings(): Promise<LocalModelSettingsView> {
@@ -2840,8 +2917,31 @@ function errorSummary(t: TFunc, error: SafeError): string {
   }
   const key = `error.${error.code}`;
   const localized = t(key);
-  const summary = localized === key ? error.message || t('error.generic') : localized;
+  const fallback = localized === key ? error.message || t('error.generic') : localized;
+  // 非权限错误此前只显示通用错误码文案，遮蔽了后端给出的可修复原因
+  // （例如 Playwright 未安装、浏览器可执行文件缺失）。这里在本地化错误类型后
+  // 附加服务端已脱敏的具体消息，同时过滤客户端内部占位的英文网络错误文本。
+  const detail = typeof error.message === 'string' ? error.message.trim() : '';
+  const internalPlaceholders = new Set([
+    'request timed out',
+    'network request failed',
+    'invalid response from host',
+  ]);
+  const actionable =
+    detail !== '' &&
+    !internalPlaceholders.has(detail) &&
+    detail !== fallback &&
+    detail !== localized &&
+    detail !== key &&
+    detail !== error.code;
+  const summary = actionable ? `${fallback}：${detail}` : fallback;
   return error.hint ? `${summary} · ${error.hint}` : summary;
+}
+
+/** 页面标签上的地址摘要：去掉协议并限长，完整 URL 放 title 提示。 */
+function shortDebugPageUrl(url: string): string {
+  const trimmed = url.replace(/^https?:\/\//, '');
+  return trimmed.length > 44 ? `${trimmed.slice(0, 44)}…` : trimmed || 'about:blank';
 }
 
 interface Notice {
@@ -3572,6 +3672,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [debugShot, setDebugShot] = useState<string | null>(null);
   const [debugBusy, setDebugBusy] = useState(false);
   const [debugError, setDebugError] = useState<SafeError | null>(null);
+  // 调试浏览器的多标签与地址栏状态：轮询/动作响应都会带回最新页面列表，
+  // 用户正在编辑地址时不覆盖输入，避免高频刷新吞掉键入内容。
+  const [debugPages, setDebugPages] = useState<DebugPageInfo[]>([]);
+  const [debugPageId, setDebugPageId] = useState<string | null>(null);
+  const [debugNavUrl, setDebugNavUrl] = useState('');
+  const [debugNavNotice, setDebugNavNotice] = useState<string | null>(null);
   // 调试会话的 DOM 快照与自动化预览共用元素/结构树模型，避免用 any 绕过类型检查；
   // 后端 inspect 返回的字段与该模型兼容，可直接参与选中、高亮与几何裁剪。
   const [debugInspect, setDebugInspect] = useState<{
@@ -3638,6 +3744,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   // 调试投屏/结构快照请求序号：轮询与动作后刷新可能并发，只接受最新一次请求结果，
   // 防止慢响应覆盖刚完成动作的新截图与新 DOM。
   const debugSnapshotSeqRef = useRef(0);
+  // 调试动作串行门闩：在 React 状态刷新前拦截重复点击，防止一次操作派发多次。
+  const debugActionGateRef = useRef(false);
+  const debugImgRef = useRef<HTMLImageElement | null>(null);
+  const debugStageRef = useRef<HTMLDivElement | null>(null);
+  const debugNavFocusedRef = useRef(false);
+  // 滚轮累积器：连续滚动事件按帧合并为一次 scroll 动作；动作在途时新的滚动量
+  // 继续累积，动作完成后再派发，避免高频滚动压垮页面或产生大量截图请求。
+  const debugWheelRef = useRef<{ dx: number; dy: number; x: number; y: number; timer: number | null }>({
+    dx: 0,
+    dy: 0,
+    x: 0,
+    y: 0,
+    timer: null,
+  });
+  const debugDispatchRef = useRef<((body: DebugActBody) => boolean) | null>(null);
+  const debugWheelPumpRef = useRef<(() => void) | null>(null);
+  // 供滚轮定时器判断会话是否仍打开，避免定时器闭包读取过期的 React 状态。
+  const debugSessionRef = useRef<{ session_id: string } | null>(null);
+  debugSessionRef.current = debugSession;
   // 设备发现单飞与排队：慢发现期间跳过静默轮询，手动刷新最多排队一次，
   // 并用请求代号丢弃旧响应，避免过期列表覆盖新模式或清空新连接的错误状态。
   const targetsActiveReqRef = useRef(0);
@@ -3778,7 +3903,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         ? detailView.live.refs_executable === true
         : detailView.valid && !detailView.stale),
     );
-  const canAct = Boolean((canOperate || debugPreviewActive) && previewElementsExecutable);
+  // 调试浏览器与自动化租约是两条互不占用的控制通道：调试模式下即使没有
+  // 自动化租约，滑动、方向键/按键、输入与“点击选中元素”也必须全部可用。
+  const canUseControlPanel = Boolean(canOperate || debugPreviewActive);
+  const canAct = Boolean(canUseControlPanel && previewElementsExecutable);
   const detailCaptureWidth = debugPreviewActive
     ? (debugInspect?.viewport.width ?? debugSession?.viewport.width ?? 0)
     : (detailView?.capture_width ?? detailView?.image.width ?? 0);
@@ -5207,42 +5335,149 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     })();
   };
 
-  const actDebugThenRefresh = (body: {
-    action: 'click' | 'type' | 'press';
-    x?: number;
-    y?: number;
-    text?: string;
-    key?: string;
-    ref?: string;
+  // 调试会话的页面状态统一从这里写入：响应可能来自截图、DOM 检查、动作或导航，
+  // 以服务端返回的 pages 为准；用户正在地址栏输入时保留草稿，不打断编辑。
+  const applyDebugPages = (info: {
+    page_id?: string | undefined;
+    url?: string | undefined;
+    pages?: DebugPageInfo[] | undefined;
   }): void => {
-    if (debugSession === null || debugBusy) return;
+    const pages = info.pages;
+    if (pages !== undefined && pages.length > 0) {
+      setDebugPages(pages);
+      const active = pages.find((page) => page.active === true);
+      const activeId = active?.page_id ?? info.page_id ?? null;
+      if (activeId !== null) setDebugPageId(activeId);
+      const nextUrl = active?.url ?? info.url ?? '';
+      if (nextUrl !== '' && !debugNavFocusedRef.current) setDebugNavUrl(nextUrl);
+      return;
+    }
+    if (typeof info.page_id === 'string' && info.page_id !== '') setDebugPageId(info.page_id);
+    if (typeof info.url === 'string' && info.url !== '' && !debugNavFocusedRef.current)
+      setDebugNavUrl(info.url);
+  };
+
+  // 滚轮事件合并与节流：短时间内的多次滚动合并成一次 scroll 动作；调试动作
+  // 尚未完成时保留累计值，待完成后由 finally 再次触发泵送，避免丢滚动或并发。
+  const pumpDebugWheel = (): void => {
+    const wheel = debugWheelRef.current;
+    if (wheel.timer !== null) return;
+    wheel.timer = window.setTimeout(() => {
+      wheel.timer = null;
+      const pending = debugWheelRef.current;
+      if (pending.dx === 0 && pending.dy === 0) return;
+      const dispatcher = debugDispatchRef.current;
+      if (dispatcher === null) {
+        pending.dx = 0;
+        pending.dy = 0;
+        return;
+      }
+      const started = dispatcher({
+        action: 'scroll',
+        x: Math.round(pending.x),
+        y: Math.round(pending.y),
+        delta_x: Math.max(-4000, Math.min(4000, Math.round(pending.dx))),
+        delta_y: Math.max(-4000, Math.min(4000, Math.round(pending.dy))),
+      });
+      if (started) {
+        pending.dx = 0;
+        pending.dy = 0;
+      } else if (debugSessionRef.current !== null) {
+        // 当前有动作在途：下个短周期重试；会话已关闭时清空累计值避免空转。
+        debugWheelPumpRef.current?.();
+      } else {
+        pending.dx = 0;
+        pending.dy = 0;
+      }
+    }, 45);
+  };
+  debugWheelPumpRef.current = pumpDebugWheel;
+
+  const refreshDebugSnapshot = async (sessionId: string, seq: number): Promise<boolean> => {
+    const [shot, inspected] = await Promise.all([
+      api.screenshotBrowserDebug({ session_id: sessionId }),
+      api.inspectBrowserDebug({ session_id: sessionId }),
+    ]);
+    if (debugSnapshotSeqRef.current !== seq) return false;
+    setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+    setDebugInspect({
+      elements: inspected.elements,
+      nodes: inspected.nodes,
+      url: inspected.url,
+      title: inspected.title,
+      viewport: inspected.viewport,
+      total_elements: inspected.total_elements,
+      total_nodes: inspected.total_nodes,
+      truncated: inspected.truncated,
+    });
+    applyDebugPages({ page_id: inspected.page_id, url: inspected.url, pages: inspected.pages });
+    return true;
+  };
+
+  const actDebugThenRefresh = (body: DebugActBody): boolean => {
+    if (debugSession === null || debugActionGateRef.current) return false;
     const sessionId = debugSession.session_id;
+    debugActionGateRef.current = true;
     const seq = debugSnapshotSeqRef.current + 1;
     debugSnapshotSeqRef.current = seq;
     setDebugBusy(true);
     setDebugError(null);
-    void api
-      .actBrowserDebug({ session_id: sessionId, ...body })
-      .then(async () => {
-        const [shot, inspected] = await Promise.all([
-          api.screenshotBrowserDebug({ session_id: sessionId }),
-          api.inspectBrowserDebug({ session_id: sessionId }),
-        ]);
+    void (async () => {
+      try {
+        const acted = await api.actBrowserDebug({ session_id: sessionId, ...body });
+        if (debugSnapshotSeqRef.current === seq) {
+          applyDebugPages({ page_id: acted.page_id, url: acted.url, pages: acted.pages });
+        }
+        await refreshDebugSnapshot(sessionId, seq);
+      } catch (error) {
+        if (debugSnapshotSeqRef.current === seq) setDebugError(toSafeError(error));
+      } finally {
+        // 只有仍属于当前会话/请求代次的动作才释放门闩，防止关闭或重开后
+        // 旧请求的 finally 误放行新会话的并发动作。
+        if (debugSnapshotSeqRef.current === seq) {
+          debugActionGateRef.current = false;
+          setDebugBusy(false);
+          debugWheelPumpRef.current?.();
+        }
+      }
+    })();
+    return true;
+  };
+  debugDispatchRef.current = actDebugThenRefresh;
+
+  const navigateBrowserDebug = (
+    op: 'goto' | 'back' | 'forward' | 'reload' | 'switch_page',
+    options: { url?: string; page_id?: string } = {},
+  ): boolean => {
+    if (debugSession === null || debugActionGateRef.current) return false;
+    const sessionId = debugSession.session_id;
+    debugActionGateRef.current = true;
+    const seq = debugSnapshotSeqRef.current + 1;
+    debugSnapshotSeqRef.current = seq;
+    setDebugBusy(true);
+    setDebugError(null);
+    setDebugNavNotice(null);
+    void (async () => {
+      try {
+        const result = await api.navigateBrowserDebug({ session_id: sessionId, op, ...options });
         if (debugSnapshotSeqRef.current !== seq) return;
-        setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
-        setDebugInspect({
-          elements: inspected.elements,
-          nodes: inspected.nodes,
-          url: inspected.url,
-          title: inspected.title,
-          viewport: inspected.viewport,
-          total_elements: inspected.total_elements,
-          total_nodes: inspected.total_nodes,
-          truncated: inspected.truncated,
-        });
-      })
-      .catch((error) => setDebugError(toSafeError(error)))
-      .finally(() => setDebugBusy(false));
+        applyDebugPages(result);
+        if (result.navigation_status === 'timeout')
+          setDebugNavNotice(tRef.current('auto.detail.browserNavTimeout'));
+        else if (result.navigation_status === 'failed')
+          setDebugNavNotice(tRef.current('auto.detail.browserNavFailed'));
+        await refreshDebugSnapshot(sessionId, seq);
+      } catch (error) {
+        if (debugSnapshotSeqRef.current === seq) setDebugError(toSafeError(error));
+      } finally {
+        if (debugSnapshotSeqRef.current === seq) {
+          debugActionGateRef.current = false;
+          setDebugBusy(false);
+          debugWheelPumpRef.current?.();
+        }
+      }
+    })();
+    return true;
   };
 
   const clickSelectedElement = (): void => {
@@ -5281,8 +5516,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       return;
     if (debugPreviewActive) {
       if (selectedElement !== undefined && typeof selectedElement.ref === 'string') {
-        actDebugThenRefresh({ action: 'type', text, ref: selectedElement.ref });
-        setInputText('');
+        // 调试浏览器用 Playwright ref 填值，替换整个输入框内容并触发 input 事件。
+        if (actDebugThenRefresh({ action: 'type', text, ref: selectedElement.ref })) setInputText('');
+      } else if (selectedElement === undefined) {
+        // 未选中元素时向当前焦点键入；用户可先点击黑区中的输入框，再使用输入面板。
+        if (actDebugThenRefresh({ action: 'type', text })) setInputText('');
       }
       return;
     }
@@ -5299,14 +5537,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const sendKey = (key: string): void => {
     if (debugPreviewActive) {
-      const mapped =
-        key === 'volume_up'
-          ? 'ArrowUp'
-          : key === 'volume_down'
-            ? 'ArrowDown'
-            : key === 'back'
-              ? 'Escape'
-              : key;
+      // 面板键名使用小写语义名；Playwright 的按键名区分规范写法（Enter/Escape/Tab 等），
+      // 在派发前做一次显式映射，音量键映射为方向键供网页滚动/拖动使用。
+      const keyMap: Record<string, string> = {
+        enter: 'Enter',
+        delete: 'Delete',
+        tab: 'Tab',
+        escape: 'Escape',
+        back: 'Escape',
+        volume_up: 'ArrowUp',
+        volume_down: 'ArrowDown',
+      };
+      const mapped = keyMap[key] ?? key;
       actDebugThenRefresh({ action: 'press', key: mapped });
       return;
     }
@@ -5317,6 +5559,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const sendKeyAction = (action: 'home' | 'back'): void => {
+    if (debugPreviewActive) {
+      // 调试浏览器没有 Android Home/Back：返回映射为浏览器历史后退，
+      // Home 映射为键盘 Home（滚动到页首），让面板按钮语义可预期且无需租约。
+      if (action === 'back') navigateBrowserDebug('back');
+      else actDebugThenRefresh({ action: 'press', key: 'Home' });
+      return;
+    }
     actWithLease({ action }, tRef.current(`actions.key.${action}`));
   };
 
@@ -5328,6 +5577,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     image: HTMLImageElement,
     clientX: number,
     clientY: number,
+    clampToImage = false,
   ): { x: number; y: number; localX: number; localY: number } | null => {
     // 调试会话的画面尺寸来自真实调试浏览器 viewport；调试 stage 没有缩放/旋转，
     // 按渲染后图片矩形线性映射即可，不依赖自动化预览帧是否存在。
@@ -5336,9 +5586,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) return null;
       const rect = image.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return null;
-      const localX = clientX - rect.left;
-      const localY = clientY - rect.top;
-      if (localX < 0 || localY < 0 || localX > rect.width || localY > rect.height) return null;
+      let localX = clientX - rect.left;
+      let localY = clientY - rect.top;
+      if (clampToImage) {
+        // 拖动滑动可能越过图片边界：起点/终点钳制到画面边缘，仍产生完整滚动距离。
+        localX = Math.max(0, Math.min(rect.width, localX));
+        localY = Math.max(0, Math.min(rect.height, localY));
+      } else if (localX < 0 || localY < 0 || localX > rect.width || localY > rect.height) {
+        return null;
+      }
       return {
         x: (localX / rect.width) * viewport.width,
         y: (localY / rect.height) * viewport.height,
@@ -5399,6 +5655,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const performSwipe = (direction: 'up' | 'down'): void => {
+    // 调试浏览器手势：按真实 viewport 高度生成中心滑动向量，桌面内核映射为
+    // 滚轮滚动、触屏仿真设备通过 CDP 发送真实触摸滑动；不依赖自动化租约。
+    if (debugPreviewActive && debugSession !== null) {
+      const width = debugInspect?.viewport.width ?? debugSession.viewport.width;
+      const height = debugInspect?.viewport.height ?? debugSession.viewport.height;
+      if (width <= 0 || height <= 0) return;
+      const x = Math.round(width / 2);
+      const fromY = Math.round(height * (direction === 'up' ? 0.72 : 0.28));
+      const toY = Math.round(height * (direction === 'up' ? 0.28 : 0.72));
+      actDebugThenRefresh({
+        action: 'swipe',
+        from_x: x,
+        from_y: fromY,
+        to_x: x,
+        to_y: toY,
+        duration_ms: 260,
+      });
+      return;
+    }
     // 静止帧失效时仍使用该目标最近一次真实捕获的宽高来生成上/下滑动比例；
     // 没有可用预览时退回目标卡片上的实时分辨率。两者都只是坐标生成依据，
     // 设备端是否越界由适配器按实时几何再次校验并拒绝，不伪造成功。
@@ -5592,16 +5867,38 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     // 不依赖自动化租约；复用 actDebugThenRefresh 的请求序号与截图/DOM 刷新，
     // 防止轮询旧响应覆盖动作后的新状态。
     if (debugPreviewActive) {
-      if (Math.hypot(dx, dy) >= 12) return;
-      const point = capturePointFromEvent(event.currentTarget, event.clientX, event.clientY);
-      if (point === null || detailCaptureWidth <= 0 || detailCaptureHeight <= 0) return;
+      const distance = Math.hypot(dx, dy);
+      if (detailCaptureWidth <= 0 || detailCaptureHeight <= 0) return;
       const maxX = Math.max(0, detailCaptureWidth - 1);
       const maxY = Math.max(0, detailCaptureHeight - 1);
-      const x = Math.min(maxX, Math.max(0, Math.round(point.x)));
-      const y = Math.min(maxY, Math.max(0, Math.round(point.y)));
-      // 点击画面同时同步元素列表与结构树选中项，便于继续输入/按键。
-      selectElementAtPoint(x, y);
-      actDebugThenRefresh({ action: 'click', x, y });
+      if (distance < 7) {
+        const point = capturePointFromEvent(event.currentTarget, event.clientX, event.clientY);
+        if (point === null) return;
+        const x = Math.min(maxX, Math.max(0, Math.round(point.x)));
+        const y = Math.min(maxY, Math.max(0, Math.round(point.y)));
+        // 点击画面同时同步元素列表与结构树选中项，便于继续输入/按键。
+        selectElementAtPoint(x, y);
+        actDebugThenRefresh({ action: 'click', x, y });
+        return;
+      }
+      // 按住拖动超过阈值视为滑动手势：桌面内核滚动页面、触屏仿真发送真实触摸滑动。
+      // 起止坐标钳制在画面内，拖出边缘也能完成完整滚动距离。
+      const from = capturePointFromEvent(event.currentTarget, start.clientX, start.clientY, true);
+      const to = capturePointFromEvent(event.currentTarget, event.clientX, event.clientY, true);
+      if (from === null || to === null) return;
+      const fromX = Math.min(maxX, Math.max(0, Math.round(from.x)));
+      const fromY = Math.min(maxY, Math.max(0, Math.round(from.y)));
+      const toX = Math.min(maxX, Math.max(0, Math.round(to.x)));
+      const toY = Math.min(maxY, Math.max(0, Math.round(to.y)));
+      if (fromX === toX && fromY === toY) return;
+      actDebugThenRefresh({
+        action: 'swipe',
+        from_x: fromX,
+        from_y: fromY,
+        to_x: toX,
+        to_y: toY,
+        duration_ms: Math.max(140, Math.min(520, Math.round(160 + distance))),
+      });
       return;
     }
     if (!previewActionable || !detailView) return;
@@ -6154,7 +6451,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     let cancelled = false;
     let inFlight = false;
     const capture = (): void => {
-      if (cancelled || inFlight || document.visibilityState === 'hidden') return;
+      // 用户动作在途时不启动新一轮轮询：动作完成后会立即刷新完整状态，
+      // 轮询若并发只会增加请求量并可能与动作后的截图/DOM 快照交错。
+      if (cancelled || inFlight || debugActionGateRef.current || document.visibilityState === 'hidden')
+        return;
       inFlight = true;
       const seq = debugSnapshotSeqRef.current + 1;
       debugSnapshotSeqRef.current = seq;
@@ -6168,6 +6468,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           if (shotResult.status === 'fulfilled') {
             const shot = shotResult.value;
             setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+            applyDebugPages({ page_id: shot.page_id, url: shot.url, pages: shot.pages });
           } else {
             setDebugError(toSafeError(shotResult.reason));
           }
@@ -6183,6 +6484,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               total_nodes: data.total_nodes,
               truncated: data.truncated,
             });
+            applyDebugPages({ page_id: data.page_id, url: data.url, pages: data.pages });
           }
         })
         .finally(() => {
@@ -6197,8 +6499,87 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     };
   }, [api, debugSession, debugEmbedded]);
 
+  // 内嵌调试黑区的滚轮滚动：React 的合成 wheel 监听在根节点是被动监听，
+  // 无法阻止宿主页面跟随滚动；这里给 stage 挂非 passive 原生监听器，阻止
+  // 默认滚动后把事件换算为调试浏览器 viewport 坐标，再累积节流派发。
+  useEffect(() => {
+    const stage = debugStageRef.current;
+    if (!debugPreviewActive || debugSession === null || inspectMode || stage === null) return;
+    const onWheel = (event: WheelEvent): void => {
+      // Ctrl+滚轮保留给浏览器缩放，不拦截为页面滚动。
+      if (event.ctrlKey) return;
+      const image = debugImgRef.current;
+      if (image === null) return;
+      const viewport = debugInspect?.viewport ?? debugSession.viewport;
+      if (viewport.width <= 0 || viewport.height <= 0) return;
+      const rect = image.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      if (
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom
+      ) {
+        return;
+      }
+      event.preventDefault();
+      // deltaMode=1 为按行、=2 为按页；统一换算为像素，保证 Firefox 等浏览器的
+      // 滚轮速度与 Chromium 一致。
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.height : 1;
+      const dx = event.deltaX * unit;
+      const dy = event.deltaY * unit;
+      if (dx === 0 && dy === 0) return;
+      const x = Math.max(
+        0,
+        Math.min(viewport.width - 1, Math.round(((event.clientX - rect.left) / rect.width) * viewport.width)),
+      );
+      const y = Math.max(
+        0,
+        Math.min(
+          viewport.height - 1,
+          Math.round(((event.clientY - rect.top) / rect.height) * viewport.height),
+        ),
+      );
+      const wheel = debugWheelRef.current;
+      wheel.x = x;
+      wheel.y = y;
+      wheel.dx += dx;
+      wheel.dy += dy;
+      debugWheelPumpRef.current?.();
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      stage.removeEventListener('wheel', onWheel);
+      const wheel = debugWheelRef.current;
+      if (wheel.timer !== null) {
+        window.clearTimeout(wheel.timer);
+        wheel.timer = null;
+      }
+      wheel.dx = 0;
+      wheel.dy = 0;
+    };
+  }, [
+    debugPreviewActive,
+    debugSession,
+    debugInspect?.viewport.width,
+    debugInspect?.viewport.height,
+    inspectMode,
+  ]);
+
+  /** 清空滚轮累积与定时器：打开/关闭调试会话或会话切换时调用，避免旧滚动落到新页面。 */
+  const resetDebugWheel = (): void => {
+    const wheel = debugWheelRef.current;
+    if (wheel.timer !== null) {
+      window.clearTimeout(wheel.timer);
+      wheel.timer = null;
+    }
+    wheel.dx = 0;
+    wheel.dy = 0;
+  };
+
   const openBrowserDebug = (): void => {
-    if (debugBusy) return;
+    if (debugBusy || debugActionGateRef.current) return;
+    debugActionGateRef.current = true;
     setDebugBusy(true);
     setDebugError(null);
     void (async () => {
@@ -6216,16 +6597,33 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           const w = Number(debugWidth);
           const h = Number(debugHeight);
           if (!Number.isInteger(w) || !Number.isInteger(h))
-            throw new Error('自定义分辨率需要同时填写整数宽和高');
+            throw new ApiError({
+              code: 'INVALID_ARGUMENT',
+              message: '自定义分辨率需要同时填写整数宽和高',
+              retryable: false,
+            });
           body.viewport_width = w;
           body.viewport_height = h;
         }
         const opened = await api.openBrowserDebug(body);
         debugSnapshotSeqRef.current += 1;
+        resetDebugWheel();
         setDebugSession(opened);
         setDebugModalOpen(false);
         setDebugShot(null);
         setDebugInspect(null);
+        setDebugPages([]);
+        setDebugPageId(opened.page_id ?? null);
+        setDebugNavUrl(opened.url ?? '');
+        debugNavFocusedRef.current = false;
+        setDebugNavNotice(
+          opened.navigation_status === 'timeout'
+            ? tRef.current('auto.detail.browserNavTimeout')
+            : opened.navigation_status === 'failed'
+              ? tRef.current('auto.detail.browserNavFailed')
+              : null,
+        );
+        applyDebugPages({ page_id: opened.page_id, url: opened.url, pages: opened.pages });
         if (debugPendingTarget !== null) {
           const pending = debugPendingTarget;
           setDebugPendingTarget(null);
@@ -6234,6 +6632,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       } catch (error) {
         setDebugError(toSafeError(error));
       } finally {
+        debugActionGateRef.current = false;
         setDebugBusy(false);
       }
     })();
@@ -6243,23 +6642,39 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const id = debugSession.session_id;
     // 先推进序号让在途轮询/动作刷新响应失效，避免关闭后旧数据回填到下一次会话。
     debugSnapshotSeqRef.current += 1;
+    debugActionGateRef.current = false;
+    resetDebugWheel();
+    setDebugBusy(false);
     setDebugSession(null);
     setDebugShot(null);
     setDebugInspect(null);
+    setDebugPages([]);
+    setDebugPageId(null);
+    setDebugNavUrl('');
+    setDebugNavNotice(null);
+    debugNavFocusedRef.current = false;
+    setDebugError(null);
     void api.closeBrowserDebug({ session_id: id }).catch(() => undefined);
   };
   const captureBrowserDebug = (): void => {
-    if (debugSession === null || debugBusy) return;
+    if (debugSession === null || debugActionGateRef.current) return;
+    const sessionId = debugSession.session_id;
+    debugActionGateRef.current = true;
+    const seq = debugSnapshotSeqRef.current + 1;
+    debugSnapshotSeqRef.current = seq;
     setDebugBusy(true);
     setDebugError(null);
     void (async () => {
       try {
-        const shot = await api.screenshotBrowserDebug({ session_id: debugSession.session_id });
-        setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+        await refreshDebugSnapshot(sessionId, seq);
       } catch (error) {
-        setDebugError(toSafeError(error));
+        if (debugSnapshotSeqRef.current === seq) setDebugError(toSafeError(error));
       } finally {
-        setDebugBusy(false);
+        if (debugSnapshotSeqRef.current === seq) {
+          debugActionGateRef.current = false;
+          setDebugBusy(false);
+          debugWheelPumpRef.current?.();
+        }
       }
     })();
   };
@@ -7690,6 +8105,104 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 )}
               </div>
             </div>
+            {debugSession !== null && (
+              <div className="at-webDebugNav" data-testid="autotest-web-debug-nav">
+                <div className="at-inlineActions">
+                  <button
+                    type="button"
+                    className="at-btnSmall"
+                    data-testid="autotest-debug-back"
+                    onClick={() => navigateBrowserDebug('back')}
+                    disabled={debugBusy}
+                  >
+                    ← {t('auto.detail.browserBack')}
+                  </button>
+                  <button
+                    type="button"
+                    className="at-btnSmall"
+                    data-testid="autotest-debug-forward"
+                    onClick={() => navigateBrowserDebug('forward')}
+                    disabled={debugBusy}
+                  >
+                    {t('auto.detail.browserForward')} →
+                  </button>
+                  <button
+                    type="button"
+                    className="at-btnSmall"
+                    data-testid="autotest-debug-reload"
+                    onClick={() => navigateBrowserDebug('reload')}
+                    disabled={debugBusy}
+                  >
+                    ⟳ {t('auto.detail.browserReload')}
+                  </button>
+                </div>
+                <form
+                  className="at-webDebugAddress"
+                  onSubmit={(event: { preventDefault: () => void }) => {
+                    event.preventDefault();
+                    const target = debugNavUrl.trim();
+                    if (target === '') return;
+                    debugNavFocusedRef.current = false;
+                    navigateBrowserDebug('goto', { url: target });
+                  }}
+                >
+                  <input
+                    className="at-textInput at-mono"
+                    type="text"
+                    inputMode="url"
+                    aria-label={t('auto.detail.browserAddress')}
+                    data-testid="autotest-debug-address"
+                    value={debugNavUrl}
+                    placeholder="https://example.com"
+                    onChange={(event: TextControlChange) => setDebugNavUrl(event.currentTarget.value)}
+                    onFocus={() => {
+                      debugNavFocusedRef.current = true;
+                    }}
+                    onBlur={() => {
+                      debugNavFocusedRef.current = false;
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="at-btnSmall at-btnSmallPrimary"
+                    data-testid="autotest-debug-go"
+                    disabled={debugBusy || debugNavUrl.trim() === ''}
+                  >
+                    {t('auto.detail.browserGo')}
+                  </button>
+                </form>
+                {debugPages.length > 0 && (
+                  <div className="at-webDebugTabs" role="tablist" aria-label={t('auto.detail.browserPages')}>
+                    {debugPages.map((page, index) => (
+                      <button
+                        key={page.page_id}
+                        type="button"
+                        role="tab"
+                        aria-selected={page.page_id === debugPageId}
+                        className={`at-webDebugTab ${page.page_id === debugPageId ? 'isActive' : ''}`}
+                        data-testid={`autotest-debug-tab-${page.page_id}`}
+                        title={page.url}
+                        onClick={() => {
+                          if (page.page_id !== debugPageId)
+                            navigateBrowserDebug('switch_page', { page_id: page.page_id });
+                        }}
+                        disabled={debugBusy}
+                      >
+                        <span className="at-webDebugTabIndex">
+                          {t('auto.detail.browserPageN', { n: index + 1 })}
+                        </span>
+                        {shortDebugPageUrl(page.url)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {debugNavNotice !== null && (
+              <p className="at-hint" data-testid="autotest-debug-nav-notice">
+                {debugNavNotice}
+              </p>
+            )}
             {debugSession === null ? (
               <>
                 <div className="at-webSummaryGrid">
@@ -7797,9 +8310,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
             <div className="at-viewport" aria-label={t('a11y.preview')}>
               {detailTarget.kind === 'web' && debugSession !== null && debugEmbedded ? (
-                <div className="at-stage at-webDebugStage" data-testid="autotest-web-embedded-preview">
+                <div
+                  ref={debugStageRef}
+                  className="at-stage at-webDebugStage"
+                  data-testid="autotest-web-embedded-preview"
+                >
                   {debugShot !== null ? (
                     <img
+                      ref={debugImgRef}
                       className={`at-stageImg at-webDebugImg ${
                         inspectMode ? 'isInspecting' : 'isActionable'
                       }`}
@@ -8216,7 +8734,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   type="button"
                   className="at-keyBtn"
-                  disabled={!canOperate}
+                  disabled={!canUseControlPanel || debugBusy}
                   onClick={() => performSwipe('up')}
                 >
                   ↑ {t('auto.detail.swipeUp')}
@@ -8224,7 +8742,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   type="button"
                   className="at-keyBtn"
-                  disabled={!canOperate}
+                  disabled={!canUseControlPanel || debugBusy}
                   onClick={() => performSwipe('down')}
                 >
                   ↓ {t('auto.detail.swipeDown')}
@@ -8232,7 +8750,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   type="button"
                   className="at-keyBtn"
-                  disabled={!canOperate}
+                  disabled={!canUseControlPanel || debugBusy}
                   onClick={() => sendKeyAction('home')}
                 >
                   {t('actions.key.home')}
@@ -8240,7 +8758,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   type="button"
                   className="at-keyBtn"
-                  disabled={!canOperate}
+                  disabled={!canUseControlPanel || debugBusy}
                   onClick={() => sendKeyAction('back')}
                 >
                   {t('actions.key.back')}
@@ -8265,6 +8783,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   className="at-btnSmall"
                   disabled={
                     !canAct ||
+                    debugBusy ||
                     inputText.length === 0 ||
                     (selectedElement !== undefined && (!selectedInputable || !selectedElementExecutable))
                   }
@@ -8276,7 +8795,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   type="button"
                   className="at-btnSmall"
                   disabled={
-                    !canAct || inputText.length === 0 || !selectedInputable || !selectedElementExecutable
+                    !canAct ||
+                    debugBusy ||
+                    inputText.length === 0 ||
+                    !selectedInputable ||
+                    !selectedElementExecutable
                   }
                   onClick={() => inputIntoSelected('set_text')}
                 >
@@ -8285,7 +8808,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   type="button"
                   className="at-btnSmall at-btnSmallPrimary"
-                  disabled={!selectedElementExecutable}
+                  disabled={!selectedElementExecutable || debugBusy}
                   onClick={clickSelectedElement}
                 >
                   {t('actions.clickElement')}
@@ -8309,7 +8832,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     key={key}
                     type="button"
                     className="at-keyBtn"
-                    disabled={!canOperate}
+                    disabled={!canUseControlPanel || debugBusy}
                     onClick={() => sendKey(key)}
                   >
                     {t(`actions.key.${key}`)}
@@ -12965,6 +13488,16 @@ const AUTOTEST_CSS = `
 @keyframes at-touchPulse { from { transform:scale(.55); opacity:.55; } to { transform:scale(1); opacity:1; } }
 .at-stageEmpty { min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#cbd5e1; font-size:12px; line-height:1.5; text-align:center; }
 .at-stageEmpty .at-errorText { color:#fca5a5; max-width:500px; overflow-wrap:anywhere; }
+.at-stageImg.at-webDebugImg.isActionable { cursor:grab; }
+.at-stageImg.at-webDebugImg.isActionable:active { cursor:grabbing; }
+.at-webDebugNav { display:flex; flex-direction:column; gap:8px; margin:8px 0 4px; min-width:0; }
+.at-webDebugAddress { display:flex; align-items:center; gap:6px; min-width:0; }
+.at-webDebugAddress .at-textInput { flex:1 1 auto; min-width:0; font-size:12px; }
+.at-webDebugTabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.at-webDebugTab { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--at-border); background:transparent; color:var(--dsw-alias-label-secondary); border-radius:8px; padding:4px 8px; font-size:11px; cursor:pointer; }
+.at-webDebugTab.isActive { background:var(--at-blue-soft); color:var(--at-blue); border-color:color-mix(in srgb,var(--at-blue) 40%,transparent); font-weight:650; }
+.at-webDebugTab:disabled { opacity:.6; cursor:default; }
+.at-webDebugTabIndex { font-weight:700; flex:0 0 auto; }
 .at-spinner { display:inline-block; width:15px; height:15px; border-radius:50%; border:2px solid rgba(148,163,184,.35); border-top-color:currentColor; animation:at-spin .9s linear infinite; flex:0 0 auto; }
 @keyframes at-spin { to { transform:rotate(360deg); } }
 .at-previewFoot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; }

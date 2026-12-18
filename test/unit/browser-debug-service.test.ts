@@ -114,7 +114,17 @@ function fakeDom(options: { width?: number; height?: number } = {}): {
   return { doc, win, body };
 }
 
-function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }) {
+interface HarnessOptions {
+  /** 返回 Error 时模拟特定启动参数失败；返回 null 表示启动成功。 */
+  onLaunch?: (options: Record<string, unknown>, callIndex: number) => Error | null;
+  onClick?: () => void;
+  withCdp?: boolean;
+  gotoError?: (url: string) => Error | null;
+  /** 首次执行采集函数时抛出的瞬时错误（模拟导航销毁旧执行上下文）。 */
+  evaluateErrorOnce?: string;
+}
+
+function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, options: HarnessOptions = {}) {
   const launches: Array<Record<string, unknown>> = [];
   const contexts: Array<Record<string, unknown>> = [];
   const evaluated: unknown[] = [];
@@ -122,8 +132,139 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }) {
   const typed: string[] = [];
   const pressed: string[] = [];
   const fills: Array<{ selector: string; value: string }> = [];
+  const moves: Array<[number, number]> = [];
+  const wheels: Array<[number, number, number, number]> = [];
+  const navigations: Array<{ kind: string; url?: string }> = [];
+  const touchEvents: Array<Record<string, unknown>> = [];
+  const cdpCreations: string[] = [];
   let closed = 0;
-  let currentUrl = 'about:blank';
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+  const pageList: any[] = [];
+  let lastOwnPages: any[] = [];
+
+  const makePage = (contextOptions: Record<string, unknown>) => {
+    const viewport = (contextOptions.viewport as { width: number; height: number } | undefined) ?? {
+      width: 1280,
+      height: 720,
+    };
+    const pageState = { url: 'about:blank', closed: false };
+    let evaluateFailed = false;
+    const page: any = {
+      goto: async (url: string, gotoOptions?: Record<string, unknown>) => {
+        navigations.push({ kind: 'goto', url });
+        const failure = options.gotoError?.(url);
+        if (failure) throw failure;
+        pageState.url = url;
+        void gotoOptions;
+      },
+      goBack: async () => {
+        navigations.push({ kind: 'back' });
+        pageState.url = 'https://example.test/previous';
+        return null;
+      },
+      goForward: async () => {
+        navigations.push({ kind: 'forward' });
+        pageState.url = 'https://example.test/next';
+        return null;
+      },
+      reload: async () => {
+        navigations.push({ kind: 'reload' });
+        return null;
+      },
+      url: () => pageState.url,
+      isClosed: () => pageState.closed,
+      close: async () => {
+        pageState.closed = true;
+      },
+      viewportSize: () => viewport,
+      screenshot: async () => Buffer.from('jpeg-bytes'),
+      evaluate: async (fn: (input?: unknown) => unknown, arg?: unknown) => {
+        if (
+          dom !== undefined &&
+          fn === collectDebugDomSnapshot &&
+          options.evaluateErrorOnce !== undefined &&
+          !evaluateFailed
+        ) {
+          evaluateFailed = true;
+          throw new Error(options.evaluateErrorOnce);
+        }
+        evaluated.push(fn);
+        // 采集函数通过 page.evaluate(collectDebugDomSnapshot) 执行；其他滚动兜底返回 undefined。
+        if (dom !== undefined && fn === collectDebugDomSnapshot) return fn(dom);
+        return fn(arg);
+      },
+      mouse: {
+        click: async (x: number, y: number) => {
+          clicks.push([x, y]);
+          options.onClick?.();
+        },
+        move: async (x: number, y: number) => {
+          moves.push([x, y]);
+          lastMouseX = x;
+          lastMouseY = y;
+        },
+        wheel: async (dx: number, dy: number) => {
+          wheels.push([lastMouseX, lastMouseY, dx, dy]);
+        },
+      },
+      keyboard: {
+        type: async (text: string) => {
+          typed.push(text);
+        },
+        press: async (key: string) => {
+          pressed.push(key);
+        },
+      },
+      locator: (selector: string) => ({
+        first: () => ({
+          fill: async (value: string) => {
+            fills.push({ selector, value });
+          },
+        }),
+      }),
+      once: () => undefined,
+      waitForTimeout: async () => undefined,
+      waitForLoadState: async () => undefined,
+    };
+    return page;
+  };
+
+  const makeContext = (contextOptions: Record<string, unknown>) => {
+    const ownPages: any[] = [];
+    lastOwnPages = ownPages;
+    const context: any = {
+      pages: () => ownPages.slice(),
+      newPage: async () => {
+        const page = makePage(contextOptions);
+        ownPages.push(page);
+        pageList.push(page);
+        return page;
+      },
+    };
+    if (options.withCdp === true) {
+      context.newCDPSession = async (page: any) => {
+        cdpCreations.push(String(page.url()));
+        return {
+          send: async (method: string, params: Record<string, unknown>) => {
+            touchEvents.push({ method, ...params });
+          },
+        };
+      };
+    }
+    return context;
+  };
+
+  const browser = {
+    newContext: async (contextOptions: Record<string, unknown>) => {
+      contexts.push(contextOptions);
+      return makeContext(contextOptions);
+    },
+    close: async () => {
+      closed += 1;
+    },
+  };
+
   const fake = {
     devices: {
       'iPhone 13': {
@@ -134,50 +275,27 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }) {
       },
     },
     chromium: {
-      launch: async (options: Record<string, unknown>) => {
-        launches.push(options);
-        return {
-          newContext: async (options: Record<string, unknown>) => {
-            contexts.push(options);
-            return {
-              newPage: async () => ({
-                goto: async (url: string) => {
-                  currentUrl = url;
-                },
-                url: () => currentUrl,
-                viewportSize: () => options.viewport ?? { width: 1280, height: 720 },
-                screenshot: async () => Buffer.from('jpeg-bytes'),
-                evaluate: async (fn: (input?: unknown) => unknown) => {
-                  evaluated.push(fn);
-                  return fn(dom);
-                },
-                mouse: {
-                  click: async (x: number, y: number) => {
-                    clicks.push([x, y]);
-                  },
-                },
-                keyboard: {
-                  type: async (text: string) => {
-                    typed.push(text);
-                  },
-                  press: async (key: string) => {
-                    pressed.push(key);
-                  },
-                },
-                locator: (selector: string) => ({
-                  first: () => ({
-                    fill: async (value: string) => {
-                      fills.push({ selector, value });
-                    },
-                  }),
-                }),
-              }),
-            };
-          },
-          close: async () => {
-            closed += 1;
-          },
-        };
+      launch: async (launchOptions: Record<string, unknown>) => {
+        const failure = options.onLaunch?.(launchOptions, launches.length);
+        launches.push(launchOptions);
+        if (failure) throw failure;
+        return browser;
+      },
+    },
+    firefox: {
+      launch: async (launchOptions: Record<string, unknown>) => {
+        const failure = options.onLaunch?.(launchOptions, launches.length);
+        launches.push(launchOptions);
+        if (failure) throw failure;
+        return browser;
+      },
+    },
+    webkit: {
+      launch: async (launchOptions: Record<string, unknown>) => {
+        const failure = options.onLaunch?.(launchOptions, launches.length);
+        launches.push(launchOptions);
+        if (failure) throw failure;
+        return browser;
       },
     },
   };
@@ -191,6 +309,19 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }) {
     typed,
     pressed,
     fills,
+    moves,
+    wheels,
+    navigations,
+    touchEvents,
+    cdpCreations,
+    pageList,
+    addPage: (url: string) => {
+      const page = makePage(contexts[contexts.length - 1] ?? {});
+      page.url = () => url;
+      lastOwnPages.push(page);
+      pageList.push(page);
+      return page;
+    },
     closed: () => closed,
   };
 }
@@ -280,6 +411,21 @@ describe('Playwright browser debug service', () => {
 });
 
 describe('browser debug DOM inspection', () => {
+  it('retries transient navigation execution-context loss during inspect', async () => {
+    const fixture = fakeDom();
+    fixture.body.append(new FakeElement('BUTTON', { text: 'Recover', rect: box(10, 10, 80, 24) }));
+    const h = harness(
+      { doc: fixture.doc, win: fixture.win },
+      { evaluateErrorOnce: 'Execution context was destroyed, most likely because of a navigation.' },
+    );
+    const id = await openId(h);
+    const snapshot = await h.service.inspect({ session_id: id });
+    expect(snapshot.title).toBe('Fixture');
+    expect((snapshot.elements as Array<{ name: string }>).some((element) => element.name === 'Recover')).toBe(
+      true,
+    );
+    expect(h.evaluated.filter((fn) => fn === collectDebugDomSnapshot)).toHaveLength(1);
+  });
   it('collects visible controls with a real ancestor hierarchy, refs and identity metadata', () => {
     const fixture = fakeDom();
     const { body, doc, win } = fixture;
@@ -620,10 +766,12 @@ describe('browser debug input dispatch', () => {
   it('dispatches real clicks, keyboard input and ref fills to the debug page', async () => {
     const h = harness();
     const id = await openId(h);
-    expect(await h.service.act({ session_id: id, action: 'click', x: 12, y: 34 })).toEqual({
+    expect(await h.service.act({ session_id: id, action: 'click', x: 12, y: 34 })).toMatchObject({
       session_id: id,
       applied: true,
       action: 'click',
+      page_id: 'page-1',
+      url: 'about:blank',
     });
     await h.service.act({ session_id: id, action: 'type', text: 'hello' });
     await h.service.act({ session_id: id, action: 'type', text: 'world', ref: 'wref-3' });
@@ -675,5 +823,374 @@ describe('browser debug input dispatch', () => {
     expect(h.typed).toEqual([]);
     expect(h.pressed).toEqual([]);
     expect(h.fills).toEqual([]);
+  });
+});
+
+describe('browser debug DOM noise filtering', () => {
+  it('keeps real controls when descendants inherit pointer and decorative SVG icons no longer exhaust the budget', () => {
+    const { body, doc, win } = fakeDom();
+    for (let i = 0; i < 120; i += 1) {
+      const x = (i % 10) * 100;
+      const y = Math.floor(i / 10) * 30;
+      // 链接自身与内部 span/svg/path 的 computed cursor 都是 pointer：
+      // 只有链接是独立控件，后代只是继承样式的图标/文本。
+      const link = new FakeElement('A', {
+        text: `Item ${i}`,
+        rect: box(x, y, 92, 24),
+        style: { cursor: 'pointer' },
+      });
+      const label = new FakeElement('SPAN', {
+        text: `Item ${i}`,
+        rect: box(x, y, 70, 24),
+        style: { cursor: 'pointer' },
+      });
+      const icon = new FakeElement('svg', {
+        rect: box(x + 74, y, 16, 16),
+        style: { cursor: 'pointer' },
+      });
+      const path = new FakeElement('path', {
+        rect: box(x + 76, y + 2, 12, 12),
+        style: { cursor: 'pointer' },
+      });
+      icon.append(path);
+      link.append(label, icon);
+      body.append(link);
+    }
+    // 非原生标签但自身设置了 pointer 的登录按钮仍是可点击控件；其子 span 为继承样式。
+    const login = new FakeElement('DIV', {
+      text: '立即登录',
+      rect: box(0, 400, 80, 24),
+      style: { cursor: 'pointer' },
+    });
+    const loginLabel = new FakeElement('SPAN', {
+      text: '立即登录',
+      rect: box(0, 400, 80, 24),
+      style: { cursor: 'pointer' },
+    });
+    login.append(loginLabel);
+    body.append(login);
+    // 真实页面中位于文档较后位置的真实按钮（例如哔哩哔哩“换一换”）不能被噪声挤出预算。
+    const swap = new FakeElement('BUTTON', { text: '换一换', rect: box(1200, 300, 40, 80) });
+    body.append(swap);
+
+    const snapshot = collectDebugDomSnapshot({ doc, win });
+    const names = snapshot.elements.map((element) => element.name);
+    expect(snapshot.total_elements).toBe(122);
+    expect(snapshot.truncated).toBe(false);
+    expect(names).toContain('换一换');
+    expect(names).toContain('立即登录');
+    expect(names).toContain('Item 0');
+    expect(names.filter((name) => name === 'Item 0')).toHaveLength(1);
+    const swapElement = snapshot.elements.find((element) => element.name === '换一换')!;
+    expect(swapElement).toMatchObject({ role: 'button', clickable: true, read_only: false });
+    expect(swap.getAttribute('data-dsh-autotest-ref')).toBe(swapElement.ref);
+    expect(snapshot.nodes.some((node) => ['svg', 'path', 'span'].includes(node.role))).toBe(false);
+  });
+});
+
+describe('browser debug scroll and swipe input', () => {
+  it('dispatches wheel scrolling and rejects zero, oversized or out-of-viewport scrolls', async () => {
+    const h = harness();
+    const id = await openId(h);
+    const result = await h.service.act({
+      session_id: id,
+      action: 'scroll',
+      x: 100,
+      y: 200,
+      delta_x: 10,
+      delta_y: 120,
+    });
+    expect(result).toMatchObject({ session_id: id, applied: true, action: 'scroll', page_id: 'page-1' });
+    expect(h.moves).toEqual([[100, 200]]);
+    expect(h.wheels).toEqual([[100, 200, 10, 120]]);
+    await expect(
+      h.service.act({ session_id: id, action: 'scroll', x: 100, y: 200, delta_x: 0, delta_y: 0 }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/delta_y' } } });
+    await expect(
+      h.service.act({ session_id: id, action: 'scroll', x: 100, y: 200, delta_y: 4001 }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/delta_y' } } });
+    await expect(
+      h.service.act({ session_id: id, action: 'scroll', x: 100, y: 200, delta_x: Number.NaN, delta_y: 5 }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/delta_x' } } });
+    await expect(
+      h.service.act({ session_id: id, action: 'scroll', x: 5000, y: 200, delta_y: 5 }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/x' } } });
+    expect(h.wheels).toHaveLength(1);
+  });
+
+  it('maps desktop drag-swipe to wheel scrolling in the drag direction', async () => {
+    const h = harness();
+    const id = await openId(h);
+    const result = await h.service.act({
+      session_id: id,
+      action: 'swipe',
+      from_x: 300,
+      from_y: 500,
+      to_x: 300,
+      to_y: 200,
+      duration_ms: 120,
+    });
+    expect(result).toMatchObject({ applied: true, action: 'swipe' });
+    expect(h.moves).toEqual([[300, 200]]);
+    expect(h.wheels).toEqual([[300, 200, 0, 300]]);
+    expect(h.touchEvents).toEqual([]);
+    // 原地滑动不产生滚动；非法持续时间与越界坐标在派发前拒绝。
+    await h.service.act({
+      session_id: id,
+      action: 'swipe',
+      from_x: 300,
+      from_y: 200,
+      to_x: 300,
+      to_y: 200,
+    });
+    expect(h.wheels).toHaveLength(1);
+    await expect(
+      h.service.act({
+        session_id: id,
+        action: 'swipe',
+        from_x: 300,
+        from_y: 500,
+        to_x: 300,
+        to_y: 200,
+        duration_ms: 10,
+      }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/duration_ms' } } });
+    await expect(
+      h.service.act({ session_id: id, action: 'swipe', from_x: 300, from_y: 500, to_x: 1300, to_y: 200 }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/to_x' } } });
+  });
+
+  it('uses real CDP touch events for touch-emulated mobile pages and reuses the CDP session', async () => {
+    const h = harness(undefined, { withCdp: true });
+    const opened = await h.service.open('explorer:p', { device: 'iPhone 13' });
+    const id = String(opened.session_id);
+    const result = await h.service.act({
+      session_id: id,
+      action: 'swipe',
+      from_x: 200,
+      from_y: 500,
+      to_x: 200,
+      to_y: 200,
+      duration_ms: 80,
+    });
+    expect(result).toMatchObject({ applied: true, action: 'swipe' });
+    const types = h.touchEvents.map((event) =>
+      event.method === 'Input.dispatchTouchEvent' ? event.type : event.method,
+    );
+    expect(types[0]).toBe('touchStart');
+    expect(types[types.length - 1]).toBe('touchEnd');
+    expect(types.filter((type) => type === 'touchMove').length).toBeGreaterThanOrEqual(4);
+    expect(h.touchEvents[0]).toMatchObject({ touchPoints: [{ x: 200, y: 500 }] });
+    expect(h.wheels).toEqual([]);
+    expect(h.cdpCreations).toHaveLength(1);
+    await h.service.act({
+      session_id: id,
+      action: 'swipe',
+      from_x: 200,
+      from_y: 300,
+      to_x: 200,
+      to_y: 500,
+      duration_ms: 50,
+    });
+    expect(h.cdpCreations).toHaveLength(1);
+  });
+});
+
+describe('browser debug navigation and page tabs', () => {
+  it('opens with commit-level navigation and preserves the session when initial navigation times out', async () => {
+    const ok = harness();
+    const opened = await ok.service.open('explorer:p', { url: 'https://example.com/' });
+    expect(opened).toMatchObject({
+      url: 'https://example.com/',
+      navigation_status: 'completed',
+      page_id: 'page-1',
+      pages: [{ page_id: 'page-1', url: 'https://example.com/', active: true }],
+    });
+    expect(ok.navigations).toEqual([{ kind: 'goto', url: 'https://example.com/' }]);
+
+    const slow = harness(undefined, {
+      gotoError: () => {
+        const error = new Error('page.goto: Timeout 15000ms exceeded.');
+        error.name = 'TimeoutError';
+        return error;
+      },
+    });
+    const timedOut = await slow.service.open('explorer:p', { url: 'https://slow.example/' });
+    expect(timedOut).toMatchObject({ navigation_status: 'timeout', page_id: 'page-1' });
+    expect(slow.closed()).toBe(0);
+    const status = slow.service.status() as { sessions: unknown[] };
+    expect(status.sessions).toHaveLength(1);
+  });
+
+  it('supports goto/back/forward/reload with validation and non-fatal timeout status', async () => {
+    const h = harness();
+    const id = await openId(h);
+    let result = await h.service.navigate({ session_id: id, op: 'goto', url: 'https://example.test/a' });
+    expect(result).toMatchObject({
+      applied: true,
+      op: 'goto',
+      navigation_status: 'completed',
+      page_id: 'page-1',
+      url: 'https://example.test/a',
+    });
+    result = await h.service.navigate({ session_id: id, op: 'back' });
+    expect(result).toMatchObject({ navigation_status: 'completed', url: 'https://example.test/previous' });
+    result = await h.service.navigate({ session_id: id, op: 'forward' });
+    expect(result).toMatchObject({ navigation_status: 'completed', url: 'https://example.test/next' });
+    result = await h.service.navigate({ session_id: id, op: 'reload' });
+    expect(result).toMatchObject({ navigation_status: 'completed', url: 'https://example.test/next' });
+    expect(h.navigations.map((item) => item.kind)).toEqual(['goto', 'back', 'forward', 'reload']);
+
+    await expect(
+      h.service.navigate({ session_id: id, op: 'goto', url: 'file:///etc/passwd' }),
+    ).rejects.toMatchObject({
+      safe: { details: { pointer: '/url' } },
+    });
+    await expect(h.service.navigate({ session_id: id, op: 'goto' })).rejects.toMatchObject({
+      safe: { details: { pointer: '/url' } },
+    });
+    await expect(
+      h.service.navigate({ session_id: id, op: 'back', url: 'https://example.test/' }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/url' } } });
+    await expect(h.service.navigate({ session_id: id, op: 'switch_page' })).rejects.toMatchObject({
+      safe: { details: { pointer: '/page_id' } },
+    });
+    await expect(
+      h.service.navigate({ session_id: id, op: 'switch_page', page_id: 'page-99' }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/page_id' } } });
+    await expect(h.service.navigate({ session_id: id, op: 'home' })).rejects.toMatchObject({
+      safe: { details: { pointer: '/op' } },
+    });
+    await expect(
+      h.service.navigate({ session_id: id, op: 'reload', command: 'calc.exe' }),
+    ).rejects.toMatchObject({ safe: { details: { pointer: '/command' } } });
+
+    const slow = harness(undefined, {
+      gotoError: () => {
+        const error = new Error('page.goto: Timeout 15000ms exceeded.');
+        error.name = 'TimeoutError';
+        return error;
+      },
+    });
+    const slowId = await openId(slow);
+    await expect(
+      slow.service.navigate({ session_id: slowId, op: 'goto', url: 'https://slow.example/' }),
+    ).resolves.toMatchObject({ applied: true, navigation_status: 'timeout' });
+  });
+
+  it('switches between open tabs and follows a single popup opened by a click', async () => {
+    const h = harness();
+    const id = await openId(h);
+    h.addPage('https://example.test/two');
+    const switched = await h.service.navigate({ session_id: id, op: 'switch_page', page_id: 'page-2' });
+    expect(switched).toMatchObject({
+      applied: true,
+      op: 'switch_page',
+      page_id: 'page-2',
+      url: 'https://example.test/two',
+    });
+    expect(switched.pages).toEqual([
+      { page_id: 'page-1', url: 'about:blank', active: false },
+      { page_id: 'page-2', url: 'https://example.test/two', active: true },
+    ]);
+    // 切回旧标签同样生效。
+    const back = await h.service.navigate({ session_id: id, op: 'switch_page', page_id: 'page-1' });
+    expect(back).toMatchObject({ page_id: 'page-1', url: 'about:blank' });
+
+    let added = false;
+    let target: ReturnType<typeof harness> | null = null;
+    const popup = harness(undefined, {
+      onClick: () => {
+        if (added) return;
+        added = true;
+        target?.addPage('https://example.test/popup');
+      },
+    });
+    target = popup;
+    const popupId = await openId(popup);
+    const clicked = await popup.service.act({ session_id: popupId, action: 'click', x: 10, y: 20 });
+    expect(clicked).toMatchObject({
+      applied: true,
+      page_id: 'page-2',
+      url: 'https://example.test/popup',
+    });
+    expect(clicked.pages).toEqual([
+      { page_id: 'page-1', url: 'about:blank', active: false },
+      { page_id: 'page-2', url: 'https://example.test/popup', active: true },
+    ]);
+  });
+});
+
+describe('browser debug launch diagnostics and fallback', () => {
+  it('falls back to an installed Chrome channel when bundled Chromium executable is missing', async () => {
+    const h = harness(undefined, {
+      onLaunch: (options) =>
+        options.channel === undefined && options.browser === 'chromium'
+          ? new Error("browserType.launch: Executable doesn't exist at C:\\missing\\chrome.exe")
+          : null,
+    });
+    const opened = await h.service.open('explorer:p', {});
+    expect(opened.browser).toBe('chrome');
+    expect(h.launches).toEqual([
+      { headless: false, browser: 'chromium' },
+      { headless: false, channel: 'chrome' },
+    ]);
+  });
+
+  it('reports an actionable executable_missing error without leaking raw paths', async () => {
+    const h = harness(undefined, {
+      onLaunch: () => new Error("browserType.launch: Executable doesn't exist at C:\\secret\\chrome.exe"),
+    });
+    let caught: unknown;
+    try {
+      await h.service.open('explorer:p', {});
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({
+      safe: {
+        code: 'ADAPTER_UNAVAILABLE',
+        retryable: false,
+        details: { reason: 'browser_debug_launch_failed', cause: 'executable_missing', browser: 'chromium' },
+        hint: expect.stringContaining('npx playwright install chromium'),
+      },
+    });
+    expect(JSON.stringify((caught as { safe: unknown }).safe)).not.toContain('secret');
+    expect(h.launches).toEqual([
+      { headless: false, browser: 'chromium' },
+      { headless: false, channel: 'chrome' },
+      { headless: false, channel: 'msedge' },
+    ]);
+  });
+
+  it('does not silently replace an explicitly requested browser and classifies launch timeout', async () => {
+    const generic = harness(undefined, {
+      onLaunch: () => new Error('Target page, context or browser has been closed'),
+    });
+    await expect(generic.service.open('explorer:p', { browser: 'firefox' })).rejects.toMatchObject({
+      safe: {
+        code: 'ADAPTER_UNAVAILABLE',
+        message: '无法打开远程调试浏览器',
+        details: { reason: 'browser_debug_launch_failed', cause: 'launch_failed', browser: 'firefox' },
+      },
+    });
+    expect(generic.launches).toEqual([{ headless: false }]);
+
+    const timeout = harness(undefined, {
+      onLaunch: () => {
+        const error = new Error('browserType.launch: Timeout 30000ms exceeded.');
+        error.name = 'TimeoutError';
+        return error;
+      },
+    });
+    await expect(timeout.service.open('explorer:p', {})).rejects.toMatchObject({
+      safe: {
+        code: 'ADAPTER_UNAVAILABLE',
+        retryable: true,
+        message: '启动调试浏览器超时',
+        details: { cause: 'launch_timeout' },
+      },
+    });
+    expect(timeout.launches).toEqual([{ headless: false, browser: 'chromium' }]);
   });
 });

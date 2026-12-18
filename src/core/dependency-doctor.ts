@@ -6,6 +6,7 @@ import path from 'node:path';
 import process from 'node:process';
 import type { ResolvedConfig } from '../contracts/config.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
+import { resolvePlaywrightEntry } from './playwright-loader.js';
 
 export type DoctorStatus = 'pass' | 'warn' | 'fail';
 
@@ -64,6 +65,9 @@ export function nodeVersionAtLeast(version: string, minimum: readonly number[] =
 }
 
 function defaultModuleResolver(name: string): boolean {
+  // Playwright 作为可选 peer 可能装在 DSH profile、全局目录或 link 的工作区，
+  // 使用与运行时相同的多锚点解析，避免 doctor 与真实加载结论不一致。
+  if (name === 'playwright') return resolvePlaywrightEntry() !== null;
   try {
     createRequire(import.meta.url).resolve(name);
     return true;

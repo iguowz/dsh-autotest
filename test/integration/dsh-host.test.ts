@@ -164,7 +164,7 @@ describe('DSH Host plugin apply and optional credential bridge', () => {
       while (routes.size < 43 && Date.now() < deadline) {
         await new Promise<void>((resolve) => setTimeout(resolve, 20));
       }
-      expect(routes.size).toBe(52);
+      expect(routes.size).toBe(53);
       expect(routes.has('/api/automation/explorer/connect')).toBe(true);
       expect(routes.has('/api/automation/explorer/artifact')).toBe(true);
       expect(routes.has('/api/automation/explorer/preview/stream')).toBe(true);
@@ -172,6 +172,7 @@ describe('DSH Host plugin apply and optional credential bridge', () => {
       expect(routes.has('/api/automation/explorer/case-library/save')).toBe(true);
       expect(routes.has('/api/automation/explorer/terminal/exec')).toBe(true);
       expect(routes.has('/api/automation/explorer/device/connect')).toBe(true);
+      expect(routes.has('/api/automation/explorer/browser/debug/navigate')).toBe(true);
       expect(routes.has('/api/automation/explorer/device/performance')).toBe(true);
       expect(routes.has('/api/automation/explorer/settings/model')).toBe(true);
       expect(routes.has('/api/automation/explorer/tasks/list')).toBe(true);

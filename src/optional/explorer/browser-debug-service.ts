@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { loadPlaywrightModule } from '../../core/playwright-loader.js';
 import { AutomationError } from '../../contracts/errors.js';
 import type { RuntimeCore } from '../../core/runtime-core.js';
 interface DebugSession {
@@ -223,6 +224,33 @@ export function collectDebugDomSnapshot(input?: {
     'IFRAME',
     'IMG',
   ]);
+  // 这些标签只负责绘制或排版，不承载可操作语义；无显式语义时不应占用
+  // 元素预算，否则图标内部的 svg/path 会挤掉真正的按钮（如“换一换”）。
+  const DECORATIVE_TAGS = new Set([
+    'SVG',
+    'PATH',
+    'CIRCLE',
+    'ELLIPSE',
+    'RECT',
+    'LINE',
+    'POLYGON',
+    'POLYLINE',
+    'G',
+    'DEFS',
+    'USE',
+    'SYMBOL',
+    'CLIPPATH',
+    'LINEARGRADIENT',
+    'RADIALGRADIENT',
+    'STOP',
+    'FILTER',
+    'MASK',
+    'BR',
+    'HR',
+    'WBR',
+    'SOURCE',
+    'TRACK',
+  ]);
   const ROLE_BY_TAG: Record<string, string> = {
     A: 'link',
     BUTTON: 'button',
@@ -308,6 +336,23 @@ export function collectDebugDomSnapshot(input?: {
     const el = all[i];
     if (el !== undefined && el !== doc.body) scan.push(el);
   }
+  // 缓存已计算的 cursor：子节点继承祖先的 pointer 是常见现象（如按钮内的 span/svg），
+  // 若把继承值当作独立可点击信号，会生成大量重复候选并耗尽元素预算。
+  const cursorCache = new Map<DebugDomElementLike, string>();
+  const interactiveElements = new Set<DebugDomElementLike>();
+  const cursorOf = (el: DebugDomElementLike): string => {
+    const known = cursorCache.get(el);
+    if (known !== undefined) return known;
+    let cursor: string;
+    try {
+      cursor = String(win.getComputedStyle(el).cursor ?? '');
+    } catch {
+      // 已脱离文档的节点可能无法读取样式；按无 pointer 处理，避免误判可点击。
+      cursor = '';
+    }
+    cursorCache.set(el, cursor);
+    return cursor;
+  };
   for (const el of scan) {
     const tag = String(el.tagName ?? '').toUpperCase();
     if (SKIP_TAGS.has(tag)) continue;
@@ -317,34 +362,71 @@ export function collectDebugDomSnapshot(input?: {
       if (rect.right <= 0 || rect.bottom <= 0 || rect.left >= win.innerWidth || rect.top >= win.innerHeight)
         continue;
     }
+    const rawRole = (el.getAttribute('role') ?? '').trim().toLowerCase();
+    // presentation/none 只是移除语义，不代表这里有可用的语义控件。
+    const explicitRole = rawRole === 'presentation' || rawRole === 'none' ? '' : rawRole;
+    const inputType = tag === 'INPUT' ? (el.getAttribute('type') ?? 'text').trim().toLowerCase() : '';
+    const ariaLabel = collapse(el.getAttribute('aria-label'));
+    const title = collapse(el.getAttribute('title'));
+    const domId = (el.getAttribute('id') ?? '').trim();
+    const testId = (el.getAttribute('data-testid') ?? '').trim();
+    const interactiveTag = INTERACTIVE_TAGS.has(tag);
+    const interactiveRole = INTERACTIVE_ROLES.has(explicitRole);
+    const primaryInteractive =
+      interactiveTag ||
+      interactiveRole ||
+      typeof el.onclick === 'function' ||
+      el.getAttribute('tabindex') !== null;
+    // 纯装饰性 SVG/path 等既无交互语义也无标识时不建立记录；它们不进入元素列表，
+    // 若其子节点被收集，路径仍沿真实 parentElement 生成，不受影响。
+    if (
+      DECORATIVE_TAGS.has(tag) &&
+      !primaryInteractive &&
+      explicitRole === '' &&
+      ariaLabel === '' &&
+      title === '' &&
+      domId === '' &&
+      testId === ''
+    ) {
+      continue;
+    }
     const style = win.getComputedStyle(el);
     if (el !== doc.body) {
       if (style.visibility === 'hidden' || style.display === 'none') continue;
       if (style.opacity !== undefined && style.opacity !== '' && Number(style.opacity) <= 0) continue;
     }
-    const rawRole = (el.getAttribute('role') ?? '').trim().toLowerCase();
-    // presentation/none 只是移除语义，不代表这里有可用的语义控件。
-    const explicitRole = rawRole === 'presentation' || rawRole === 'none' ? '' : rawRole;
-    const inputType = tag === 'INPUT' ? (el.getAttribute('type') ?? 'text').trim().toLowerCase() : '';
+    const cursor = String(style.cursor ?? '');
+    cursorCache.set(el, cursor);
+    if (primaryInteractive) interactiveElements.add(el);
     const tagRole =
       tag === 'INPUT'
         ? (INPUT_ROLE_BY_TYPE[inputType] ?? 'textbox')
         : (ROLE_BY_TAG[tag] ?? tag.toLowerCase());
     const role = explicitRole !== '' ? explicitRole : tagRole;
-    const ariaLabel = collapse(el.getAttribute('aria-label'));
-    const title = collapse(el.getAttribute('title'));
     const disabled =
       el.disabled === true || el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
     const readOnlyControl =
       el.readOnly === true || el.hasAttribute('readonly') || el.getAttribute('aria-readonly') === 'true';
-    const interactiveTag = INTERACTIVE_TAGS.has(tag);
-    const interactiveRole = INTERACTIVE_ROLES.has(explicitRole);
+    // 祖先先于后代扫描，interactiveElements 已包含先前遇到的交互控件；位于其内部时
+    // 仅保留自身具备交互语义的节点，避免把图标/文本子节点重复列为控件。
+    let insideInteractive = false;
+    if (el !== doc.body) {
+      let ancestor: DebugDomElementLike | null = el.parentElement;
+      let guard = 0;
+      while (ancestor !== null && guard < 512) {
+        if (interactiveElements.has(ancestor)) {
+          insideInteractive = true;
+          break;
+        }
+        ancestor = ancestor.parentElement;
+        guard += 1;
+      }
+    }
+    const parentCursor = el.parentElement === null ? '' : cursorOf(el.parentElement);
+    // pointer 只有在“自身是最近设置者”时才代表独立可点击区域；继承自父级的 pointer
+    // 只是命中父按钮时的视觉反馈，不再重复计入候选。
     const clickableSignal =
-      interactiveTag ||
-      interactiveRole ||
-      style.cursor === 'pointer' ||
-      typeof el.onclick === 'function' ||
-      el.getAttribute('tabindex') !== null;
+      primaryInteractive || (!insideInteractive && cursor === 'pointer' && parentCursor !== 'pointer');
     const clickable = !disabled && clickableSignal;
     const inputable =
       !disabled &&
@@ -353,13 +435,14 @@ export function collectDebugDomSnapshot(input?: {
         tag === 'TEXTAREA' ||
         (tag === 'INPUT' && !NON_TEXT_INPUT_TYPES.has(inputType)));
     const candidate =
-      interactiveTag ||
-      interactiveRole ||
-      clickable ||
-      inputable ||
-      explicitRole !== '' ||
-      HEADING_TAGS.has(tag) ||
-      tag === 'IMG';
+      !insideInteractive &&
+      (interactiveTag ||
+        interactiveRole ||
+        clickable ||
+        inputable ||
+        explicitRole !== '' ||
+        HEADING_TAGS.has(tag) ||
+        tag === 'IMG');
     // 只为候选控件或语义容器读取 innerText；innerText 触发布局，普通布局 div
     // 不参与元素列表，也不应为了取名而付出整页文本布局的成本。
     let name = ariaLabel !== '' ? ariaLabel : title;
@@ -383,8 +466,6 @@ export function collectDebugDomSnapshot(input?: {
     if (name === '' && candidate) {
       name = collapse(typeof el.innerText === 'string' ? el.innerText : '');
     }
-    const domId = (el.getAttribute('id') ?? '').trim();
-    const testId = (el.getAttribute('data-testid') ?? '').trim();
     const structural =
       candidate ||
       explicitRole !== '' ||
@@ -629,23 +710,93 @@ export function collectDebugDomSnapshot(input?: {
  * 独立的用户可视浏览器调试会话：由用户从 Web 终端点击启动，打开浏览器不需要写租约；
  * 它只负责人工调试与投屏，不派发自动化的受控动作，也不复用/绕过引擎写租约。
  */
+/** 调试浏览器上下文中的页面标签快照；page_id 在会话生命周期内稳定。 */
+export interface DebugPageInfo {
+  page_id: string;
+  url: string;
+  active: boolean;
+}
+
+type DebugNavigationOp = 'goto' | 'back' | 'forward' | 'reload' | 'switch_page';
+type DebugNavigationStatus = 'completed' | 'timeout' | 'failed';
+
+interface DebugSession {
+  id: string;
+  browser: any;
+  context: any;
+  page: any;
+  browserName: string;
+  browserKind: string;
+  /** 会话内所有页面：page-1 为初始页，后续按打开顺序递增；不依赖数组下标保持身份稳定。 */
+  pages: Map<string, any>;
+  pageOrder: string[];
+  pageIds: Map<any, string>;
+  pageCounter: number;
+  activePageId: string;
+  url: string;
+  device: string | null;
+  viewport: { width: number; height: number };
+  hasTouch: boolean;
+  created_at: number;
+  /** 触屏滑动复用的 CDP 会话；页面切换时按 cdpPage 重新创建。 */
+  cdp?: any;
+  cdpPage?: any;
+}
+
+/**
+ * 判断启动失败原因。Playwright 的错误文本只用于分类，绝不直接回传。
+ */
+function classifyLaunchFailure(error: unknown): 'executable_missing' | 'launch_timeout' | 'launch_failed' {
+  const message = error instanceof Error ? error.message : '';
+  if (
+    /Executable doesn't exist|Looks like Playwright Test or Playwright was just installed|please run the following command to download|browserType\.launch:.*doesn't exist/i.test(
+      message,
+    )
+  ) {
+    return 'executable_missing';
+  }
+  if (/Timeout \d+ms exceeded|timeout/i.test(message)) return 'launch_timeout';
+  return 'launch_failed';
+}
+
+/** 导航超时意味着浏览器仍在后台加载，应让会话保留，由后续轮询刷新；其他错误标记 failed。 */
+function classifyNavigationFailure(error: unknown): 'timeout' | 'failed' {
+  const name = error instanceof Error ? error.name : '';
+  const message = error instanceof Error ? error.message : '';
+  if (name === 'TimeoutError' || /Timeout \d+ms exceeded|timeout/i.test(message)) return 'timeout';
+  return 'failed';
+}
+
+/** 将页面操作异常归类为安全诊断标签；原始异常文本可能含页面内容/路径，不直接外传。 */
+function classifyPageFailure(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/debug_dom_unavailable/i.test(message)) return 'document_not_ready';
+  if (
+    /Execution context was destroyed|Cannot find context with specified id|because of a navigation/i.test(
+      message,
+    )
+  )
+    return 'context_destroyed';
+  if (/Frame was detached/i.test(message)) return 'frame_detached';
+  if (/Target page, context or browser has been closed|Target closed|has been closed/i.test(message))
+    return 'target_closed';
+  return 'operation_failed';
+}
+
+/**
+ * 独立的用户可视浏览器调试会话：由用户从 Web 终端点击启动，打开浏览器不需要写租约；
+ * 它只负责人工调试与投屏，不派发自动化的受控动作，也不复用/绕过引擎写租约。
+ */
 export class BrowserDebugService {
   private readonly sessions = new Map<string, DebugSession>();
   private devicesPromise: Promise<BrowserDeviceInfo[]> | null = null;
   constructor(
     private readonly core: RuntimeCore,
-    private readonly playwrightLoader: () => Promise<any> = () => import('playwright'),
+    private readonly playwrightLoader: () => Promise<any> = () => loadPlaywrightModule(),
   ) {}
   private async playwright(): Promise<any> {
-    try {
-      return await this.playwrightLoader();
-    } catch {
-      throw new AutomationError('ADAPTER_UNAVAILABLE', 'Playwright 未安装，无法打开远程调试浏览器', {
-        retryable: false,
-        details: { reason: 'playwright_unavailable' },
-        hint: '请按环境配置的依赖指引安装 Playwright 与 Chromium',
-      });
-    }
+    // 加载器已提供安全错误与修复提示，这里不再吞掉其具体原因。
+    return await this.playwrightLoader();
   }
   async listDevices(): Promise<BrowserDeviceInfo[]> {
     this.devicesPromise ??= (async () => {
@@ -668,28 +819,202 @@ export class BrowserDebugService {
         .filter((item): item is BrowserDeviceInfo => item !== null)
         .sort((a, b) => a.name.localeCompare(b.name));
     })().catch((error) => {
+      // 失败不缓存，用户安装 Playwright 或修复环境后可立即重试。
       this.devicesPromise = null;
       throw error;
     });
     return this.devicesPromise;
   }
+
+  /** 校验自动访问/导航链接：只允许无凭据的 http/https URL。 */
+  private normalizeUrl(raw: string, pointer: string): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      throw invalid(pointer, '自动访问链接必须是合法 URL');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      throw invalid(pointer, '仅允许 http/https 链接或留空打开空白页');
+    if (parsed.username !== '' || parsed.password !== '') throw invalid(pointer, '链接不得包含凭据');
+    return parsed.toString();
+  }
+
+  /**
+   * 启动调试浏览器。默认 Chromium 缺少可执行文件时自动回退本机 Chrome/Edge；
+   * 用户显式选择浏览器通道时保持请求语义，不静默替换。
+   */
+  private async launchBrowser(pw: any, requested: string): Promise<{ browser: any; kind: string }> {
+    const launch = async (kind: string): Promise<any> => {
+      if (kind === 'chromium') return await pw.chromium.launch({ headless: false, browser: 'chromium' });
+      if (kind === 'chrome' || kind === 'msedge')
+        return await pw.chromium.launch({ headless: false, channel: kind });
+      if (kind === 'firefox') return await pw.firefox.launch({ headless: false });
+      return await pw.webkit.launch({ headless: false });
+    };
+    try {
+      return { browser: await launch(requested), kind: requested };
+    } catch (error) {
+      const cause = classifyLaunchFailure(error);
+      if (requested === 'chromium' && cause === 'executable_missing') {
+        for (const fallback of ['chrome', 'msedge']) {
+          try {
+            return { browser: await launch(fallback), kind: fallback };
+          } catch {
+            // 当前系统通道未安装或启动失败，继续尝试下一个已装通道。
+          }
+        }
+      }
+      const details: Record<string, string> = {
+        reason: 'browser_debug_launch_failed',
+        cause,
+        browser: requested,
+      };
+      if (cause === 'executable_missing') {
+        throw new AutomationError(
+          'ADAPTER_UNAVAILABLE',
+          '未找到可用的 Chromium 浏览器可执行文件，无法打开远程调试浏览器',
+          {
+            retryable: false,
+            details,
+            hint: '执行 npx playwright install chromium，或在弹窗中选择已安装的 Google Chrome / Microsoft Edge',
+            cause_code: 'browser_executable_missing',
+          },
+        );
+      }
+      throw new AutomationError(
+        'ADAPTER_UNAVAILABLE',
+        cause === 'launch_timeout' ? '启动调试浏览器超时' : '无法打开远程调试浏览器',
+        {
+          retryable: cause === 'launch_timeout',
+          details,
+          hint:
+            cause === 'launch_timeout'
+              ? '关闭冲突的浏览器窗口后重试，或改用 Google Chrome / Microsoft Edge'
+              : '确认本机允许启动可视浏览器；可改用 Google Chrome / Microsoft Edge 或重新执行 npx playwright install chromium',
+          cause_code: 'browser_launch_failed',
+        },
+      );
+    }
+  }
+
+  private async navigatePage(
+    page: any,
+    op: Exclude<DebugNavigationOp, 'switch_page'>,
+    url?: string,
+  ): Promise<DebugNavigationStatus> {
+    try {
+      // 只等待导航提交而不是完整加载：慢站点（如门户首页）仍可在轮询中继续渲染，
+      // 打开动作不会被整页 load 卡住或误报失败。
+      if (op === 'goto') await page.goto(url, { waitUntil: 'commit', timeout: 15_000 });
+      else if (op === 'back') await page.goBack({ waitUntil: 'commit', timeout: 15_000 });
+      else if (op === 'forward') await page.goForward({ waitUntil: 'commit', timeout: 15_000 });
+      else await page.reload({ waitUntil: 'commit', timeout: 15_000 });
+      return 'completed';
+    } catch (error) {
+      return classifyNavigationFailure(error);
+    }
+  }
+
+  private registerPage(session: DebugSession, page: any): string {
+    const existing = session.pageIds.get(page);
+    if (existing !== undefined) return existing;
+    session.pageCounter += 1;
+    const id = `page-${session.pageCounter}`;
+    session.pageIds.set(page, id);
+    session.pages.set(id, page);
+    session.pageOrder.push(id);
+    try {
+      page.once?.('close', () => this.removePage(session, id));
+    } catch {
+      // 测试替身或不支持事件接口的页面对象不影响其余功能。
+    }
+    return id;
+  }
+
+  private removePage(session: DebugSession, id: string): void {
+    if (!session.pages.has(id)) return;
+    session.pages.delete(id);
+    for (const [page, pageId] of [...session.pageIds.entries()]) {
+      if (pageId === id) session.pageIds.delete(page);
+    }
+    session.pageOrder = session.pageOrder.filter((item) => item !== id);
+    if (session.activePageId === id) {
+      session.activePageId = session.pageOrder[session.pageOrder.length - 1] ?? '';
+    }
+  }
+
+  /** 从 Playwright 上下文同步真实页面集合：链接新开标签会在这里登记，关闭标签会被移除。 */
+  private syncPages(session: DebugSession): void {
+    if (typeof session.context.pages !== 'function') {
+      if (session.activePageId === '') session.activePageId = session.pageOrder[0] ?? '';
+      return;
+    }
+    let live: any[];
+    try {
+      live = session.context.pages() as any[];
+    } catch {
+      live = [];
+    }
+    for (const page of live) this.registerPage(session, page);
+    for (const id of [...session.pageOrder]) {
+      const page = session.pages.get(id);
+      if (!live.includes(page)) this.removePage(session, id);
+    }
+    if (!session.pages.has(session.activePageId)) {
+      session.activePageId = session.pageOrder[session.pageOrder.length - 1] ?? '';
+    }
+  }
+
+  private pageState(session: DebugSession): { page_id: string; url: string; pages: DebugPageInfo[] } {
+    this.syncPages(session);
+    if (!session.pages.has(session.activePageId)) {
+      session.activePageId = session.pageOrder[session.pageOrder.length - 1] ?? '';
+    }
+    const pages: DebugPageInfo[] = session.pageOrder.map((id) => {
+      const page = session.pages.get(id);
+      let pageUrl: string;
+      try {
+        pageUrl = String(page?.url?.() ?? '');
+      } catch {
+        pageUrl = '';
+      }
+      return { page_id: id, url: pageUrl, active: id === session.activePageId };
+    });
+    const activePage = session.pages.get(session.activePageId);
+    let url: string;
+    try {
+      url = String(activePage?.url?.() ?? '');
+    } catch {
+      url = '';
+    }
+    if (url === '' && pages.length > 0) {
+      url = pages.find((page) => page.active)?.url ?? '';
+    }
+    return { page_id: session.activePageId, url, pages };
+  }
+
+  /** 取当前活动页面；页面被手动关闭时给出可直接处理的诊断，而不是泛化为截图失败。 */
+  private activePage(session: DebugSession): any {
+    this.syncPages(session);
+    const page = session.pages.get(session.activePageId);
+    if (page === undefined) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '调试浏览器页面已关闭，请关闭并重新打开调试浏览器', {
+        retryable: true,
+        details: { reason: 'browser_debug_page_closed' },
+        hint: '关闭并重新打开远程调试；或检查调试浏览器窗口是否被手动关闭',
+      });
+    }
+    return page;
+  }
+
   async open(principal: string, req: Record<string, unknown>): Promise<Record<string, unknown>> {
     const allowed = new Set(['url', 'device', 'viewport_width', 'viewport_height', 'browser']);
     for (const key of Object.keys(req))
       if (!allowed.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
     let url = typeof req.url === 'string' ? req.url.trim() : '';
     if (url === '') url = 'about:blank';
-    if (url !== 'about:blank') {
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        throw invalid('/url', '自动访问链接必须是合法 URL');
-      }
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
-        throw invalid('/url', '仅允许 http/https 链接或留空打开空白页');
-      if (parsed.username !== '' || parsed.password !== '') throw invalid('/url', '链接不得包含凭据');
-    }
+    if (url !== 'about:blank') url = this.normalizeUrl(url, '/url');
     const device = typeof req.device === 'string' && req.device.trim() !== '' ? req.device.trim() : null;
     const browserName =
       typeof req.browser === 'string' && req.browser.trim() !== '' ? req.browser.trim() : 'chromium';
@@ -719,78 +1044,98 @@ export class BrowserDebugService {
     }
     const pw = await this.playwright();
     let contextOptions: Record<string, unknown> = {};
+    let hasTouch = false;
     if (device !== null) {
       const descriptor = pw.devices?.[device] as Record<string, unknown> | undefined;
       if (!descriptor || typeof descriptor !== 'object')
         throw invalid('/device', `未知的 Playwright 设备机型：${device}`);
       contextOptions = { ...descriptor };
+      hasTouch = descriptor.hasTouch === true;
     }
     if (viewport !== null) contextOptions.viewport = viewport;
-    let browser: any = null;
+    const { browser, kind } = await this.launchBrowser(pw, browserName);
+    let context: any;
+    let page: any;
     try {
-      const api = browserName === 'firefox' ? pw.firefox : browserName === 'webkit' ? pw.webkit : pw.chromium;
-      if (!api || typeof api.launch !== 'function') throw new Error('browser_unavailable');
-      browser = await api.launch(
-        browserName === 'chrome' || browserName === 'msedge'
-          ? { headless: false, channel: browserName }
-          : browserName === 'chromium'
-            ? { headless: false, browser: 'chromium' }
-            : { headless: false },
-      );
-      const context = await browser.newContext(contextOptions);
-      const page = await context.newPage();
-      if (url !== 'about:blank') await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
-      const actualViewport = page.viewportSize?.() ?? viewport ?? { width: 1280, height: 720 };
-      const id = `browser-${randomUUID()}`;
-      const session: DebugSession = {
-        id,
-        browser,
-        browserName,
-        context,
-        page,
-        url,
-        device,
-        viewport: actualViewport,
-        created_at: this.core.clock.wall_now_ms(),
-      };
-      this.sessions.set(id, session);
-      this.core.logger.log('info', 'explorer.browser_debug_opened', {
-        principal,
-        device,
-        width: actualViewport.width,
-        height: actualViewport.height,
-      });
-      return {
-        session_id: id,
-        url: page.url?.() ?? url,
-        device,
-        viewport: actualViewport,
-        created_at: session.created_at,
-      };
-    } catch (error) {
+      context = await browser.newContext(contextOptions);
+      page = await context.newPage();
+    } catch {
       try {
-        await browser?.close?.();
+        await browser.close?.();
       } catch {
-        /* 启动失败尽力关闭已创建浏览器 */
+        /* 页面创建失败时尽力关闭已经启动的浏览器，避免遗留孤儿窗口 */
       }
-      throw new AutomationError('ADAPTER_UNAVAILABLE', '无法打开远程调试浏览器', {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '无法创建调试浏览器页面', {
         retryable: true,
-        details: { reason: 'browser_debug_launch_failed' },
-        cause_code: error instanceof Error ? error.name : 'unknown',
+        details: { reason: 'browser_debug_context_failed' },
+        hint: '关闭冲突的浏览器窗口后重试，或改用其他浏览器通道',
       });
     }
-  }
-  status(): Record<string, unknown> {
+    // 初始导航与浏览器启动分离：慢站点或暂时打不开的链接不销毁已启动的会话，
+    // 用户仍可进入调试面板刷新、改地址或切换页面，而不是只看通用 ADAPTER_UNAVAILABLE。
+    let navigationStatus: DebugNavigationStatus | 'not_requested' = 'not_requested';
+    if (url !== 'about:blank') navigationStatus = await this.navigatePage(page, 'goto', url);
+    const actualViewport = page.viewportSize?.() ?? viewport ?? { width: 1280, height: 720 };
+    const id = `browser-${randomUUID()}`;
+    const session: DebugSession = {
+      id,
+      browser,
+      browserName,
+      browserKind: kind,
+      context,
+      page,
+      pages: new Map(),
+      pageOrder: [],
+      pageIds: new Map(),
+      pageCounter: 0,
+      activePageId: '',
+      url,
+      device,
+      viewport: actualViewport,
+      hasTouch,
+      created_at: this.core.clock.wall_now_ms(),
+    };
+    session.activePageId = this.registerPage(session, page);
+    this.sessions.set(id, session);
+    this.syncPages(session);
+    const state = this.pageState(session);
+    this.core.logger.log('info', 'explorer.browser_debug_opened', {
+      principal,
+      device,
+      width: actualViewport.width,
+      height: actualViewport.height,
+      browser: kind,
+      navigation_status: navigationStatus,
+    });
     return {
-      sessions: [...this.sessions.values()].map((s) => ({
-        session_id: s.id,
-        url: s.page.url?.() ?? s.url,
-        device: s.device,
-        viewport: s.viewport,
-        created_at: s.created_at,
-      })),
+      session_id: id,
+      ...state,
+      url: state.url !== '' ? state.url : url,
+      device,
+      browser: kind,
+      viewport: actualViewport,
+      created_at: session.created_at,
+      navigation_status: navigationStatus,
     };
   }
+
+  status(): Record<string, unknown> {
+    return {
+      sessions: [...this.sessions.values()].map((s) => {
+        const state = this.pageState(s);
+        return {
+          session_id: s.id,
+          url: state.url,
+          device: s.device,
+          viewport: s.viewport,
+          created_at: s.created_at,
+          page_id: state.page_id,
+          pages: state.pages,
+        };
+      }),
+    };
+  }
+
   requireSession(
     req: Record<string, unknown>,
     permitted: ReadonlySet<string> = new Set(['session_id']),
@@ -807,23 +1152,57 @@ export class BrowserDebugService {
       });
     return session;
   }
+
+  /**
+   * 导航提交后旧执行上下文可能短暂失效（Execution context was destroyed）。
+   * 这类瞬时错误重试即可恢复，不应向界面返回 ADAPTER_UNAVAILABLE；真正的页面
+   * 关闭/协议失败不重试，保留明确诊断。
+   */
+  private async withNavigationRetry<T>(run: () => Promise<T>, attempts = 8): Promise<T> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        return await run();
+      } catch (error) {
+        lastError = error;
+        const message = error instanceof Error ? error.message : '';
+        // 导航刚提交时新文档可能尚未解析出 body（collector 抛 debug_dom_unavailable），
+        // 与执行上下文销毁一样属于瞬时状态，短暂重试即可拿到可操作的新 DOM。
+        const transient =
+          /Execution context was destroyed|Cannot find context with specified id|because of a navigation|Frame was detached|debug_dom_unavailable/i.test(
+            message,
+          );
+        if (!transient || attempt === attempts - 1) throw error;
+        await new Promise<void>((resolve) => setTimeout(resolve, 80 * (attempt + 1)));
+      }
+    }
+    throw lastError;
+  }
+
   async screenshot(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     const session = this.requireSession(req);
+    const page = this.activePage(session);
     try {
-      const buffer = await session.page.screenshot({ type: 'jpeg', quality: 65, timeout: 5_000 });
-      const viewport = session.page.viewportSize?.() ?? session.viewport;
+      const buffer = await this.withNavigationRetry<Buffer>(() =>
+        page.screenshot({ type: 'jpeg', quality: 65, timeout: 5_000 }),
+      );
+      const viewport = page.viewportSize?.() ?? session.viewport;
+      const state = this.pageState(session);
       return {
         session_id: session.id,
         media_type: 'image/jpeg',
         data_base64: Buffer.from(buffer).toString('base64'),
         viewport,
-        url: session.page.url?.() ?? session.url,
+        url: state.url,
+        page_id: state.page_id,
+        pages: state.pages,
         captured_at: this.core.clock.wall_now_ms(),
       };
     } catch (error) {
+      if (error instanceof AutomationError) throw error;
       throw new AutomationError('ADAPTER_UNAVAILABLE', '浏览器投屏截图失败，浏览器可能已关闭', {
         retryable: true,
-        details: { reason: 'browser_debug_capture_failed' },
+        details: { reason: 'browser_debug_capture_failed', cause: classifyPageFailure(error) },
         cause_code: error instanceof Error ? error.name : 'unknown',
       });
     }
@@ -831,58 +1210,253 @@ export class BrowserDebugService {
   /** 读取当前调试浏览器 DOM 的可视元素与结构树摘要；方框坐标基于实时截图 viewport。 */
   async inspect(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     const session = this.requireSession(req);
+    const page = this.activePage(session);
     try {
       // 采集函数自包含并被序列化到受控页面执行；返回的元素/树节点共享同一份
-      // 几何快照与 ref 编号，保证界面上的元素列表、结构树与方框一一对应。
-      const data = (await session.page.evaluate(collectDebugDomSnapshot)) as DebugInspectSnapshot;
-      return { session_id: session.id, ...data };
+      // 几何快照与 ref 编号，保证界面上的元素列表、树面板与方框一一对应。
+      const data = await this.withNavigationRetry(
+        () => page.evaluate(collectDebugDomSnapshot) as Promise<DebugInspectSnapshot>,
+      );
+      const state = this.pageState(session);
+      // 页面地址以 Playwright 实际活动页为准（新标签/跳转后 window.location 可能滞后一帧）；
+      // 若页面对象没有返回地址则保留 DOM 快照中的地址，避免把有效地址清空。
+      const url = state.url !== '' && state.url !== 'about:blank' ? state.url : data.url;
+      return {
+        session_id: session.id,
+        ...data,
+        url,
+        page_id: state.page_id,
+        pages: state.pages,
+      };
     } catch (error) {
+      if (error instanceof AutomationError) throw error;
       throw new AutomationError('ADAPTER_UNAVAILABLE', '读取调试浏览器页面结构失败，浏览器可能已关闭', {
         retryable: true,
-        details: { reason: 'browser_debug_inspect_failed' },
+        details: { reason: 'browser_debug_inspect_failed', cause: classifyPageFailure(error) },
         cause_code: error instanceof Error ? error.name : 'unknown',
       });
     }
   }
-  /** 向当前调试页面派发真实鼠标/键盘输入（仅调试会话，不经过自动化写租约）。 */
+
+  /**
+   * 派发滚轮滚动；Playwright 在非 Chromium 内核可能不支持 mouse.wheel，
+   * 此时回退到页面 scrollBy，保证上下滑动在全部内核可用。
+   */
+  private async dispatchWheel(page: any, x: number, y: number, dx: number, dy: number): Promise<void> {
+    if (typeof page.mouse?.wheel === 'function' && typeof page.mouse?.move === 'function') {
+      try {
+        await page.mouse.move(x, y);
+        await page.mouse.wheel(dx, dy);
+        return;
+      } catch {
+        // 当前内核/平台不支持滚轮注入，使用页面滚动 API 兜底。
+      }
+    }
+    await page.evaluate(
+      (delta: { dx: number; dy: number }) => {
+        const scope = globalThis as unknown as { scrollBy?: (x: number, y: number) => void };
+        if (typeof scope.scrollBy === 'function') scope.scrollBy(delta.dx, delta.dy);
+      },
+      { dx, dy },
+    );
+  }
+
+  /** 触屏仿真设备用真实触摸事件滑动（Chromium CDP）；分步移动使滚动/下拉刷新行为接近手指。 */
+  private async dispatchTouchSwipe(
+    session: DebugSession,
+    page: any,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    duration: number,
+  ): Promise<void> {
+    if (session.cdp === undefined || session.cdpPage !== page) {
+      session.cdp = await session.context.newCDPSession(page);
+      session.cdpPage = page;
+    }
+    const steps = Math.max(4, Math.min(24, Math.round(duration / 16)));
+    const points = (x: number, y: number): Array<Record<string, number>> => [
+      { x: Math.round(x), y: Math.round(y), id: 1, radiusX: 1, radiusY: 1, force: 1 },
+    ];
+    const client = session.cdp;
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: points(from.x, from.y),
+    });
+    let ended = false;
+    try {
+      for (let step = 1; step <= steps; step += 1) {
+        const ratio = step / steps;
+        await client.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: points(from.x + (to.x - from.x) * ratio, from.y + (to.y - from.y) * ratio),
+        });
+        await new Promise<void>((resolve) => setTimeout(resolve, Math.max(4, Math.round(duration / steps))));
+      }
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      ended = true;
+    } finally {
+      if (!ended) {
+        try {
+          await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        } catch {
+          // 清理触摸状态失败时不覆盖原始的派发错误。
+        }
+      }
+    }
+  }
+
+  private viewportPoint(
+    req: Record<string, unknown>,
+    xKey: string,
+    yKey: string,
+    viewport: { width: number; height: number },
+    label: string,
+  ): { x: number; y: number } {
+    const x = req[xKey];
+    const y = req[yKey];
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
+      throw invalid(`/${xKey}`, `${label}需要有效坐标`);
+    // 视口像素范围是 [0, width) × [0, height)，右/下边界本身已不可点击。
+    if (x < 0 || y < 0 || x >= viewport.width || y >= viewport.height)
+      throw invalid(`/${xKey}`, `${label}坐标超出当前页面视口`);
+    return { x, y };
+  }
+
+  /**
+   * 点击链接可能在新标签打开页面（target=_blank）：动作后等待短暂事件循环并同步
+   * 上下文页面列表，若恰好新增一个标签则自动切换，避免画面停留在旧页面。
+   */
+  private async activateNewPopup(session: DebugSession, beforeIds: string[]): Promise<void> {
+    try {
+      if (typeof session.page?.waitForTimeout === 'function') await session.page.waitForTimeout(120);
+    } catch {
+      // 页面在点击后已关闭时无法等待，直接同步剩余页面即可。
+    }
+    this.syncPages(session);
+    const before = new Set(beforeIds);
+    const fresh = session.pageOrder.filter((id) => !before.has(id));
+    if (fresh.length !== 1) return;
+    const id = fresh[0]!;
+    session.activePageId = id;
+    const page = session.pages.get(id);
+    try {
+      if (typeof page?.waitForLoadState === 'function')
+        await page.waitForLoadState('domcontentloaded', { timeout: 4_000 });
+    } catch {
+      // 新页面加载较慢时保持切换，由客户端轮询继续刷新。
+    }
+  }
+
+  /** 向当前调试页面派发真实鼠标/键盘/滚轮/滑动输入（仅调试会话，不经过自动化写租约）。 */
   async act(req: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const permitted = new Set(['session_id', 'action', 'x', 'y', 'text', 'key', 'ref']);
-    for (const key of Object.keys(req))
-      if (!permitted.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
+    const permitted = new Set([
+      'session_id',
+      'action',
+      'x',
+      'y',
+      'text',
+      'key',
+      'ref',
+      'delta_x',
+      'delta_y',
+      'from_x',
+      'from_y',
+      'to_x',
+      'to_y',
+      'duration_ms',
+    ]);
     const session = this.requireSession(req, permitted);
     const action = req.action;
-    if (action !== 'click' && action !== 'type' && action !== 'press')
-      throw invalid('/action', 'action 仅支持 click/type/press');
+    if (
+      action !== 'click' &&
+      action !== 'type' &&
+      action !== 'press' &&
+      action !== 'scroll' &&
+      action !== 'swipe'
+    )
+      throw invalid('/action', 'action 仅支持 click/type/press/scroll/swipe');
+    const page = this.activePage(session);
+    const vp = page.viewportSize?.() ?? session.viewport;
+    const beforeIds = session.pageOrder.slice();
     try {
       if (action === 'click') {
-        const x = req.x;
-        const y = req.y;
-        if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y))
-          throw invalid('/x', 'click 需要有效坐标');
-        const vp = session.page.viewportSize?.() ?? session.viewport;
-        // 视口像素范围是 [0, width) × [0, height)，右/下边界本身已不可点击。
-        if (x < 0 || y < 0 || x >= vp.width || y >= vp.height)
-          throw invalid('/x', '点击坐标超出当前页面视口');
-        await session.page.mouse.click(x, y);
+        const point = this.viewportPoint(req, 'x', 'y', vp, '点击');
+        await page.mouse.click(point.x, point.y);
+      } else if (action === 'scroll') {
+        const point = this.viewportPoint(req, 'x', 'y', vp, '滚动');
+        const rawDx = req.delta_x ?? 0;
+        const rawDy = req.delta_y ?? 0;
+        if (
+          typeof rawDx !== 'number' ||
+          typeof rawDy !== 'number' ||
+          !Number.isFinite(rawDx) ||
+          !Number.isFinite(rawDy)
+        )
+          throw invalid('/delta_x', 'scroll 需要有限的 delta_x/delta_y');
+        if (rawDx === 0 && rawDy === 0) throw invalid('/delta_y', 'scroll 至少需要一个非零滚动量');
+        if (Math.abs(rawDx) > 4_000 || Math.abs(rawDy) > 4_000)
+          throw invalid('/delta_y', '单次滚动量过大，请拆分滚动');
+        await this.dispatchWheel(page, point.x, point.y, rawDx, rawDy);
+      } else if (action === 'swipe') {
+        const from = this.viewportPoint(req, 'from_x', 'from_y', vp, '滑动起点');
+        const toPoint = this.viewportPoint(req, 'to_x', 'to_y', vp, '滑动终点');
+        const rawDuration = req.duration_ms ?? 240;
+        if (
+          typeof rawDuration !== 'number' ||
+          !Number.isFinite(rawDuration) ||
+          rawDuration < 50 ||
+          rawDuration > 3_000
+        )
+          throw invalid('/duration_ms', 'duration_ms 必须是 50..3000 的数值');
+        const duration = Math.round(rawDuration);
+        if (from.x === toPoint.x && from.y === toPoint.y)
+          return {
+            session_id: session.id,
+            applied: true,
+            action,
+            ...this.pageState(session),
+          };
+        let touched = false;
+        if (
+          session.hasTouch &&
+          (session.browserKind === 'chromium' ||
+            session.browserKind === 'chrome' ||
+            session.browserKind === 'msedge') &&
+          typeof session.context.newCDPSession === 'function'
+        ) {
+          try {
+            await this.dispatchTouchSwipe(session, page, from, toPoint, duration);
+            touched = true;
+          } catch {
+            // CDP 触摸不可用时退回滚轮位移，保证已模拟的触屏页面仍能滚动。
+          }
+        }
+        if (!touched) {
+          // 桌面页面没有触屏：把拖动位移映射为滚轮滚动量，拖动页面即滚动页面。
+          const dx = Math.max(-4_000, Math.min(4_000, Math.round(from.x - toPoint.x)));
+          const dy = Math.max(-4_000, Math.min(4_000, Math.round(from.y - toPoint.y)));
+          if (dx !== 0 || dy !== 0) await this.dispatchWheel(page, toPoint.x, toPoint.y, dx, dy);
+        }
       } else if (action === 'type') {
         if (typeof req.text !== 'string' || req.text.length === 0)
           throw invalid('/text', 'type 需要非空文本');
         if (typeof req.ref === 'string' && req.ref.length > 0) {
           if (!/^wref-\d+$/.test(req.ref)) throw invalid('/ref', '无效的调试元素 ref');
           // 调试页 DOM 可能刚被替换；限定填值等待时间，避免悬空 ref 让请求长时间挂起。
-          await session.page
+          await page
             .locator(`[data-dsh-autotest-ref="${req.ref}"]`)
             .first()
             .fill(req.text, { timeout: 5_000 });
         } else {
-          await session.page.keyboard.type(req.text);
+          await page.keyboard.type(req.text);
         }
       } else {
         if (typeof req.key !== 'string' || req.key.length === 0 || req.key.length > 32)
           throw invalid('/key', 'press 需要有效按键');
-        await session.page.keyboard.press(req.key);
+        await page.keyboard.press(req.key);
       }
-      return { session_id: session.id, applied: true, action };
+      if (action === 'click') await this.activateNewPopup(session, beforeIds);
+      return { session_id: session.id, applied: true, action, ...this.pageState(session) };
     } catch (error) {
       if (error instanceof AutomationError) throw error;
       throw new AutomationError('ADAPTER_UNAVAILABLE', '调试浏览器输入派发失败', {
@@ -892,6 +1466,48 @@ export class BrowserDebugService {
       });
     }
   }
+
+  /** 浏览器导航与页面标签切换：后退/前进/刷新/转到 URL/切换活动页。 */
+  async navigate(req: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const permitted = new Set(['session_id', 'op', 'url', 'page_id']);
+    const session = this.requireSession(req, permitted);
+    const op = req.op;
+    if (op !== 'goto' && op !== 'back' && op !== 'forward' && op !== 'reload' && op !== 'switch_page') {
+      throw invalid('/op', 'op 仅支持 goto/back/forward/reload/switch_page');
+    }
+    if (op === 'switch_page') {
+      if (typeof req.page_id !== 'string' || req.page_id.length === 0 || req.page_id.length > 64)
+        throw invalid('/page_id', '需要有效的调试页面 ID');
+      this.syncPages(session);
+      if (!session.pages.has(req.page_id)) throw invalid('/page_id', '调试页面不存在或已关闭');
+      session.activePageId = req.page_id;
+      return {
+        session_id: session.id,
+        applied: true,
+        op,
+        navigation_status: 'completed',
+        ...this.pageState(session),
+      };
+    }
+    if (req.page_id !== undefined) throw invalid('/page_id', '仅 switch_page 支持 page_id');
+    if (op !== 'goto' && req.url !== undefined) throw invalid('/url', '仅 goto 支持 url');
+    let targetUrl: string | undefined;
+    if (op === 'goto') {
+      if (typeof req.url !== 'string' || req.url.trim() === '')
+        throw invalid('/url', 'goto 需要有效的 http/https 链接');
+      targetUrl = this.normalizeUrl(req.url.trim(), '/url');
+    }
+    const page = this.activePage(session);
+    const navigationStatus = await this.navigatePage(page, op, targetUrl);
+    return {
+      session_id: session.id,
+      applied: true,
+      op,
+      navigation_status: navigationStatus,
+      ...this.pageState(session),
+    };
+  }
+
   async close(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     const session = this.requireSession(req);
     this.sessions.delete(session.id);

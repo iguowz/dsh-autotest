@@ -36,6 +36,7 @@ import { originOf, sha256, sha256Jcs } from '../../core/canonical.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
 import { imageDimensions } from '../../core/image-codec.js';
 import { Redactor } from '../../core/redactor.js';
+import { loadPlaywrightModule } from '../../core/playwright-loader.js';
 import {
   applyAffine,
   boundsWithinTolerance,
@@ -670,12 +671,9 @@ export class PlaywrightAdapter implements AdapterPort {
     this.config = options.config;
     this.browserName = options.config.targets.web.playwright.browser;
     this.host = options.host;
-    // Dynamic import only: playwright is an optional peer and must never load statically.
-    this.playwrightLoader =
-      options.playwrightLoader ??
-      (async () => {
-        return await import('playwright');
-      });
+    // Dynamic loading only: playwright is an optional peer and must never load statically.
+    // 共用多锚点加载器，使 DSH 安装副本也能找到工作区/profile/全局已安装的 Playwright。
+    this.playwrightLoader = options.playwrightLoader ?? (async () => await loadPlaywrightModule());
     let prefixSource: string;
     try {
       prefixSource = String(this.host.ids.next('s'));
