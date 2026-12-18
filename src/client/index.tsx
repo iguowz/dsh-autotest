@@ -2661,12 +2661,14 @@ class ExplorerApi {
   openBrowserDebug(body: {
     url?: string;
     device?: string;
+    browser?: string;
     viewport_width?: number;
     viewport_height?: number;
   }): Promise<{
     session_id: string;
     url: string;
     device: string | null;
+    browser: string;
     viewport: { width: number; height: number };
   }> {
     return this.call('/browser/debug/open', body, { timeout_ms: 30_000 });
@@ -3488,12 +3490,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   >([]);
   const [debugUrl, setDebugUrl] = useState('');
   const [debugDevice, setDebugDevice] = useState('');
+  const [debugBrowser, setDebugBrowser] = useState('chromium');
   const [debugWidth, setDebugWidth] = useState('');
   const [debugHeight, setDebugHeight] = useState('');
   const [debugSession, setDebugSession] = useState<{
     session_id: string;
     url: string;
     device: string | null;
+    browser: string;
     viewport: { width: number; height: number };
   } | null>(null);
   const [debugShot, setDebugShot] = useState<string | null>(null);
@@ -5878,7 +5882,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     setDebugError(null);
     void (async () => {
       try {
-        const body: { url?: string; device?: string; viewport_width?: number; viewport_height?: number } = {};
+        const body: {
+          url?: string;
+          device?: string;
+          browser?: string;
+          viewport_width?: number;
+          viewport_height?: number;
+        } = { browser: debugBrowser };
         if (debugUrl.trim() !== '') body.url = debugUrl.trim();
         if (debugDevice !== '') body.device = debugDevice;
         if (debugWidth !== '' || debugHeight !== '') {
@@ -7809,6 +7819,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
                       />
                       <div className="at-inlineActions">
+                        <select
+                          id="autotest-debug-browser"
+                          className="at-select"
+                          aria-label="Browser"
+                          value={debugBrowser}
+                          disabled={debugBusy || debugSession !== null}
+                          onChange={(event: TextControlChange) => setDebugBrowser(event.currentTarget.value)}
+                        >
+                          <option value="chromium">Chromium（默认）</option>
+                          <option value="chrome">Google Chrome</option>
+                          <option value="msedge">Microsoft Edge</option>
+                          <option value="firefox">Mozilla Firefox</option>
+                          <option value="webkit">WebKit / Safari</option>
+                        </select>
                         <select
                           id="autotest-debug-device"
                           className="at-select"

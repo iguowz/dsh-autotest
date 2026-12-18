@@ -383,8 +383,19 @@ describe('validateConfig tool_prefix and range validation', () => {
     configError({ session: { max_attach_per_target: 129 } }, '/session/max_attach_per_target');
     configError({ frame: { diff_threshold: 0.500001 } }, '/frame/diff_threshold');
     configError({ frame: { diff_threshold: -0.000001 } }, '/frame/diff_threshold');
+    for (const browser of ['chrome', 'msedge', 'firefox', 'webkit']) {
+      expect(
+        validateConfig({ targets: { web: { playwright: { browser } } } }).targets.web.playwright.browser,
+      ).toBe(browser);
+    }
     configError(
-      { targets: { web: { playwright: { browser: 'firefox' } } } },
+      { targets: { web: { playwright: { browser: 'opera' } } } },
+      '/targets/web/playwright/browser',
+    );
+    configError(
+      {
+        targets: { web: { cdp: { endpoint: 'http://127.0.0.1:9222' }, playwright: { browser: 'firefox' } } },
+      },
       '/targets/web/playwright/browser',
     );
     configError({ targets: { android: { non_ascii_input: 'ime' } } }, '/targets/android/non_ascii_input');

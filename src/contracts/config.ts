@@ -18,7 +18,7 @@ export interface ResolvedConfig {
     };
     web: {
       playwright: {
-        browser: 'chromium';
+        browser: 'chromium' | 'chrome' | 'msedge' | 'firefox' | 'webkit';
         headless: boolean;
         /** Playwright 移动设备仿真名；null 表示桌面 Chromium，非 null 时只能与 owned 启动搭配。 */
         device: string | null;

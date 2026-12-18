@@ -8,6 +8,7 @@ interface DebugSession {
   page: any;
   url: string;
   device: string | null;
+  browserName: string;
   viewport: { width: number; height: number };
   created_at: number;
 }
@@ -70,7 +71,7 @@ export class BrowserDebugService {
     return this.devicesPromise;
   }
   async open(principal: string, req: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const allowed = new Set(['url', 'device', 'viewport_width', 'viewport_height']);
+    const allowed = new Set(['url', 'device', 'viewport_width', 'viewport_height', 'browser']);
     for (const key of Object.keys(req))
       if (!allowed.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
     let url = typeof req.url === 'string' ? req.url.trim() : '';
@@ -87,6 +88,11 @@ export class BrowserDebugService {
       if (parsed.username !== '' || parsed.password !== '') throw invalid('/url', '链接不得包含凭据');
     }
     const device = typeof req.device === 'string' && req.device.trim() !== '' ? req.device.trim() : null;
+    const browserName =
+      typeof req.browser === 'string' && req.browser.trim() !== '' ? req.browser.trim() : 'chromium';
+    if (!['chromium', 'chrome', 'msedge', 'firefox', 'webkit'].includes(browserName)) {
+      throw invalid('/browser', 'browser 仅支持 chromium/chrome/msedge/firefox/webkit');
+    }
     let viewport: { width: number; height: number } | null = null;
     const hasW = req.viewport_width !== undefined;
     const hasH = req.viewport_height !== undefined;
@@ -119,7 +125,15 @@ export class BrowserDebugService {
     if (viewport !== null) contextOptions.viewport = viewport;
     let browser: any = null;
     try {
-      browser = await pw.chromium.launch({ headless: false, browser: 'chromium' });
+      const api = browserName === 'firefox' ? pw.firefox : browserName === 'webkit' ? pw.webkit : pw.chromium;
+      if (!api || typeof api.launch !== 'function') throw new Error('browser_unavailable');
+      browser = await api.launch(
+        browserName === 'chrome' || browserName === 'msedge'
+          ? { headless: false, channel: browserName }
+          : browserName === 'chromium'
+            ? { headless: false, browser: 'chromium' }
+            : { headless: false },
+      );
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
       if (url !== 'about:blank') await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20_000 });
@@ -128,6 +142,7 @@ export class BrowserDebugService {
       const session: DebugSession = {
         id,
         browser,
+        browserName,
         context,
         page,
         url,

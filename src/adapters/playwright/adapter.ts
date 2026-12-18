@@ -641,6 +641,7 @@ export class PlaywrightAdapter implements AdapterPort {
   readonly transport = 'playwright' as const;
 
   private readonly config: ResolvedConfig;
+  private readonly browserName: ResolvedConfig['targets']['web']['playwright']['browser'];
   private readonly host: HostPorts;
   private readonly playwrightLoader: () => Promise<any>;
   private readonly instancePrefix: string;
@@ -667,6 +668,7 @@ export class PlaywrightAdapter implements AdapterPort {
       throw new TypeError('PlaywrightAdapter requires { config, host }');
     }
     this.config = options.config;
+    this.browserName = options.config.targets.web.playwright.browser;
     this.host = options.host;
     // Dynamic import only: playwright is an optional peer and must never load statically.
     this.playwrightLoader =
@@ -768,10 +770,16 @@ export class PlaywrightAdapter implements AdapterPort {
     let appliedTouch = false;
     try {
       const playwright = await this.playwrightLoader();
-      const chromium = playwright?.chromium;
-      if (!chromium || typeof chromium !== 'object') {
-        throw new Error('chromium_unavailable');
-      }
+      const browserName = this.browserName;
+      const chromiumFamily =
+        browserName === 'chromium' || browserName === 'chrome' || browserName === 'msedge';
+      const browserApi =
+        browserName === 'firefox'
+          ? playwright?.firefox
+          : browserName === 'webkit'
+            ? playwright?.webkit
+            : playwright?.chromium;
+      if (!browserApi || typeof browserApi !== 'object') throw new Error('browser_unavailable');
       // 设备名在启动浏览器前解析：未知/非对象描述符直接进入 unavailable（device_unavailable），
       // 不启动一个注定无法仿真的 Chromium，也不把异常抛给 probe 调用方。
       let deviceDescriptor: Record<string, unknown> | null = null;
@@ -786,11 +794,12 @@ export class PlaywrightAdapter implements AdapterPort {
       }
       let context: any;
       if (external) {
-        if (typeof chromium.connectOverCDP !== 'function') throw new Error('chromium_unavailable');
+        if (!chromiumFamily || typeof browserApi.connectOverCDP !== 'function')
+          throw new Error('cdp_unavailable');
         if (!isCdpEndpointAllowed(endpoint)) throw new Error('invalid_cdp_endpoint');
         // connectOverCDP(endpoint): external browser is never killed; browser.close() at dispose
         // is Playwright's documented "disconnect from connected browser" operation.
-        browser = await chromium.connectOverCDP(endpoint);
+        browser = await browserApi.connectOverCDP(endpoint);
         if (this.disposed) {
           try {
             await browser.close?.();
@@ -811,11 +820,16 @@ export class PlaywrightAdapter implements AdapterPort {
         }
         this.ownedBrowser = false;
       } else {
-        if (typeof chromium.launch !== 'function') throw new Error('chromium_unavailable');
+        if (typeof browserApi.launch !== 'function') throw new Error('browser_unavailable');
         const headless = this.config.targets.web.playwright.headless;
-        // The browser field is explicit for the Chromium baseline even though launch() is
-        // already chromium-specific; Playwright ignores unknown launch options.
-        browser = await chromium.launch({ headless, browser: 'chromium' });
+        // 默认 Chromium；Chrome/Edge 使用官方 channel，Firefox/WebKit 使用各自 Playwright 引擎。
+        const launchOptions =
+          browserName === 'chromium'
+            ? { headless, browser: 'chromium' }
+            : browserName === 'chrome' || browserName === 'msedge'
+              ? { headless, channel: browserName }
+              : { headless };
+        browser = await browserApi.launch(launchOptions);
         if (this.disposed) {
           try {
             await browser.close?.();
@@ -867,7 +881,7 @@ export class PlaywrightAdapter implements AdapterPort {
       this.log('info', 'adapter.playwright.ready', {
         adapter_id: this.adapter_id,
         mode: this.ownedBrowser ? 'launch' : 'cdp',
-        browser: 'chromium',
+        browser: browserName,
         device: appliedDevice,
       });
     } catch (error) {
@@ -1079,7 +1093,7 @@ export class PlaywrightAdapter implements AdapterPort {
       const url = pageUrl(page);
       const classification = classifyTargetUrl(this.config, url);
       const scope: TargetScope = {};
-      const metadata: NonNullable<TargetDescriptor['metadata']> = { browser: 'chromium' };
+      const metadata: NonNullable<TargetDescriptor['metadata']> = { browser: this.browserName };
       // 设备名只在 owned 设备仿真时出现；桌面保持原有 { browser, url_origin } 结构不变。
       if (this.deviceName !== null) metadata.device = this.deviceName;
       // 触摸标记：owned 取设备描述符 hasTouch；external 读取页面运行时能力，失败按无触摸处理。
@@ -2789,7 +2803,9 @@ export class PlaywrightAdapter implements AdapterPort {
           const proc = this.browser.process();
           const pid = proc && Number.isInteger(proc.pid) ? proc.pid : null;
           if (pid !== null) {
-            result.owned_processes = [{ pid, name: 'chromium', state: connected ? 'running' : 'exited' }];
+            result.owned_processes = [
+              { pid, name: this.browserName, state: connected ? 'running' : 'exited' },
+            ];
           }
         }
       } catch {

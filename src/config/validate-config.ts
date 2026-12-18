@@ -326,8 +326,8 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
   a.appium_url = validateEndpoint(a.appium_url, ['targets', 'android', 'appium_url'], { allowRemote: false });
 
   const w = cfg.targets.web;
-  if (w.playwright.browser !== 'chromium')
-    fail(['targets', 'web', 'playwright', 'browser'], 'v1 仅支持 chromium');
+  if (!['chromium', 'chrome', 'msedge', 'firefox', 'webkit'].includes(w.playwright.browser))
+    fail(['targets', 'web', 'playwright', 'browser'], 'browser 仅支持 chromium/chrome/msedge/firefox/webkit');
   w.playwright.headless = bool(w.playwright.headless, ['targets', 'web', 'playwright', 'headless']);
   // null 表示桌面 Chromium；非 null 时严格限制为安全的设备名，供 devices[name] 查找。
   if (w.playwright.device !== null) {
@@ -352,6 +352,9 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
       ['targets', 'web', 'playwright', 'device'],
       'playwright device 仅支持自启动 Chromium，不能与 targets.web.cdp.endpoint 同时配置',
     );
+  }
+  if (w.cdp.endpoint !== null && !['chromium', 'chrome', 'msedge'].includes(w.playwright.browser)) {
+    fail(['targets', 'web', 'playwright', 'browser'], '仅 Chromium/Chrome/Edge 支持外部 CDP endpoint');
   }
   w.default_timeout_ms = int(w.default_timeout_ms, ['targets', 'web', 'default_timeout_ms'], 1_000, 120_000);
 
