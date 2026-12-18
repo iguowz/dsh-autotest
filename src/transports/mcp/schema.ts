@@ -189,6 +189,15 @@ const AUTOMATION_MCP_METADATA: Record<string, AutomationMcpMetadata> = {
       openWorldHint: false,
     },
   },
+  setup_dependency: {
+    title: '记录依赖许可（不代装）',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
   case: {
     title: '执行测试用例',
     annotations: {

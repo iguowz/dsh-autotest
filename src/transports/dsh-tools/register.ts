@@ -420,6 +420,60 @@ tool({
     }),
 });
 
+// 2c. auto_setup_dependency：仅记录用户许可/拒绝，不下载、不执行包管理器。
+tool({
+  name: 'setup_dependency',
+  description:
+    '记录外部依赖的用户许可决定（不安装/不下载/不启动服务）。status 查看 ADB（必需）与 Android/iOS/Harmony/浏览器推荐依赖；consent 仅在用户明确同意后调用，mode=ai 表示 AI 在插件外自行安装，mode=self 表示用户自行安装；decline 记录拒绝；clear 在用户改口后恢复待确认。',
+  parameters: {
+    action: e('操作', ['status', 'consent', 'decline', 'clear'], { required: true }),
+    dependency: e('依赖', ['adb', 'uiautodev', 'uiautomator2', 'appium', 'wda', 'playwright']),
+    mode: e('同意后的安装方式（consent 必填）', ['ai', 'self']),
+    user_confirmed: b('用户是否已明确同意/拒绝？AI 不得在未确认时传 true'),
+  },
+  output: output({ dependencies: outArr, consent: outObj }),
+  execute: (args, exec, engine) =>
+    guarded(async () => {
+      allowOnly(args, ['action', 'dependency', 'mode', 'user_confirmed']);
+      const action = args.action as string;
+      if (action === 'status') {
+        return (await engine.dependencies.status()) as unknown as Record<string, unknown>;
+      }
+      if (args.user_confirmed !== true) {
+        throw new AutomationError(
+          'INVALID_ARGUMENT',
+          '必须先向用户明确说明并取得同意；仅用户确认后传 user_confirmed=true',
+          {
+            retryable: false,
+            details: { reason: 'dependency_user_confirmation_required' },
+          },
+        );
+      }
+      const dependency = args.dependency as string | undefined;
+      if (dependency === undefined) {
+        throw new AutomationError('INVALID_ARGUMENT', '需要 dependency', {
+          retryable: false,
+          details: { pointer: '/dependency' },
+        });
+      }
+      const mode = args.mode === 'ai' || args.mode === 'self' ? args.mode : null;
+      const decision = action === 'consent' ? 'granted' : action === 'decline' ? 'declined' : 'pending';
+      if (decision === 'granted' && mode === null) {
+        throw new AutomationError('INVALID_ARGUMENT', 'consent 必须指定 mode=ai 或 mode=self', {
+          retryable: false,
+          details: { pointer: '/mode' },
+        });
+      }
+      await engine.dependencies.setConsent(
+        dependency as import('../../core/dependency-policy.js').DependencyId,
+        decision,
+        mode,
+        principalOf(exec),
+      );
+      return (await engine.dependencies.status()) as unknown as Record<string, unknown>;
+    }),
+});
+
 // 3. auto_lease
 tool({
   name: 'lease',

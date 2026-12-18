@@ -11,6 +11,13 @@ description: 使用 dsh-autotest MCP 驱动 Android、Web、WebView 或 iOS 目�
 
 ## 不可越过的责任边界
 
+0. **依赖必须先询问用户**：ADB 是全局必需依赖。`auto_targets`/`auto_case` 等返回 `ADAPTER_UNAVAILABLE`（`dependency_consent_required` / `dependency_install_required` / `dependency_declined`）时，先调用 `auto_doctor` 与 `auto_setup_dependency(action="status")` 查看缺失项、许可状态和指导。
+   - 用简洁表格告知用户：缺什么、为什么需要、属于必需还是平台推荐（Android 推荐 uiautodev/uiautomator2/Appium；iOS 推荐 uiautodev/Appium/WDA；HarmonyOS 推荐 uiautodev；浏览器推荐 Playwright），并给出三个明确选项：**允许 AI 协助安装 / 我自己安装 / 拒绝**。
+   - 用户未明确回复同意前，绝不运行任何下载、包管理器或安装命令，不调用 `consent`；安装不是插件工具的一部分，`auto_setup_dependency` 只记录许可决定，不代装。
+   - 用户同意 AI 协助：只有用户明确同意后才在插件外按官方安全指引安装，不修改无关系统配置；完成后记录 `auto_setup_dependency(action="consent", mode="ai", user_confirmed=true)`，再调用 `auto_doctor`/`auto_setup_dependency(action="status")` 验证；仍不可用就如实报告，不伪造 ready。
+   - 用户选择自行安装：记录 `mode="self"` 并只给出手动安装步骤，等待用户完成后验证。
+   - 用户拒绝：记录 `decline` 并明确说明哪些功能不可用；之后不要反复询问或绕过，仅当用户主动改口才 `clear`/重新确认。ADB 被拒绝时所有自动化功能不可用。
+
 1. **先确认目标**：只操作 `auto_targets` 返回且用户指定/授权的设备、应用或 origin；范围内操作优先。
 2. **写操作必须持租约**：`auto_act` 的 click/input/set_text/swipe 等写入先 `auto_lease(acquire)`，命令使用稳定且唯一的 `cmd_id`。租约属于当前 MCP 调用方，不借用、不伪造 `principal`。
 3. **只读不必租约**：`auto_state`、`auto_find_element`、`auto_query`、`auto_wait_stable`、`auto_evidence` 可直接执行，但仍需 `auto_attach`。

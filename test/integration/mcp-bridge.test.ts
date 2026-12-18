@@ -133,7 +133,7 @@ describe('optional MCP stdio bridge (P2)', () => {
     expect(await a.request(2, 'ping')).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
     const list = await a.request(3, 'tools/list');
     const tools = (list.result as { tools: Array<Record<string, unknown>> }).tools;
-    expect(tools).toHaveLength(17);
+    expect(tools).toHaveLength(18);
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       [
         'auto_act',
@@ -150,6 +150,7 @@ describe('optional MCP stdio bridge (P2)', () => {
         'auto_preview',
         'auto_query',
         'auto_schedule',
+        'auto_setup_dependency',
         'auto_state',
         'auto_targets',
         'auto_wait_stable',
@@ -263,7 +264,7 @@ describe('optional MCP stdio bridge (P2)', () => {
     clients.push(b);
     const list2 = await b.request(1, 'tools/list');
     const tools2 = (list2.result as { tools: Array<{ name: string }> }).tools;
-    expect(tools2).toHaveLength(19);
+    expect(tools2).toHaveLength(20);
     expect(tools2.map((tool) => tool.name)).toEqual(
       expect.arrayContaining(['auto_local_ai_status', 'auto_summarize']),
     );

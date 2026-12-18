@@ -275,6 +275,8 @@ function pathKey(path: readonly string[]): string {
  * through this object so tools and the CaseRunner share one execution path.
  */
 export class RuntimeCore {
+  /** Engine 注入的 ADB/依赖许可总门禁；只约束自动化，不阻止 doctor/status/文档。 */
+  dependencyGuard?: () => Promise<void>;
   readonly config: ResolvedConfig;
   readonly clock: Clock;
   readonly ids: IdPort;
@@ -453,6 +455,7 @@ export class RuntimeCore {
     signal?: AbortSignal,
   ): Promise<DiscoveryRefreshResult> {
     throwIfAborted(signal);
+    if (this.dependencyGuard !== undefined) await this.dependencyGuard();
     const deadline = this.clock.mono_now_ms() + timeout_ms;
     const discovered = new Map<string, TargetDescriptor>();
     const targetAdapters = new Map<string, string>();

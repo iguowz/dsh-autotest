@@ -38,7 +38,7 @@ describe('in-process MCP Streamable HTTP mount', () => {
       const names = listed.tools.map((tool) => tool.name);
       expect(names).toContain('auto_targets');
       expect(names).toContain('auto_memory');
-      expect(listed.tools).toHaveLength(17);
+      expect(listed.tools).toHaveLength(18);
       const memory = listed.tools.find((tool) => tool.name === 'auto_memory');
       expect(memory?.inputSchema.type).toBe('object');
       expect(memory?.inputSchema.required).toContain('target_id');

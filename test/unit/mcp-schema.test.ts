@@ -10,12 +10,12 @@ describe('MCP tool metadata projection', () => {
   const specs = listAutomationTools({ local_ai: true });
 
   it('covers every core and LocalAI tool with unique titles and safe annotations', () => {
-    expect(specs).toHaveLength(19);
+    expect(specs).toHaveLength(20);
     const definitions = specs.map((spec) => automationMcpToolDefinition(spec, `auto_${spec.name}`));
-    expect(new Set(definitions.map((definition) => definition.name)).size).toBe(19);
-    expect(new Set(definitions.map((definition) => definition.title)).size).toBe(19);
+    expect(new Set(definitions.map((definition) => definition.name)).size).toBe(20);
+    expect(new Set(definitions.map((definition) => definition.title)).size).toBe(20);
     // 工具目录会在 MCP 会话中重复传输；压缩重复描述，给 AI 留出更多任务上下文预算。
-    expect(JSON.stringify(definitions).length).toBeLessThanOrEqual(29_500);
+    expect(JSON.stringify(definitions).length).toBeLessThanOrEqual(31_500);
     for (const definition of definitions) {
       expect(definition.description.length).toBeGreaterThan(20);
       expect(definition.inputSchema.type).toBe('object');

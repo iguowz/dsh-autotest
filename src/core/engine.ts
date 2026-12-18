@@ -15,6 +15,7 @@ import { ObservabilityService } from './observability-service.js';
 import { CaseService } from './case-service.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { LocalAIService } from '../optional/local-ai/service.js';
+import { DependencyService } from './dependency-service.js';
 import { ExplorerService } from '../optional/explorer/explorer-service.js';
 import type { DshLocalModelCatalog } from '../optional/local-ai/dsh-model-catalog.js';
 
@@ -69,6 +70,7 @@ export class Engine {
   readonly memory: ElementMemoryService;
   readonly observability: ObservabilityService;
   readonly cases: CaseService;
+  readonly dependencies: DependencyService;
   private _state: 'created' | 'starting' | 'running' | 'disposing' | 'disposed' = 'created';
   private startPromise: Promise<void> | null = null;
   private disposePromise: Promise<void> | null = null;
@@ -153,6 +155,8 @@ export class Engine {
       artifacts: deps.artifacts,
       ...(deps.localAI ? { localAI: deps.localAI } : {}),
     });
+    this.dependencies = new DependencyService(config, deps.stateStore, deps.clock);
+    this.core.dependencyGuard = () => this.dependencies.ensure();
     this.memory = new ElementMemoryService(this.core);
     this.observation = new ObservationService(this.core, this.memory);
     this.interaction = new ActionService(this.core, this.memory);
