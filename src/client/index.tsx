@@ -7424,20 +7424,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   {debugSession.browser} · {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
                   {debugSession.viewport.height} · {debugSession.url}
                 </p>
-                {debugEmbedded ? (
-                  debugShot !== null ? (
-                    <img
-                      className="at-webWorkspaceImg"
-                      data-testid="autotest-web-embedded-screenshot"
-                      src={debugShot}
-                      alt={t('auto.detail.webWorkspace')}
-                    />
-                  ) : (
-                    <p className="at-hint">{t('auto.detail.browserOpening')}</p>
-                  )
-                ) : (
-                  <p className="at-hint">{t('auto.detail.browserExternal')}</p>
-                )}
+                <p className="at-hint">
+                  {debugEmbedded ? t('auto.detail.webWorkspaceHint') : t('auto.detail.browserExternal')}
+                </p>
               </>
             )}
           </section>
@@ -7519,7 +7508,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               {viewerControls}
             </div>
             <div className="at-viewport" aria-label={t('a11y.preview')}>
-              {detailView ? (
+              {detailTarget.kind === 'web' && debugSession !== null && debugEmbedded ? (
+                <div className="at-stage at-webDebugStage" data-testid="autotest-web-embedded-preview">
+                  {debugShot !== null ? (
+                    <img
+                      className="at-stageImg at-webDebugImg"
+                      data-testid="autotest-web-embedded-screenshot"
+                      src={debugShot}
+                      alt={t('auto.detail.webWorkspace')}
+                      decoding="async"
+                    />
+                  ) : (
+                    <div className="at-stageEmpty">
+                      <span className="at-spinner" aria-hidden="true" />
+                      <p>{t('auto.detail.browserOpening')}</p>
+                    </div>
+                  )}
+                </div>
+              ) : detailView ? (
                 <div
                   className={`at-stage ${inspectMode ? 'isInspecting' : ''}`}
                   style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
