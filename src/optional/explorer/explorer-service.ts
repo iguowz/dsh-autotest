@@ -19,6 +19,7 @@ import type {
 } from '../../contracts/types.js';
 import type { RuntimeCore, TargetRuntime } from '../../core/runtime-core.js';
 import { NEED, dedupeDeviceTargets } from '../../core/runtime-core.js';
+import { readEndpointSettings, saveEndpointSettings } from '../../core/endpoint-settings.js';
 import {
   normalizeSafetyPolicy,
   runtimeSafetyFor,
@@ -1945,6 +1946,36 @@ export class ExplorerService {
       ios_blacklist: view.terminals.ios.blacklist.length,
     });
     return view;
+  }
+
+  /** 环境配置：uiautodev / Appium / WDA 端点读取（持久化覆盖优先）。 */
+  async getEndpointSettings(ctx: ExplorerConnContext): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    const current = await readEndpointSettings(this.core.stateStore, this.core.config);
+    return { ...current.settings, revision: current.revision };
+  }
+
+  /** 校验并持久化端点；热更新正在使用的适配器，失败不修改旧端点。 */
+  async saveEndpointSettings(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    const principal = principalIdOf(ctx);
+    const saved = await saveEndpointSettings(
+      this.core.stateStore,
+      this.core.config,
+      req,
+      this.core.clock.wall_now_ms(),
+      principal,
+    );
+    this.core.applyEndpointSettings(saved.settings);
+    this.core.logger.log('info', 'workbench.endpoint_settings_saved', {
+      revision: saved.revision,
+      uiautodev_endpoint: saved.settings.uiautodev_endpoint,
+      appium_url: saved.settings.appium_url,
+      wda_url: saved.settings.wda_url,
+    });
+    return { ...saved.settings, revision: saved.revision };
   }
 
   async resetSafetyPolicy(ctx: ExplorerConnContext): Promise<SafetyPolicyView> {

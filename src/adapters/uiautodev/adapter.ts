@@ -112,7 +112,7 @@ export class UIAutodevAdapter {
   private readonly config: ResolvedConfig;
   private readonly host: HostPorts;
   private readonly clock;
-  private readonly baseUrl: string;
+  private baseUrl: string;
   private readonly redactor = new Redactor({ policyVersion: 'raw-v1' });
   private readonly sessions = new Map<string, SessionState>();
   private readonly closedSessionIds = new Set<string>();
@@ -126,6 +126,13 @@ export class UIAutodevAdapter {
     this.host = options.host;
     this.clock = options.host.clock;
     this.baseUrl = `${options.config.targets.uiautodev.endpoint.replace(/\/+$/, '')}/api/v1`;
+  }
+  /** 环境配置热更新：切换 endpoint 并清理旧 cookie/占用缓存，下一次探测重新校验目标。 */
+  updateEndpointSettings(settings: { uiautodev_endpoint: string }): void {
+    this.baseUrl = `${settings.uiautodev_endpoint.replace(/\/+$/, '')}/api/v1`;
+    this.cookie = null;
+    this.presence.clear();
+    this.tokenPromise = null;
   }
 
   private timeoutMs(ctx: OperationContext): number {

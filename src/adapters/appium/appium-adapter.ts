@@ -254,6 +254,11 @@ export class AppiumAdapter implements AdapterPort {
       wda_url: this.config.targets.ios.wda_url.replace(/\/+$/, ''),
     };
   }
+  /** 环境配置热更新：后续探活/会话使用新 URL，不终止已经建立的外部服务进程。 */
+  updateEndpointSettings(settings: { appium_url: string; wda_url: string }): void {
+    this.endpoints.appium_url = settings.appium_url.replace(/\/+$/, '');
+    this.endpoints.wda_url = settings.wda_url.replace(/\/+$/, '');
+  }
 
   // -------------------------------------------------------------------------
   // Probe / discovery

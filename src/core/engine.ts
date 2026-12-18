@@ -16,6 +16,7 @@ import { CaseService } from './case-service.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { LocalAIService } from '../optional/local-ai/service.js';
 import { DependencyService } from './dependency-service.js';
+import { applyEndpointSettings, readEndpointSettings } from './endpoint-settings.js';
 import { ExplorerService } from '../optional/explorer/explorer-service.js';
 import type { DshLocalModelCatalog } from '../optional/local-ai/dsh-model-catalog.js';
 
@@ -362,6 +363,10 @@ export class Engine {
       // 环境配置页保存的终端白/黑名单与系统键开关必须早于任何探测/附加生效；
       // hydrate 只读回持久化覆盖，不修改冻结的启动配置。
       await runtimeSafetyFor(this.config).hydrate(this.deps.stateStore);
+      // 恢复环境配置页保存的端点覆盖；损坏记录回退启动配置。
+      const endpointSettings = await readEndpointSettings(this.deps.stateStore, this.config);
+      if (endpointSettings.revision > 0)
+        applyEndpointSettings(this.config, this.core.adapters, endpointSettings.settings);
       let evidenceRoot: string | null = null;
       try {
         evidenceRoot = await host.workspace.resolveEvidenceRoot(

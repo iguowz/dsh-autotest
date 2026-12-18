@@ -48,6 +48,7 @@ import { ElementResolver } from './element-resolver.js';
 import { AssertionEngine } from './assertion-engine.js';
 import { MetricsRing } from './metrics-ring.js';
 import { originOf, sha256 } from './canonical.js';
+import { applyEndpointSettings, type EndpointSettings } from './endpoint-settings.js';
 
 export const NEED = {
   LIVE: 1 << 0,
@@ -277,6 +278,9 @@ function pathKey(path: readonly string[]): string {
 export class RuntimeCore {
   /** Engine 注入的 ADB/依赖许可总门禁；只约束自动化，不阻止 doctor/status/文档。 */
   dependencyGuard?: () => Promise<void>;
+  applyEndpointSettings(settings: EndpointSettings): void {
+    applyEndpointSettings(this.config, this.adapters, settings);
+  }
   readonly config: ResolvedConfig;
   readonly clock: Clock;
   readonly ids: IdPort;
