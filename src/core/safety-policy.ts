@@ -31,7 +31,9 @@ function deny(reason: string, message: string, details?: Record<string, SafeDeta
 }
 
 function targetUrl(target: TargetDescriptor, facts?: PolicyFacts): string | undefined {
-  return facts?.url ?? facts?.origin ?? target.scope.origin ?? target.metadata?.url_origin;
+  // srcdoc/空白页可能提供空字符串 URL；空值不能覆盖目标已登记的安全来源。
+  const values = [facts?.url, facts?.origin, target.scope.origin, target.metadata?.url_origin];
+  return values.find((value) => typeof value === 'string' && value.length > 0);
 }
 
 function effectivePackage(target: TargetDescriptor, facts?: PolicyFacts): string | undefined {

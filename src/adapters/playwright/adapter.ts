@@ -1092,6 +1092,9 @@ export class PlaywrightAdapter implements AdapterPort {
         scope.origin = classification.origin;
         metadata.url_origin = classification.origin;
       }
+      // about:blank 不是 HTTP origin，不放入 scope.origin；仅在安全元数据保留伪来源，
+      // 供策略层识别 attach/租约/动作绑定的是已授权空白页而非未知页面。
+      if (classification.is_blank) metadata.url_origin = 'about:blank';
       if (classification.url_pattern !== undefined) scope.url_pattern = classification.url_pattern;
       const descriptor: TargetDescriptor = {
         target_id: targetId,
