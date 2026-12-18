@@ -1976,6 +1976,9 @@ interface PreviewElement {
 }
 
 interface PreviewTreeNode {
+  /** 调试会话签发的元素 ref；容器节点没有 ref，仅展示结构。 */
+  ref?: string;
+  read_only?: boolean;
   role?: string;
   name?: string;
   text_masked?: string;
@@ -2703,6 +2706,8 @@ class ExplorerApi {
     url: string;
     title: string;
     viewport: { width: number; height: number };
+    total_elements: number;
+    total_nodes: number;
     truncated: boolean;
   }> {
     return this.call('/browser/debug/inspect', body, { timeout_ms: 10_000 });
@@ -3540,12 +3545,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [debugShot, setDebugShot] = useState<string | null>(null);
   const [debugBusy, setDebugBusy] = useState(false);
   const [debugError, setDebugError] = useState<SafeError | null>(null);
+  // 调试会话的 DOM 快照与自动化预览共用元素/结构树模型，避免用 any 绕过类型检查；
+  // 后端 inspect 返回的字段与该模型兼容，可直接参与选中、高亮与几何裁剪。
   const [debugInspect, setDebugInspect] = useState<{
-    elements: any[];
-    nodes: any[];
+    elements: PreviewElement[];
+    nodes: PreviewTreeNode[];
     url: string;
     title: string;
     viewport: { width: number; height: number };
+    total_elements: number;
+    total_nodes: number;
     truncated: boolean;
   } | null>(null);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
@@ -3599,6 +3608,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const autoLeaseRetryDelayRef = useRef(LEASE_AUTO_RETRY_TICK_MS);
   const autoLeaseErrorKeyRef = useRef<string | null>(null);
   const memoryReqRef = useRef(0);
+  // 调试投屏/结构快照请求序号：轮询与动作后刷新可能并发，只接受最新一次请求结果，
+  // 防止慢响应覆盖刚完成动作的新截图与新 DOM。
+  const debugSnapshotSeqRef = useRef(0);
   const terminalSeqRef = useRef(0);
   const performanceReqRef = useRef(0);
   const connectWallRef = useRef(Date.now());
@@ -5114,6 +5126,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   }): void => {
     if (debugSession === null || debugBusy) return;
     const sessionId = debugSession.session_id;
+    const seq = debugSnapshotSeqRef.current + 1;
+    debugSnapshotSeqRef.current = seq;
     setDebugBusy(true);
     setDebugError(null);
     void api
@@ -5123,6 +5137,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           api.screenshotBrowserDebug({ session_id: sessionId }),
           api.inspectBrowserDebug({ session_id: sessionId }),
         ]);
+        if (debugSnapshotSeqRef.current !== seq) return;
         setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
         setDebugInspect({
           elements: inspected.elements,
@@ -5130,6 +5145,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           url: inspected.url,
           title: inspected.title,
           viewport: inspected.viewport,
+          total_elements: inspected.total_elements,
+          total_nodes: inspected.total_nodes,
           truncated: inspected.truncated,
         });
       })
@@ -5339,19 +5356,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       const [r, g, b] = context.getImageData(pixelX, pixelY, 1, 1).data;
       const hex = `#${[r ?? 0, g ?? 0, b ?? 0].map((value) => value.toString(16).padStart(2, '0')).join('')}`;
       const treeNodes =
-        detailView.tree?.nodes ??
-        detailElements
-          .filter((element) => element.bounds !== undefined)
-          .map((element): PreviewTreeNode => ({
-            ...(element.role !== undefined ? { role: element.role } : {}),
-            ...(element.name !== undefined ? { name: element.name } : {}),
-            ...(element.text !== undefined ? { text_masked: element.text } : {}),
-            ...(element.bounds !== undefined ? { bounds_rounded: element.bounds } : {}),
-            ...(element.visible !== undefined ? { visible: element.visible } : {}),
-            ...(element.clickable !== undefined ? { clickable: element.clickable } : {}),
-            ...(element.inputable !== undefined ? { inputable: element.inputable } : {}),
-            ...(element.sensitive !== undefined ? { sensitive: element.sensitive } : {}),
-          }));
+        detailTreeNodes.length > 0
+          ? detailTreeNodes
+          : detailElements
+              .filter((element) => element.bounds !== undefined)
+              .map((element): PreviewTreeNode => ({
+                ...(element.role !== undefined ? { role: element.role } : {}),
+                ...(element.name !== undefined ? { name: element.name } : {}),
+                ...(element.text !== undefined ? { text_masked: element.text } : {}),
+                ...(element.bounds !== undefined ? { bounds_rounded: element.bounds } : {}),
+                ...(element.visible !== undefined ? { visible: element.visible } : {}),
+                ...(element.clickable !== undefined ? { clickable: element.clickable } : {}),
+                ...(element.inputable !== undefined ? { inputable: element.inputable } : {}),
+                ...(element.sensitive !== undefined ? { sensitive: element.sensitive } : {}),
+              }));
       const areaOf = (node: PreviewTreeNode): number => {
         const bounds = node.bounds_rounded;
         return bounds === undefined ? 0 : Math.max(0, bounds.w * bounds.h);
@@ -5482,6 +5500,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             url: inspected.url,
             title: inspected.title,
             viewport: inspected.viewport,
+            total_elements: inspected.total_elements,
+            total_nodes: inspected.total_nodes,
             truncated: inspected.truncated,
           });
         })
@@ -6032,35 +6052,47 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   // 内嵌调试视图：仅在调试会话打开且用户选择内嵌时低频刷新截图（1.5s），
   // 使用独立请求避免与“打开/关闭”操作状态互相阻塞，页面隐藏时暂停节省资源。
+  // 同一时刻只允许一批截图+检查在途，慢页面不会因定时器叠加请求；结果按序号丢弃过期响应。
   useEffect(() => {
     if (!debugEmbedded || debugSession === null || api.id === null) return;
     const sessionId = debugSession.session_id;
     let cancelled = false;
+    let inFlight = false;
     const capture = (): void => {
-      if (document.visibilityState === 'hidden') return;
-      void api
-        .screenshotBrowserDebug({ session_id: sessionId })
-        .then((shot) => {
-          if (!cancelled) setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
-        })
-        .catch((error) => {
-          if (!cancelled) setDebugError(toSafeError(error));
-        });
-      void api
-        .inspectBrowserDebug({ session_id: sessionId })
-        .then((data) => {
-          if (!cancelled) {
+      if (cancelled || inFlight || document.visibilityState === 'hidden') return;
+      inFlight = true;
+      const seq = debugSnapshotSeqRef.current + 1;
+      debugSnapshotSeqRef.current = seq;
+      void Promise.allSettled([
+        api.screenshotBrowserDebug({ session_id: sessionId }),
+        api.inspectBrowserDebug({ session_id: sessionId }),
+      ])
+        .then(([shotResult, inspectResult]) => {
+          // 取消、下一轮请求或用户动作已刷新时丢弃这批过期结果。
+          if (cancelled || debugSnapshotSeqRef.current !== seq) return;
+          if (shotResult.status === 'fulfilled') {
+            const shot = shotResult.value;
+            setDebugShot(`data:${shot.media_type};base64,${shot.data_base64}`);
+          } else {
+            setDebugError(toSafeError(shotResult.reason));
+          }
+          if (inspectResult.status === 'fulfilled') {
+            const data = inspectResult.value;
             setDebugInspect({
               elements: data.elements,
               nodes: data.nodes,
               url: data.url,
               title: data.title,
               viewport: data.viewport,
+              total_elements: data.total_elements,
+              total_nodes: data.total_nodes,
               truncated: data.truncated,
             });
           }
         })
-        .catch(() => undefined);
+        .finally(() => {
+          inFlight = false;
+        });
     };
     capture();
     const timer = window.setInterval(capture, 1_500);
@@ -6094,9 +6126,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           body.viewport_height = h;
         }
         const opened = await api.openBrowserDebug(body);
+        debugSnapshotSeqRef.current += 1;
         setDebugSession(opened);
         setDebugModalOpen(false);
         setDebugShot(null);
+        setDebugInspect(null);
         if (debugPendingTarget !== null) {
           const pending = debugPendingTarget;
           setDebugPendingTarget(null);
@@ -6112,6 +6146,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const closeBrowserDebug = (): void => {
     if (debugSession === null) return;
     const id = debugSession.session_id;
+    // 先推进序号让在途轮询/动作刷新响应失效，避免关闭后旧数据回填到下一次会话。
+    debugSnapshotSeqRef.current += 1;
     setDebugSession(null);
     setDebugShot(null);
     setDebugInspect(null);
@@ -7235,7 +7271,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const selectedInputable = selectedElement?.inputable === true;
     const keyNames = ['enter', 'delete', 'tab', 'escape', 'volume_up', 'volume_down'] as const;
     const rawTreeNodes = detailTreeNodes;
-    const totalTreeNodes = detailView?.tree?.total_nodes ?? rawTreeNodes.length;
+    // 调试会话的结构树与自动化预览是两套数据源，节点总数/截断必须跟随当前来源，
+    // 否则会显示旧自动化帧的计数或截断提示。
+    const totalTreeNodes = debugPreviewActive
+      ? (debugInspect?.total_nodes ?? rawTreeNodes.length)
+      : (detailView?.tree?.total_nodes ?? rawTreeNodes.length);
     const minTreePx = parsePxFilter(treeMinPx);
     const treeQuery = treeSearch.trim().toLowerCase();
     const treeMatches = (node: PreviewTreeNode): boolean => {
@@ -8356,7 +8396,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     onChange={(event: TextControlChange) => setTreeSearch(event.currentTarget.value)}
                   />
                 </div>
-                {detailView?.tree?.truncated === true && (
+                {(debugPreviewActive
+                  ? debugInspect?.truncated === true
+                  : detailView?.tree?.truncated === true) && (
                   <p className="at-warnText">{t('auto.detail.treeTruncated')}</p>
                 )}
                 <p className="at-hint">{t('auto.detail.treeHint')}</p>
