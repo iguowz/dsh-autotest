@@ -1899,6 +1899,7 @@ interface TargetCard {
   target_id: string;
   kind: string;
   transport: string;
+  endpoint_hint?: string;
   status: string;
   display_name?: string;
   capabilities: string[];
@@ -6688,10 +6689,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     return (
       <article
         key={target.target_id}
-        className={`at-deviceCard ${checked ? 'isSelected' : ''} ${status === 'running' ? 'isRunning' : ''}`}
+        className={`at-deviceCard ${checked ? 'isSelected' : ''} ${status === 'running' ? 'isRunning' : ''} ${target.kind === 'web' ? 'is-web' : ''}`}
         data-target-id={target.target_id}
         data-status={status}
         data-transport={target.transport}
+        data-kind={target.kind}
       >
         <div className="at-cardTop">
           <label className="at-checkbox" title={t('auto.devices.selectAria', { name })}>
@@ -6726,20 +6728,46 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           <span className="at-deviceSub">
             {kindLabel(target.kind)} · {target.target_id}
           </span>
-          <span className="at-cardMetaGrid">
-            <span className="at-metaItem">
-              <span className="at-metaLabel">{t('auto.devices.metaOs')}</span>
-              <span className="at-metaValue">{kindLabel(target.kind)}</span>
+          {target.kind === 'web' ? (
+            <span
+              className="at-cardMetaGrid at-webCardOverview"
+              data-testid={`autotest-web-card-overview-${target.target_id}`}
+            >
+              <span className="at-metaItem">
+                <span className="at-metaLabel">URL / 页面</span>
+                <span className="at-metaValue">{name}</span>
+              </span>
+              <span className="at-metaItem">
+                <span className="at-metaLabel">浏览器 / 通道</span>
+                <span className="at-metaValue">{target.endpoint_hint ?? target.transport}</span>
+              </span>
+              <span className="at-metaItem">
+                <span className="at-metaLabel">{t('auto.devices.metaResolution')}</span>
+                <span className="at-metaValue">{resolution}</span>
+              </span>
+              <span className="at-metaItem">
+                <span className="at-metaLabel">自动化状态</span>
+                <span className="at-metaValue">
+                  {target.runtime_state ?? 'none'} · leases {target.active_leases ?? 0}
+                </span>
+              </span>
             </span>
-            <span className="at-metaItem">
-              <span className="at-metaLabel">{t('auto.devices.metaResolution')}</span>
-              <span className="at-metaValue">{resolution}</span>
+          ) : (
+            <span className="at-cardMetaGrid">
+              <span className="at-metaItem">
+                <span className="at-metaLabel">{t('auto.devices.metaOs')}</span>
+                <span className="at-metaValue">{kindLabel(target.kind)}</span>
+              </span>
+              <span className="at-metaItem">
+                <span className="at-metaLabel">{t('auto.devices.metaResolution')}</span>
+                <span className="at-metaValue">{resolution}</span>
+              </span>
+              <span className="at-metaItem">
+                <span className="at-metaLabel">{t('auto.devices.metaBattery')}</span>
+                <span className="at-metaValue">{battery}</span>
+              </span>
             </span>
-            <span className="at-metaItem">
-              <span className="at-metaLabel">{t('auto.devices.metaBattery')}</span>
-              <span className="at-metaValue">{battery}</span>
-            </span>
-          </span>
+          )}
           <span className="at-channel" title={channelTitle}>
             {alternatives.length > 0
               ? t('auto.devices.autoChannel', { primary: target.transport })
