@@ -20,6 +20,7 @@ import {
   FakeLogger,
   FakeWorkspace,
   createHostPorts,
+  fakeDependencyOptions,
 } from '../support/fakes.js';
 
 async function settle(rounds = 100): Promise<void> {
@@ -138,6 +139,7 @@ describe('LocalAI optional module', () => {
       adapters: [adapter],
       stateStore,
       artifacts,
+      dependencyOptions: fakeDependencyOptions,
       ...(localAI ? { localAI } : {}),
     });
     await engine.start();

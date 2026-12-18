@@ -14,6 +14,7 @@ import {
 } from '../infrastructure/host/runtime-ports.js';
 import type { HostPorts, LoggerPort, SecretsPort } from '../ports/core.js';
 import type { LocalAIPort } from '../ports/local-ai.js';
+import type { DependencyServiceOptions } from '../core/dependency-service.js';
 import { SqliteStateStore } from '../infrastructure/storage/sqlite-state-store.js';
 import { FsArtifactStore } from '../infrastructure/artifacts/fs-artifact-store.js';
 import { AdbAdapter } from '../adapters/adb/index.js';
@@ -42,6 +43,8 @@ export interface LocalRuntimeOptions {
   dshLlm?: DshLlmRuntimeLike;
   /** DSH read-only settings view used only to identify loopback provider endpoints. */
   dshSettings?: DshSettingsLike | null;
+  /** 嵌入/测试组合可注入依赖探针；省略时由 DependencyService 检查宿主机环境。 */
+  dependencyOptions?: DependencyServiceOptions;
 }
 
 export interface LocalRuntime {
@@ -204,6 +207,7 @@ export async function createLocalRuntime(
       adapters,
       stateStore,
       artifacts,
+      ...(options.dependencyOptions !== undefined ? { dependencyOptions: options.dependencyOptions } : {}),
       ...(options.mcp_bridge_hosted === true ? { mcp_bridge_hosted: true } : {}),
       ...(localAI ? { localAI } : {}),
       ...(modelCatalog !== undefined ? { modelCatalog } : {}),

@@ -14,6 +14,7 @@ import {
   FakeLogger,
   FakeWorkspace,
   createHostPorts,
+  fakeDependencyOptions,
   type FakeAdapterOptions,
 } from './fakes.js';
 import { validateConfig as validate } from '../../src/config/validate-config.js';
@@ -109,6 +110,7 @@ export async function createTestHarness(
     adapters: [adapter],
     stateStore,
     artifacts,
+    dependencyOptions: fakeDependencyOptions,
     ...(options.localAI ? { localAI: options.localAI } : {}),
     ...(options.modelCatalog ? { modelCatalog: options.modelCatalog } : {}),
   });

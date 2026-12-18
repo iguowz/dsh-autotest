@@ -11,6 +11,7 @@ import {
   FakeLogger,
   FakeWorkspace,
   createHostPorts,
+  fakeDependencyOptions,
 } from '../support/fakes.js';
 import type { LocalAIPort } from '../../src/ports/local-ai.js';
 import type { LocalAIProviderStatus } from '../../src/contracts/types.js';
@@ -83,6 +84,7 @@ describe('local runtime composition root', () => {
       host,
       logger,
       adapters: [adapter],
+      dependencyOptions: fakeDependencyOptions,
     });
     try {
       expect(runtime.engine.state).toBe('running');
@@ -126,6 +128,7 @@ describe('local runtime composition root', () => {
       host,
       logger,
       adapters: [adapter],
+      dependencyOptions: fakeDependencyOptions,
       localAI,
     });
     expect(runtime.engine.localAI).not.toBeNull();
@@ -162,6 +165,7 @@ describe('local runtime composition root', () => {
         host,
         logger,
         adapters: [new FakeAdapter()],
+        dependencyOptions: fakeDependencyOptions,
       }),
     ).rejects.toMatchObject({
       safe: { code: 'INTERNAL_ERROR', details: { reason: 'state_store_unavailable' } },
@@ -192,6 +196,7 @@ describe('local runtime composition root', () => {
       host,
       logger,
       adapters: [new FakeAdapter()],
+      dependencyOptions: fakeDependencyOptions,
       mcp_bridge_hosted: true,
     });
     try {
@@ -218,6 +223,7 @@ describe('local runtime composition root', () => {
       data_dir: dataDir,
       env: { DSH_AUTO_LOCAL_AI_API_KEY: canary },
       adapters: [new FakeAdapter()],
+      dependencyOptions: fakeDependencyOptions,
     });
     try {
       expect(await runtime.host.secrets.get('local_ai.api_key')).toBe(canary);
@@ -245,6 +251,7 @@ describe('local runtime composition root', () => {
       workspace_root: null,
       data_dir: dataDir,
       adapters: [new FakeAdapter()],
+      dependencyOptions: fakeDependencyOptions,
       dshLlm: {
         listProviders: () => [{ id: 'unsloth', name: 'Unsloth' }],
         listModels: async () => [{ id: 'local-text-model', name: 'Local text', inputModalities: ['text'] }],

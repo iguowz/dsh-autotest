@@ -13,6 +13,7 @@ import {
   FakeLogger,
   FakeWorkspace,
   createHostPorts,
+  fakeDependencyOptions,
 } from '../support/fakes.js';
 
 async function settle(rounds = 80): Promise<void> {
@@ -88,6 +89,7 @@ describe('Engine integration smoke', () => {
       adapters: [adapter],
       stateStore,
       artifacts,
+      dependencyOptions: fakeDependencyOptions,
     });
     await engine.start();
     expect(engine.state).toBe('running');

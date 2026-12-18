@@ -15,7 +15,7 @@ import { ObservabilityService } from './observability-service.js';
 import { CaseService } from './case-service.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { LocalAIService } from '../optional/local-ai/service.js';
-import { DependencyService } from './dependency-service.js';
+import { DependencyService, type DependencyServiceOptions } from './dependency-service.js';
 import { applyEndpointSettings, readEndpointSettings } from './endpoint-settings.js';
 import { ExplorerService } from '../optional/explorer/explorer-service.js';
 import type { DshLocalModelCatalog } from '../optional/local-ai/dsh-model-catalog.js';
@@ -33,6 +33,8 @@ export interface RuntimeDeps {
   modelCatalog?: DshLocalModelCatalog;
   /** True only when the MCP stdio transport is actually hosting the bridge. */
   mcp_bridge_hosted?: boolean;
+  /** 嵌入/测试组合可注入依赖探针；默认由 DependencyService 读取宿主机环境。 */
+  dependencyOptions?: DependencyServiceOptions;
 }
 
 export interface AssertionRequest {
@@ -156,7 +158,7 @@ export class Engine {
       artifacts: deps.artifacts,
       ...(deps.localAI ? { localAI: deps.localAI } : {}),
     });
-    this.dependencies = new DependencyService(config, deps.stateStore, deps.clock);
+    this.dependencies = new DependencyService(config, deps.stateStore, deps.clock, deps.dependencyOptions);
     this.core.dependencyGuard = () => this.dependencies.ensure();
     this.memory = new ElementMemoryService(this.core);
     this.observation = new ObservationService(this.core, this.memory);

@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { fakeDependencyOptions } from '../support/fakes.js';
 import { validateConfig } from '../../src/config/validate-config.js';
 import {
   BufferedLogger,
@@ -207,6 +208,7 @@ describe('UIAutodevAdapter over the uiautodev HTTP API', () => {
       data_dir: dataDir,
       host,
       adapters: [adapter],
+      dependencyOptions: fakeDependencyOptions,
     });
     const signal = new AbortController().signal;
     try {

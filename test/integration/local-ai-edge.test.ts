@@ -23,6 +23,7 @@ import {
   FakeWorkspace,
   createHostPorts,
   defaultNodes,
+  fakeDependencyOptions,
 } from '../support/fakes.js';
 
 async function settle(rounds = 20): Promise<void> {
@@ -256,6 +257,7 @@ describe('LocalAI service boundaries: status, cache, circuit, concurrency and re
       adapters: [adapter],
       stateStore,
       artifacts,
+      dependencyOptions: fakeDependencyOptions,
       ...(port ? { localAI: port } : {}),
     });
     await engine.start();
