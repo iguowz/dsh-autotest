@@ -3,6 +3,7 @@ import type { ResolvedConfig } from '../contracts/config.js';
 import type { StateStorePort } from '../ports/state-store.js';
 import type { Clock } from '../ports/core.js';
 import { collectDependencyReport } from './dependency-doctor.js';
+import { readEndpointSettings } from './endpoint-settings.js';
 import {
   DEPENDENCY_CONSENT_KEY,
   DEPENDENCY_GUIDES,
@@ -112,17 +113,18 @@ export class DependencyService {
       wda: false,
       playwright: resolve('playwright'),
     };
+    const endpoints = (await readEndpointSettings(this.stateStore, this.config)).settings;
     // 推荐服务只读探活：曾成功过、当前不可达则判定为“已安装未启动”，绝不代启动。
     const probe =
       this.options.probeService ??
       (async (id: DependencyId): Promise<boolean> => {
         const url =
           id === 'uiautodev'
-            ? `${this.config.targets.uiautodev.endpoint.replace(/\/+$/, '')}/api/v1/config`
+            ? `${endpoints.uiautodev_endpoint.replace(/\/+$/, '')}/api/v1/config`
             : id === 'appium'
-              ? `${(this.config.targets.ios.enabled ? this.config.targets.ios.appium_url : this.config.targets.android.appium_url).replace(/\/+$/, '')}/status`
+              ? `${endpoints.appium_url.replace(/\/+$/, '')}/status`
               : id === 'wda'
-                ? `${this.config.targets.ios.wda_url.replace(/\/+$/, '')}/status`
+                ? `${endpoints.wda_url.replace(/\/+$/, '')}/status`
                 : '';
         if (url === '') return false;
         try {

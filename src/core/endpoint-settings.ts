@@ -89,16 +89,29 @@ export async function saveEndpointSettings(
   now: number,
   actor: string,
 ): Promise<{ settings: EndpointSettings; revision: number }> {
-  const current = await readEndpointSettings(stateStore, config);
-  if (input.expected_revision !== undefined && input.expected_revision !== current.revision) {
-    throw new AutomationError('IDEMPOTENCY_CONFLICT', '端点配置已被其他会话修改，请刷新后重试', {
-      retryable: true,
-      details: { current_revision: current.revision },
-    });
-  }
-  const settings = validateEndpointSettings(input, current.settings);
-  const revision = current.revision + 1;
-  await stateStore.transaction((tx) => {
+  // 读取当前 revision、比较期望值与写入必须在同一事务内，避免并发保存丢失更新。
+  return stateStore.transaction((tx) => {
+    const record = tx.workbenchSettings.get(ENDPOINT_SETTINGS_KEY);
+    let currentSettings = currentEndpointSettings(config);
+    if (record !== null) {
+      try {
+        const parsed: unknown = JSON.parse(record.value_json);
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          currentSettings = validateEndpointSettings(parsed as Record<string, unknown>, currentSettings);
+        }
+      } catch {
+        // 持久化值损坏时按启动配置作为当前值，允许用户在页面上修复保存。
+      }
+    }
+    const currentRevision = record?.revision ?? 0;
+    if (input.expected_revision !== undefined && input.expected_revision !== currentRevision) {
+      throw new AutomationError('IDEMPOTENCY_CONFLICT', '端点配置已被其他会话修改，请刷新后重试', {
+        retryable: true,
+        details: { current_revision: currentRevision },
+      });
+    }
+    const settings = validateEndpointSettings(input, currentSettings);
+    const revision = currentRevision + 1;
     tx.workbenchSettings.put({
       setting_key: ENDPOINT_SETTINGS_KEY,
       value_json: JSON.stringify(settings),
@@ -106,18 +119,16 @@ export async function saveEndpointSettings(
       updated_at: now,
       updated_by: actor.slice(0, 128) || 'unknown',
     });
+    return { settings, revision };
   });
-  return { settings, revision };
 }
 export function applyEndpointSettings(
-  config: ResolvedConfig,
+  _config: ResolvedConfig,
   adapters: readonly unknown[],
   settings: EndpointSettings,
 ): void {
-  config.targets.uiautodev.endpoint = settings.uiautodev_endpoint;
-  config.targets.ios.appium_url = settings.appium_url;
-  config.targets.android.appium_url = settings.appium_url;
-  config.targets.ios.wda_url = settings.wda_url;
+  // ResolvedConfig 在启动后被冻结，不能原地改写；热更新交给适配器实例，
+  // 下一进程启动时由 Engine 读取持久化设置再应用到新适配器。
   for (const adapter of adapters) {
     if (adapter !== null && typeof adapter === 'object') {
       const update = (adapter as { updateEndpointSettings?: (value: EndpointSettings) => void })

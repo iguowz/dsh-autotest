@@ -2186,6 +2186,31 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         if (persistedModel === null) await new Promise<void>((resolve) => setTimeout(resolve, 50));
       }
       assert.equal(persistedModel, 'e2e-model-b');
+      // 环境配置端点表单：保存后持久化并热更新到运行配置。
+      await page.locator('#autotest-appium-url').fill('http://127.0.0.1:4724');
+      await page.locator('#autotest-wda-url').fill('http://127.0.0.1:8101');
+      await page.locator('[data-testid="autotest-endpoint-save"]').click();
+      await page.waitForFunction(
+        () => document.querySelector('.at-toast')?.textContent?.includes('端点配置已保存并生效'),
+        null,
+        { timeout: 10_000 },
+      );
+      const endpointRecord = await h.engine.core.stateStore.transaction((tx) =>
+        tx.workbenchSettings.get('endpoint_settings_v1'),
+      );
+      assert.ok(endpointRecord !== null);
+      const savedEndpoints = JSON.parse(endpointRecord.value_json) as { appium_url: string; wda_url: string };
+      assert.equal(savedEndpoints.appium_url, 'http://127.0.0.1:4724');
+      assert.equal(savedEndpoints.wda_url, 'http://127.0.0.1:8101');
+      // 恢复默认值，避免影响后续不相关断言。
+      await page.locator('#autotest-appium-url').fill('http://127.0.0.1:4723');
+      await page.locator('#autotest-wda-url').fill('http://127.0.0.1:8100');
+      await page.locator('[data-testid="autotest-endpoint-save"]').click();
+      await page.waitForFunction(
+        () => document.querySelector('.at-toast')?.textContent?.includes('端点配置已保存并生效'),
+        null,
+        { timeout: 10_000 },
+      );
       await page.locator('.at-segment').filter({ hasText: /^2$/ }).click();
       await page.waitForFunction(() =>
         (document.querySelector('.at-envChips')?.textContent ?? '').includes('并发上限 2'),

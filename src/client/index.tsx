@@ -11025,12 +11025,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   type="url"
                   value={endpointForm.uiautodev_endpoint}
                   disabled={endpointSaving}
-                  onChange={(event: TextControlChange) =>
-                    setEndpointForm((current) => ({
-                      ...current,
-                      uiautodev_endpoint: event.currentTarget.value,
-                    }))
-                  }
+                  onChange={(event: TextControlChange) => {
+                    const value = event.currentTarget.value;
+                    setEndpointForm((current) => ({ ...current, uiautodev_endpoint: value }));
+                  }}
                 />
                 <label className="at-fieldLabel" htmlFor="autotest-appium-url">
                   {t('auto.env.appiumUrl')}
@@ -11041,9 +11039,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   type="url"
                   value={endpointForm.appium_url}
                   disabled={endpointSaving}
-                  onChange={(event: TextControlChange) =>
-                    setEndpointForm((current) => ({ ...current, appium_url: event.currentTarget.value }))
-                  }
+                  onChange={(event: TextControlChange) => {
+                    const value = event.currentTarget.value;
+                    setEndpointForm((current) => ({ ...current, appium_url: value }));
+                  }}
                 />
                 <label className="at-fieldLabel" htmlFor="autotest-wda-url">
                   {t('auto.env.wdaUrl')}
@@ -11054,9 +11053,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   type="url"
                   value={endpointForm.wda_url}
                   disabled={endpointSaving}
-                  onChange={(event: TextControlChange) =>
-                    setEndpointForm((current) => ({ ...current, wda_url: event.currentTarget.value }))
-                  }
+                  onChange={(event: TextControlChange) => {
+                    const value = event.currentTarget.value;
+                    setEndpointForm((current) => ({ ...current, wda_url: value }));
+                  }}
                 />
                 <div className="at-inlineActions">
                   <button
