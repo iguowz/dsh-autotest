@@ -1,4 +1,4 @@
-export const PLUGIN_VERSION = '0.1.2';
+export const PLUGIN_VERSION = '0.1.3';
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_OPERATION_TIMEOUT_MS = 10_000;
 export const DISCOVERY_CACHE_TTL_MS = 5_000;
