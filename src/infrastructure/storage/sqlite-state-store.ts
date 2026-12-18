@@ -30,6 +30,8 @@ import type {
   CaseFinishPatch,
   CommandAcceptInput,
   CommandFinishPatch,
+  ElementMemoryFacet,
+  ElementMemoryQuery,
   StateStorePort,
   StateStoreTx,
 } from '../../ports/state-store.js';
@@ -1126,6 +1128,8 @@ export class SqliteStateStore implements StateStorePort {
         listByTerminal: (terminal, limit) =>
           active(() => this.elementMemoryListByTerminalSync(db, terminal, limit)),
         countByTerminal: (terminal) => active(() => this.elementMemoryCountByTerminalSync(db, terminal)),
+        query: (opts) => active(() => this.elementMemoryQuerySync(db, opts)),
+        facets: () => active(() => this.elementMemoryFacetsSync(db)),
         save: (record) => active(() => this.elementMemorySaveSync(db, record)),
         touch: (key, hash, at_ms) => active(() => this.elementMemoryTouchSync(db, key, hash, at_ms)),
         remove: (key, hash) => active(() => this.elementMemoryRemoveSync(db, key, hash)),
@@ -2131,6 +2135,82 @@ export class SqliteStateStore implements StateStorePort {
       )
       .get(terminal) as unknown as { n: number };
     return Number(row.n);
+  }
+
+  /**
+   * 跨终端/渠道查询：kind/transport/terminal 在 SQLite JSON 字段上过滤，query 对
+   * 安全键/角色/标签/应用/页面/frame/终端/渠道做大小写不敏感子串匹配；只返回
+   * 已有安全列，不读取/写出原始文本或输入值。分页参数有界，避免一次拉空全表。
+   */
+  private elementMemoryFilterSync(opts: ElementMemoryQuery): { where: string; params: string[] } {
+    const clauses: string[] = [];
+    const params: string[] = [];
+    if (opts.kind) {
+      clauses.push("json_extract(context_safe_json, '$.kind') = ?");
+      params.push(opts.kind);
+    }
+    if (opts.transport) {
+      clauses.push("json_extract(context_safe_json, '$.transport') = ?");
+      params.push(opts.transport);
+    }
+    if (opts.terminal) {
+      clauses.push("json_extract(context_safe_json, '$.terminal') = ?");
+      params.push(opts.terminal);
+    }
+    const needle = typeof opts.query === 'string' ? opts.query.trim().toLowerCase() : '';
+    if (needle.length > 0) {
+      const pattern = `%${needle.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+      clauses.push(
+        `lower(COALESCE(memory_key, '') || ' ' || COALESCE(role, '') || ' ' ||
+          COALESCE(label_safe, '') || ' ' || COALESCE(json_extract(context_safe_json, '$.app'), '') || ' ' ||
+          COALESCE(json_extract(context_safe_json, '$.page'), '') || ' ' ||
+          COALESCE(json_extract(context_safe_json, '$.frame_path'), '') || ' ' ||
+          COALESCE(json_extract(context_safe_json, '$.terminal'), '') || ' ' ||
+          COALESCE(json_extract(context_safe_json, '$.kind'), '') || ' ' ||
+          COALESCE(json_extract(context_safe_json, '$.transport'), '')) LIKE ? ESCAPE '\\'`,
+      );
+      params.push(pattern);
+    }
+    return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', params };
+  }
+
+  private elementMemoryQuerySync(
+    db: DatabaseSync,
+    opts: ElementMemoryQuery,
+  ): { items: ElementMemoryRecord[]; total: number } {
+    const { where, params } = this.elementMemoryFilterSync(opts);
+    const limit = Math.max(1, Math.min(500, Math.floor(opts.limit ?? 100)));
+    const offset = Math.max(0, Math.floor(opts.offset ?? 0));
+    const totalRow = db
+      .prepare(`SELECT COUNT(*) AS n FROM element_memory ${where}`)
+      .get(...params) as unknown as { n: number };
+    const rows = db
+      .prepare(
+        `SELECT * FROM element_memory ${where}
+         ORDER BY last_used_at DESC, memory_key ASC, context_hash ASC LIMIT ? OFFSET ?`,
+      )
+      .all(...params, limit, offset) as unknown as ElementMemoryRow[];
+    return { items: rows.map(mapElementMemoryRow), total: Number(totalRow.n) };
+  }
+
+  private elementMemoryFacetsSync(db: DatabaseSync): ElementMemoryFacet[] {
+    const rows = db
+      .prepare(
+        `SELECT COALESCE(json_extract(context_safe_json, '$.kind'), 'unknown') AS kind,
+                json_extract(context_safe_json, '$.transport') AS transport,
+                COALESCE(json_extract(context_safe_json, '$.terminal'), 'unknown') AS terminal,
+                COUNT(*) AS n
+         FROM element_memory
+         GROUP BY kind, transport, terminal
+         ORDER BY kind ASC, transport ASC, terminal ASC`,
+      )
+      .all() as unknown as Array<{ kind: string; transport: string | null; terminal: string; n: number }>;
+    return rows.map((row) => ({
+      kind: row.kind,
+      transport: row.transport ?? null,
+      terminal: row.terminal,
+      count: Number(row.n),
+    }));
   }
 
   // -------------------------------------------------------------------------

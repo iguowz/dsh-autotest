@@ -786,16 +786,24 @@ export class ExplorerHttpHost {
   // 字段级校验（DSL/记忆候选/上下文）统一由 WorkbenchService 执行。
   private async handleMemoryList(body: Record<string, unknown>, request: Request): Promise<Response> {
     const connection = this.requireConnection(request);
-    const targetId = requireString(body, 'target_id', { maxLength: 512 });
+    const targetId = optionalString(body, 'target_id', { maxLength: 512 });
     const query = optionalString(body, 'query', { maxLength: 200 });
     const limit = optionalInteger(body, 'limit', { min: 1, max: 500 });
+    const offset = optionalInteger(body, 'offset', { min: 0, max: 1_000_000 });
     const framePath = optionalStringArray(body, 'frame_path');
+    const kind = optionalString(body, 'kind', { maxLength: 32 });
+    const transport = optionalString(body, 'transport', { maxLength: 32 });
+    const terminal = optionalString(body, 'terminal', { maxLength: 256 });
     const result = await this.options.explorer.listMemory(
       {
-        target_id: targetId,
+        ...(targetId !== undefined && targetId.length > 0 ? { target_id: targetId } : {}),
         ...(query !== undefined ? { query } : {}),
         ...(limit !== undefined ? { limit } : {}),
+        ...(offset !== undefined ? { offset } : {}),
         ...(framePath !== undefined ? { frame_path: framePath } : {}),
+        ...(kind !== undefined && kind.length > 0 ? { kind } : {}),
+        ...(transport !== undefined && transport.length > 0 ? { transport } : {}),
+        ...(terminal !== undefined && terminal.length > 0 ? { terminal } : {}),
       },
       this.contextFor(connection),
     );

@@ -1826,7 +1826,7 @@ export class ExplorerService {
   // 连接校验，这里再次通过 principalIdOf 统一拒绝缺少身份的调用方），再交给
   // WorkbenchService 做参数校验、风险检查与事务持久化。
   async listMemory(
-    req: { target_id: string; query?: string; limit?: number; frame_path?: string[] },
+    req: Parameters<WorkbenchService['listMemory']>[0],
     ctx: ExplorerConnContext,
   ): Promise<Awaited<ReturnType<WorkbenchService['listMemory']>>> {
     principalIdOf(ctx);

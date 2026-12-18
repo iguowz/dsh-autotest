@@ -199,18 +199,22 @@ function validateManualLabel(raw: unknown): string | null {
 
 function validateContextForTarget(target: TargetDescriptor, raw: unknown): ResolvedMemoryContext {
   if (!isPlainObject(raw)) invalid('/context', 'context 必须为对象');
-  rejectUnknownKeys(raw, ['terminal', 'kind', 'app', 'page', 'frame_path'], '/context');
+  rejectUnknownKeys(raw, ['terminal', 'kind', 'transport', 'app', 'page', 'frame_path'], '/context');
   const terminal = memoryTerminalForTarget(target);
   if (raw.terminal !== undefined && raw.terminal !== terminal) {
     invalid('/context/terminal', '上下文终端必须与目标一致');
   }
   if (raw.kind !== target.kind) invalid('/context/kind', '上下文平台必须与目标一致');
+  if (raw.transport !== undefined && raw.transport !== target.transport) {
+    invalid('/context/transport', '上下文通道必须与目标一致');
+  }
   const app = optionalText(raw.app, '/context/app', { maxChars: 512 });
   const page = optionalText(raw.page, '/context/page', { maxChars: 1024 });
   const framePath = validateFramePath(raw.frame_path, '/context/frame_path');
   const context: ElementMemoryContext = {
     terminal,
     kind: target.kind,
+    transport: target.transport,
     app,
     page,
     frame_path: framePath,
@@ -340,6 +344,7 @@ export class WorkbenchService {
     return {
       terminal: context.terminal,
       kind: context.kind,
+      ...(context.transport !== undefined ? { transport: context.transport } : {}),
       app: context.app,
       page: context.page,
       frame_path: context.frame_path,
@@ -361,63 +366,101 @@ export class WorkbenchService {
   }
 
   async listMemory(req: {
-    target_id: string;
+    target_id?: string;
     query?: string;
     limit?: number;
+    offset?: number;
     frame_path?: string[];
+    kind?: string;
+    transport?: string;
+    terminal?: string;
   }): Promise<{
-    target: { target_id: string; kind: string; transport: string; display_name?: string };
-    terminal: string;
+    scope: 'all' | 'target';
+    target: { target_id: string; kind: string; transport: string; display_name?: string } | null;
+    terminal: string | null;
     current_context: MemoryCurrentContext | null;
     items: MemoryViewItem[];
     total: number;
     returned: number;
     truncated: boolean;
+    facets: Array<{ kind: string; transport: string | null; terminal: string; count: number }>;
   }> {
-    const target = this.targetDescriptor(req.target_id);
     const limit = req.limit ?? 100;
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
       invalid('/limit', 'limit 必须为 1..500');
     }
-    const terminal = memoryTerminalForTarget(target);
+    const offset = req.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0 || offset > 1_000_000) {
+      invalid('/offset', 'offset 必须为 0..1000000 的整数');
+    }
     const query = typeof req.query === 'string' ? req.query.trim().toLowerCase() : '';
-    const framePath =
-      req.frame_path !== undefined
-        ? validateFramePath(req.frame_path, '/frame_path')
-        : this.currentFramePath(target);
-    const currentContext = this.currentRuntimeContext(target, framePath);
-    const { records, total } = await this.core.stateStore.transaction((tx) => ({
-      // 查询可能过滤大批记录，先取该终端上限内全部候选再截断返回，避免过滤前截断漏项。
-      records: tx.elementMemory.listByTerminal(terminal, query.length > 0 ? 500 : limit),
-      total: tx.elementMemory.countByTerminal(terminal),
-    }));
-    const filtered =
-      query.length === 0
-        ? records
-        : records.filter((record) =>
-            [
-              record.memory_key,
-              record.role,
-              record.label ?? '',
-              record.context.app ?? '',
-              record.context.page ?? '',
-              record.context.frame_path.join('/'),
-            ].some((value) => value.toLowerCase().includes(query)),
-          );
-    const items = filtered.slice(0, limit).map(memoryView);
+    if (query.length > 200) invalid('/query', 'query 超过 200 个字符');
+    const allowedKinds = new Set(['android', 'ios', 'harmony', 'web', 'webview']);
+    const allowedTransports = new Set(['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']);
+    const kind = typeof req.kind === 'string' && req.kind.length > 0 ? req.kind : undefined;
+    if (kind !== undefined && !allowedKinds.has(kind)) invalid('/kind', 'kind 非法');
+    const transport =
+      typeof req.transport === 'string' && req.transport.length > 0 ? req.transport : undefined;
+    if (transport !== undefined && !allowedTransports.has(transport)) invalid('/transport', 'transport 非法');
+    let terminalFilter =
+      typeof req.terminal === 'string' && req.terminal.length > 0 ? req.terminal : undefined;
+    if (terminalFilter !== undefined && terminalFilter.length > 256) {
+      invalid('/terminal', 'terminal 不能超过 256 个字符');
+    }
+
+    const target =
+      typeof req.target_id === 'string' && req.target_id.length > 0
+        ? this.targetDescriptor(req.target_id)
+        : null;
+    let currentContext: MemoryCurrentContext | null = null;
+    if (target !== null) {
+      // 目标模式保留原有语义：限定到该终端的全部上下文，同时校验显式渠道过滤
+      // 不能与目标不一致。未指定 transport 时不按 transport 过滤，以兼容旧记录。
+      terminalFilter = memoryTerminalForTarget(target);
+      if (kind !== undefined && kind !== target.kind) invalid('/kind', '渠道平台与目标不一致');
+      if (transport !== undefined && transport !== target.transport) {
+        invalid('/transport', '渠道传输与目标不一致');
+      }
+      const framePath =
+        req.frame_path !== undefined
+          ? validateFramePath(req.frame_path, '/frame_path')
+          : this.currentFramePath(target);
+      currentContext = this.currentRuntimeContext(target, framePath);
+    } else if (req.frame_path !== undefined) {
+      // 跨渠道查询不依赖任何设备/附件，frame_path 属于目标模式参数。
+      invalid('/frame_path', '跨渠道查询不需要 frame_path');
+    }
+
+    const result = await this.core.stateStore.transaction((tx) => {
+      const queried = tx.elementMemory.query({
+        ...(target !== null ? { kind: target.kind } : kind !== undefined ? { kind } : {}),
+        ...(transport !== undefined ? { transport } : {}),
+        ...(terminalFilter !== undefined ? { terminal: terminalFilter } : {}),
+        ...(query.length > 0 ? { query } : {}),
+        limit,
+        offset,
+      });
+      return { ...queried, facets: tx.elementMemory.facets() };
+    });
+    const items = result.items.map(memoryView);
     return {
-      target: {
-        target_id: target.target_id,
-        kind: target.kind,
-        transport: target.transport,
-        ...(target.display_name !== undefined ? { display_name: target.display_name } : {}),
-      },
-      terminal,
+      scope: target === null ? 'all' : 'target',
+      target:
+        target === null
+          ? null
+          : {
+              target_id: target.target_id,
+              kind: target.kind,
+              transport: target.transport,
+              ...(target.display_name !== undefined ? { display_name: target.display_name } : {}),
+            },
+      terminal: target === null ? (terminalFilter ?? null) : memoryTerminalForTarget(target),
       current_context: currentContext,
       items,
-      total: query.length > 0 ? filtered.length : total,
+      total: result.total,
       returned: items.length,
-      truncated: (query.length > 0 ? filtered.length : total) > items.length,
+      truncated: result.total > offset + items.length,
+      facets: result.facets,
     };
   }
 
@@ -559,8 +602,14 @@ export class WorkbenchService {
 
   async deleteMemory(req: Record<string, unknown>): Promise<Record<string, unknown>> {
     rejectUnknownKeys(req, ['target_id', 'memory_key', 'context_hash'], '');
-    if (typeof req.target_id !== 'string') invalid('/target_id', 'target_id 必须为字符串');
-    const target = this.targetDescriptor(req.target_id);
+    if (req.target_id !== undefined && typeof req.target_id !== 'string') {
+      invalid('/target_id', 'target_id 必须为字符串');
+    }
+    // 跨渠道列表中的记录用 context_hash 唯一定位；有 target_id 时仍校验终端归属。
+    const target =
+      typeof req.target_id === 'string' && req.target_id.length > 0
+        ? this.targetDescriptor(req.target_id)
+        : null;
     const memoryKey = validateMemoryKey(req.memory_key, '/memory_key');
     if (typeof req.context_hash !== 'string' || !/^[a-f0-9]{64}$/.test(req.context_hash)) {
       invalid('/context_hash', 'context_hash 必须为 64 位十六进制字符串');
@@ -569,17 +618,22 @@ export class WorkbenchService {
     const removed = await this.core.stateStore.transaction((tx) => {
       const existing = tx.elementMemory.get(memoryKey, contextHash);
       if (existing === null) return false;
-      if (existing.context.terminal !== memoryTerminalForTarget(target)) {
+      if (target !== null && existing.context.terminal !== memoryTerminalForTarget(target)) {
         invalid('/target_id', '记忆记录的终端与目标不一致');
       }
       return tx.elementMemory.remove(memoryKey, contextHash);
     });
     this.core.logger.log('info', 'workbench.memory_deleted', {
-      target_id: target.target_id,
+      target_id: target?.target_id ?? null,
       memory_key: memoryKey,
       removed,
     });
-    return { target_id: target.target_id, memory_key: memoryKey, context_hash: contextHash, removed };
+    return {
+      target_id: target?.target_id ?? null,
+      memory_key: memoryKey,
+      context_hash: contextHash,
+      removed,
+    };
   }
 
   async listCaseDefinitions(query: {

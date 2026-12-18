@@ -848,23 +848,42 @@ tool({
 tool({
   name: 'memory',
   description:
-    '管理当前上下文的元素记忆。list 返回 memory_key/role/label/hits/misses/quarantined/last_failure_*（不含 locator/原始文本）；remember 用当前静止帧的 by（selector/ref，禁 point）保存唯一可操作非敏感元素，只写本地记忆、不发设备动作、不需写租约；forget 删除指定键。稳定 ASCII 语义键；连续 3 次 miss 软隔离，remember 或显式 by 成功会恢复。miss/stale 后重新 auto_find_element 再教学。',
+    '管理元素记忆。list/forget/remember 作用于已 attach 目标（target_id 必填）；search 为跨终端/跨渠道只读查询（无需 target_id，可按 kind=android/ios/harmony/web/webview、transport=adb/uiautodev/uiautomator2/appium/playwright/cdp、terminal、query 过滤并分页），返回各渠道记忆与 facets 计数。list 返回 memory_key/role/label/hits/misses/quarantined/last_failure_*（不含 locator/原始文本）；remember 用当前静止帧的 by（selector/ref，禁 point）保存唯一可操作非敏感元素，只写本地记忆、不发设备动作、不需写租约；forget 删除指定键。稳定 ASCII 语义键；连续 3 次 miss 软隔离，remember 或显式 by 成功会恢复。',
   parameters: {
-    action: e('list（默认）、forget 或 remember', ['list', 'forget', 'remember']),
-    target_id: s('已 attach 的目标 ID', { required: true }),
+    action: e('list（默认）、forget、remember 或 search（跨渠道查询）', [
+      'list',
+      'forget',
+      'remember',
+      'search',
+    ]),
+    target_id: s('已 attach 的目标 ID；list/forget/remember 必填，search 不需要'),
     memory_key: s('forget/remember 时必填；1..96 位字母数字和 _.:-'),
     by: o('remember 时的元素定位器（不含 point），如 auto_find_element 返回的 selector 或当前有效 ref', {
       additionalProperties: true,
     }),
     frame_path: a('查看/删除/保存记忆所用 frame 路径，默认当前附件 frame', { type: 'string' }),
     limit: i('list 返回上限（1..100，默认 20）'),
+    kind: e('search 的渠道平台过滤', ['android', 'ios', 'harmony', 'web', 'webview']),
+    transport: e('search 的传输通道过滤', [
+      'adb',
+      'playwright',
+      'cdp',
+      'appium',
+      'uiautodev',
+      'uiautomator2',
+    ]),
+    terminal: s('search 的稳定终端过滤（如 serial:xxx / origin:https://... / target:xxx）'),
+    query: s('search 的关键字过滤（键/角色/标签/应用/页面/frame/终端，最多 200 字符）'),
+    offset: i('search 的分页偏移（0..1000000，默认 0）'),
     timeout_ms: i('等待当前静止帧的截止毫秒（100..60000，默认 5000）'),
   },
   output: output({
     action: outString,
+    scope: outString,
     target_id: outString,
     session_id: outString,
     context: outObj,
+    facets: outArr,
     items: outArr,
     total: outInt,
     returned: outInt,
@@ -885,10 +904,45 @@ tool({
   execute: (args, exec, engine) =>
     guarded(async () => {
       const principal = principalOf(exec);
-      const action = enumValue(args.action, '/action', ['list', 'forget', 'remember'] as const) ?? 'list';
-      const targetId = reqString(args.target_id, '/target_id', { min: 1, max: 128 });
+      const action =
+        enumValue(args.action, '/action', ['list', 'forget', 'remember', 'search'] as const) ?? 'list';
       const timeout = optInt(args.timeout_ms, '/timeout_ms', 100, 60_000) ?? 5_000;
       const framePath = validateFramePathInput(args.frame_path);
+      if (action === 'search') {
+        allowOnly(args, [
+          'action',
+          'kind',
+          'transport',
+          'terminal',
+          'query',
+          'limit',
+          'offset',
+          'timeout_ms',
+        ]);
+        const kind = enumValue(args.kind, '/kind', ['android', 'ios', 'harmony', 'web', 'webview'] as const);
+        const transport = enumValue(args.transport, '/transport', [
+          'adb',
+          'playwright',
+          'cdp',
+          'appium',
+          'uiautodev',
+          'uiautomator2',
+        ] as const);
+        const terminal = optString(args.terminal, '/terminal', { min: 1, max: 256 });
+        const query = optString(args.query, '/query', { max: 200 });
+        const limit = optInt(args.limit, '/limit', 1, 100) ?? 20;
+        const offset = optInt(args.offset, '/offset', 0, 1_000_000) ?? 0;
+        const found = await engine.memory.searchStored({
+          ...(kind !== undefined ? { kind } : {}),
+          ...(transport !== undefined ? { transport } : {}),
+          ...(terminal !== undefined ? { terminal } : {}),
+          ...(query !== undefined ? { query } : {}),
+          limit,
+          offset,
+        });
+        return { action: 'search', scope: 'all', ...found };
+      }
+      const targetId = reqString(args.target_id, '/target_id', { min: 1, max: 128 });
       if (action === 'remember') {
         allowOnly(args, ['action', 'target_id', 'memory_key', 'by', 'frame_path', 'timeout_ms']);
         const memoryKey = validateMemoryKey(args.memory_key, '/memory_key');

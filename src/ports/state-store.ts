@@ -63,6 +63,23 @@ export interface AuditFilter {
   limit?: number;
 }
 
+/** 跨终端/跨渠道元素记忆查询条件；字段缺省表示不过滤。 */
+export interface ElementMemoryQuery {
+  kind?: string;
+  transport?: string;
+  terminal?: string;
+  query?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ElementMemoryFacet {
+  kind: string;
+  transport: string | null;
+  terminal: string;
+  count: number;
+}
+
 export interface StateStoreTx {
   commands: {
     get(scope: CommandScope): CommandRecord | null;
@@ -105,6 +122,10 @@ export interface StateStoreTx {
     /** 列出同一稳定终端（serial/origin/target）跨页面保存的记忆，供工作台管理。 */
     listByTerminal(terminal: string, limit?: number): ElementMemoryRecord[];
     countByTerminal(terminal: string): number;
+    /** 跨终端/渠道检索（SQL 层过滤），供工作台与 MCP 离线查询所有平台的记忆。 */
+    query(opts: ElementMemoryQuery): { items: ElementMemoryRecord[]; total: number };
+    /** 当前持久化记忆的渠道/终端计数，供筛选器汇总。 */
+    facets(): ElementMemoryFacet[];
     save(record: ElementMemoryRecord): void;
     touch(memory_key: string, context_hash: string, at_ms: number): void;
     remove(memory_key: string, context_hash: string): boolean;

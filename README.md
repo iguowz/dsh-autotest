@@ -20,7 +20,7 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 
 - **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y；同一服务也承载 iOS 与 HarmonyOS 平台）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。
 - **AI 友好元素查找**：`auto_find_element` 在完整脱敏安全树中确定性模糊匹配，只返回少量紧凑候选、短 selector 与匹配原因；`auto_state` / `auto_query` 默认 `compact=true`，不把整棵树或冗长 XPath 塞给模型。
-- **元素记忆可纠错**：只保存安全稳定定位器；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。
+- **元素记忆可纠错、可跨渠道查询**：只保存安全稳定定位器，记录写入时的真实平台与 transport（旧记录缺省、context_hash 不变）；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。工作台元素记忆支持“全部设备/终端”与 Android（ADB/uiautodev/uiautomator2）、iOS（Appium/WDA/uiautodev）、HarmonyOS、Web（Playwright）、WebView（CDP）渠道筛选、离线搜索、分页与带渠道列的 HTML/CSV/Excel/JSON 导出；MCP `auto_memory(action:"search")` 可无需在线目标查询全部渠道。
 - **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。高风险包/来源/系统键/共享写受策略约束。
 - **线性 DSL 用例与证据**：支持等待、断言、click/input/swipe/key 等动作、指标采集、步骤重试与脱敏证据包；报告记录每步耗时、错误码、元素记忆结果与可追溯时间线。
 - **工作台与任务**：设备总览、实时预览、结构树/元素检查、用例库、报告中心、元素记忆、定时计划、并发上限与安全策略；中英文切换，环境配置区分只读状态与可编辑项。
@@ -127,7 +127,7 @@ auto_targets → auto_attach → auto_state / auto_find_element(紧凑候选)
 | 找控件 | `auto_find_element` 紧凑候选；不首选全树 |
 | 看当前界面 | `auto_state(mode="auto")`，默认 compact |
 | 精确定位 / 断言 | `auto_query`、`auto_assert` |
-| 保存或复用元素 | `auto_memory(remember/list/forget)`、`auto_act(memory_key + by)` |
+| 保存或复用元素 | `auto_memory(remember/list/forget/search)`、`auto_act(memory_key + by)` |
 | 受控写入 | `auto_lease` → `auto_act`；高风险需用户授权 |
 | 回归用例 | 线性 DSL v1 → `auto_case` → `auto_evidence` |
 | 定时计划 | `auto_schedule(list/save/enable/disable/run_now/delete)` |

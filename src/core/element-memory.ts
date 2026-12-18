@@ -84,6 +84,7 @@ export function fitStoredMemoryContext(context: ResolvedMemoryContext): ElementM
   const stored: ElementMemoryContext = {
     terminal: context.terminal,
     kind: context.kind,
+    ...(context.transport !== undefined ? { transport: context.transport } : {}),
     app: context.app,
     page: context.page,
     frame_path: [...context.frame_path],
@@ -175,6 +176,7 @@ export function buildMemoryContext(
   return {
     terminal,
     kind: target.kind,
+    transport: target.transport,
     app,
     page,
     frame_path: normalizedPath,
@@ -696,6 +698,68 @@ export class ElementMemoryService {
     } finally {
       this.core.releaseHolder(runtime, holder);
     }
+  }
+
+  /**
+   * 跨终端/跨渠道只读查询：不要求目标在线或已 attach，可用于查看 Android ADB /
+   * uiautodev / uiautomator2、iOS Appium/uiautodev、HarmonyOS 与浏览器等
+   * 全部已持久化记忆。只返回安全元数据（不含候选定位器原文与输入值）。
+   */
+  async searchStored(opts: {
+    kind?: string;
+    transport?: string;
+    terminal?: string;
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{
+    items: Array<Record<string, unknown>>;
+    total: number;
+    returned: number;
+    truncated: boolean;
+    facets: Array<{ kind: string; transport: string | null; terminal: string; count: number }>;
+  }> {
+    const limit = Math.max(1, Math.min(500, Math.floor(opts.limit ?? 20)));
+    const offset = Math.max(0, Math.floor(opts.offset ?? 0));
+    const result = await this.core.stateStore.transaction((tx) => ({
+      ...tx.elementMemory.query({
+        ...(opts.kind !== undefined ? { kind: opts.kind } : {}),
+        ...(opts.transport !== undefined ? { transport: opts.transport } : {}),
+        ...(opts.terminal !== undefined ? { terminal: opts.terminal } : {}),
+        ...(opts.query !== undefined && opts.query.length > 0 ? { query: opts.query } : {}),
+        limit,
+        offset,
+      }),
+      facets: tx.elementMemory.facets(),
+    }));
+    const items = result.items.map((record) => ({
+      memory_key: record.memory_key,
+      context_hash: record.context_hash,
+      context: {
+        terminal: record.context.terminal,
+        kind: record.context.kind,
+        ...(record.context.transport !== undefined ? { transport: record.context.transport } : {}),
+        app: record.context.app,
+        page: record.context.page,
+        frame_path: record.context.frame_path,
+      },
+      role: record.role,
+      label: record.label,
+      hits: record.hits,
+      misses: record.misses ?? 0,
+      quarantined: isMemoryQuarantined(record),
+      created_at: record.created_at,
+      last_used_at: record.last_used_at,
+      last_failure_at: record.last_failure_at ?? null,
+      last_failure_reason: record.last_failure_reason ?? null,
+    }));
+    return {
+      items,
+      total: result.total,
+      returned: items.length,
+      truncated: result.total > offset + items.length,
+      facets: result.facets,
+    };
   }
 
   async forgetForAttachment(

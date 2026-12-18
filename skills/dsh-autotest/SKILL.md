@@ -83,6 +83,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 - 动作可同时给 `memory_key` 与 `by`：只有命令终态 applied 成功后才保存/刷新或命中计数；适配器失败、结果不确定、策略拒绝不计命中也不计 miss。
 - 纯记忆定位失败 `element_memory_miss` 会增加 `misses`；连续 3 次后软隔离，返回 `element_memory_stale` 且不派发。不要反复盲试。
 - 纠错：重新 `auto_find_element`，用显式 `by` + 同一 `memory_key` 成功一次，或再次 `auto_memory(action="remember")`，会更新候选并清零失败；也可 `auto_memory(list/forget)` 查看或删除。列表默认不返回候选值/原始敏感文本。
+- 跨渠道查询：`auto_memory(action="search", kind?, transport?, terminal?, query?, limit?, offset?)` 不需要 `target_id` 或在线附件，可只读查询所有已持久化记忆（Android ADB/uiautodev/uiautomator2、iOS Appium/WDA/uiautodev、HarmonyOS、Web Playwright、WebView CDP），返回带 `context.kind/transport/terminal` 的条目与 `facets` 渠道计数，不改变 hits/misses；`list/remember/forget` 仍要求已 attach 的目标。工作台“元素记忆”页选择“全部设备/终端”或对应渠道/通道后，可跨终端搜索并导出 HTML/CSV/Excel/JSON（导出包含 kind、transport、terminal、context_hash、created_at 列）；跨渠道删除可仅给 `memory_key` + `context_hash`，新增/编辑仍需选择具体目标以校验终端归属。
 - 原生页面没有 URL/title 页面身份时，不要依赖纯 role/text 自动隐式复用；优先稳定 id。
 
 ### 4. 执行动作

@@ -41,7 +41,14 @@ describe('in-process MCP Streamable HTTP mount', () => {
       expect(listed.tools).toHaveLength(18);
       const memory = listed.tools.find((tool) => tool.name === 'auto_memory');
       expect(memory?.inputSchema.type).toBe('object');
-      expect(memory?.inputSchema.required).toContain('target_id');
+      // search 是跨渠道只读查询，不需要在线目标，因此 target_id 不再是全局必填。
+      expect(memory?.inputSchema.required ?? []).not.toContain('target_id');
+      const memoryProps = (memory?.inputSchema.properties ?? {}) as Record<string, Record<string, unknown>>;
+      expect(memoryProps.action?.enum).toContain('search');
+      expect(memoryProps).toHaveProperty('kind');
+      expect(memoryProps).toHaveProperty('transport');
+      expect(memoryProps).toHaveProperty('terminal');
+      expect(memoryProps).toHaveProperty('query');
       // 工具目录必须带完整 MCP 元数据：标题、安全提示与结构化输出 schema；
       // 客户端据此选择审批策略、理解返回结构，而不是只能看到 name/description。
       for (const tool of listed.tools) {

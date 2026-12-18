@@ -273,6 +273,8 @@ export interface ElementMemoryCandidate {
 export interface ElementMemoryContext {
   terminal: string;
   kind: string;
+  /** 写入记忆时使用的真实通道（adb/uiautodev/uiautomator2/appium/playwright/cdp）；旧记录可缺省。 */
+  transport?: string;
   app: string | null;
   page: string | null;
   frame_path: string[];

@@ -580,6 +580,25 @@ const zh: LocaleDict = {
   'auto.memory.title': '元素记忆',
   'auto.memory.sub': '管理已记住的安全定位器；复用前仍会在当前页面重新匹配。',
   'auto.memory.target': '目标设备',
+  'auto.memory.allTargets': '全部设备/终端（跨渠道查询）',
+  'auto.memory.targetReadonlyHint': '跨渠道模式下新增/编辑请先选择具体目标；可继续查询、导出与删除。',
+  'auto.memory.channel': '渠道筛选',
+  'auto.memory.channelAll': '全部渠道',
+  'auto.memory.channelAndroid': 'Android 全部通道',
+  'auto.memory.channelAdb': 'Android · ADB',
+  'auto.memory.channelUiautodev': 'Android · uiautodev',
+  'auto.memory.channelUiautomator2': 'Android · uiautomator2',
+  'auto.memory.channelIos': 'iOS 全部通道',
+  'auto.memory.channelAppium': 'iOS · Appium/WDA',
+  'auto.memory.channelIosUiautodev': 'iOS · uiautodev',
+  'auto.memory.channelHarmony': 'HarmonyOS 全部通道',
+  'auto.memory.channelHarmonyUiautodev': 'HarmonyOS · uiautodev',
+  'auto.memory.channelWeb': 'Web 全部通道',
+  'auto.memory.channelPlaywright': 'Web · Playwright',
+  'auto.memory.channelWebview': 'WebView 全部通道',
+  'auto.memory.channelCdp': 'WebView · CDP',
+  'auto.memory.searchAll': '搜索全部渠道的键、角色、标签、页面、终端…',
+  'auto.memory.scopeAll': '跨渠道查询（全部已持久化终端）',
   'auto.memory.search': '搜索键、角色、标签、页面…',
   'auto.memory.refresh': '刷新记忆',
   'auto.memory.add': '新增记忆',
@@ -1477,6 +1496,26 @@ const en: LocaleDict = {
   'auto.memory.title': 'Element memory',
   'auto.memory.sub': 'Manage remembered safe locators; each reuse still re-matches on the current page.',
   'auto.memory.target': 'Target device',
+  'auto.memory.allTargets': 'All devices / terminals (cross-channel)',
+  'auto.memory.targetReadonlyHint':
+    'In cross-channel mode, choose a specific target to add or edit; search, export and delete remain available.',
+  'auto.memory.channel': 'Channel filter',
+  'auto.memory.channelAll': 'All channels',
+  'auto.memory.channelAndroid': 'Android — all transports',
+  'auto.memory.channelAdb': 'Android · ADB',
+  'auto.memory.channelUiautodev': 'Android · uiautodev',
+  'auto.memory.channelUiautomator2': 'Android · uiautomator2',
+  'auto.memory.channelIos': 'iOS — all transports',
+  'auto.memory.channelAppium': 'iOS · Appium/WDA',
+  'auto.memory.channelIosUiautodev': 'iOS · uiautodev',
+  'auto.memory.channelHarmony': 'HarmonyOS — all transports',
+  'auto.memory.channelHarmonyUiautodev': 'HarmonyOS · uiautodev',
+  'auto.memory.channelWeb': 'Web — all transports',
+  'auto.memory.channelPlaywright': 'Web · Playwright',
+  'auto.memory.channelWebview': 'WebView — all transports',
+  'auto.memory.channelCdp': 'WebView · CDP',
+  'auto.memory.searchAll': 'Search keys, roles, labels, pages and terminals across all channels…',
+  'auto.memory.scopeAll': 'Cross-channel query (all persisted terminals)',
   'auto.memory.search': 'Search key, role, label, page…',
   'auto.memory.refresh': 'Refresh memory',
   'auto.memory.add': 'Add memory',
@@ -2322,6 +2361,7 @@ interface MemoryCandidateView {
 interface MemoryContextView {
   terminal: string;
   kind: string;
+  transport?: string;
   app: string | null;
   page: string | null;
   frame_path: string[];
@@ -2344,13 +2384,15 @@ interface MemoryItemView {
 }
 
 interface MemoryListResponse {
-  target: { target_id: string; kind: string; transport: string; display_name?: string };
-  terminal: string;
+  scope?: 'all' | 'target';
+  target: { target_id: string; kind: string; transport: string; display_name?: string } | null;
+  terminal: string | null;
   current_context: (MemoryContextView & { hash: string }) | null;
   items: MemoryItemView[];
   total: number;
   returned: number;
   truncated: boolean;
+  facets?: Array<{ kind: string; transport: string | null; terminal: string; count: number }>;
 }
 
 interface MemoryEditorState {
@@ -2738,10 +2780,14 @@ class ExplorerApi {
   }
 
   listMemory(body: {
-    target_id: string;
+    target_id?: string;
     query?: string;
     limit?: number;
+    offset?: number;
     frame_path?: string[];
+    kind?: string;
+    transport?: string;
+    terminal?: string;
   }): Promise<MemoryListResponse> {
     return this.call('/memory/list', body, { timeout_ms: 15_000 });
   }
@@ -2751,7 +2797,7 @@ class ExplorerApi {
   }
 
   deleteMemory(body: {
-    target_id: string;
+    target_id?: string;
     memory_key: string;
     context_hash: string;
   }): Promise<{ removed: boolean }> {
@@ -3659,6 +3705,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [concurrency, setConcurrency] = useState<number>(4);
   // 工作台持久化数据 UI 状态：元素记忆、用例库、远程连接与调试检查。
   const [memoryTargetId, setMemoryTargetId] = useState('');
+  const [memoryChannel, setMemoryChannel] = useState('');
   const [memoryQuery, setMemoryQuery] = useState('');
   const [memoryData, setMemoryData] = useState<MemoryListResponse | null>(null);
   const [memoryLoading, setMemoryLoading] = useState(false);
@@ -4161,8 +4208,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   );
 
   const loadMemories = useCallback(
-    async (targetId: string, query: string): Promise<void> => {
-      if (api.id === null || targetId.length === 0) {
+    async (targetId: string, query: string, channel: string): Promise<void> => {
+      if (api.id === null) {
         setMemoryData(null);
         return;
       }
@@ -4170,7 +4217,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       memoryReqRef.current = requestId;
       setMemoryLoading(true);
       try {
-        const result = await api.listMemory({ target_id: targetId, query: query.trim(), limit: 200 });
+        // 选择“全部渠道”时不带 target_id，由服务端跨全部已持久化终端/渠道
+        // 离线查询；否则仍限定当前目标的稳定终端，并叠加显式渠道过滤。
+        const channelKind = channel.includes(':') ? channel.slice(0, channel.indexOf(':')) : channel;
+        const channelTransport = channel.includes(':') ? channel.slice(channel.indexOf(':') + 1) : '';
+        const result = await api.listMemory({
+          ...(targetId === '__all__' || targetId.length === 0 ? {} : { target_id: targetId }),
+          query: query.trim(),
+          limit: 500,
+          ...(channelKind.length > 0 ? { kind: channelKind } : {}),
+          ...(channelTransport.length > 0 ? { transport: channelTransport } : {}),
+        });
         if (memoryReqRef.current !== requestId) return;
         setMemoryData(result);
         setMemoryError(null);
@@ -4455,22 +4512,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   useEffect(() => {
     if (phase !== 'ready' || nav !== 'memories') return;
     const preferred =
-      memoryTargetId.length > 0 && targets.some((item) => item.target_id === memoryTargetId)
-        ? memoryTargetId
-        : (targets.find((item) => item.status === 'ready')?.target_id ?? targets[0]?.target_id ?? '');
-    if (preferred.length === 0) {
-      setMemoryData(null);
-      return;
-    }
+      memoryTargetId === '__all__'
+        ? '__all__'
+        : memoryTargetId.length > 0 && targets.some((item) => item.target_id === memoryTargetId)
+          ? memoryTargetId
+          : (targets.find((item) => item.status === 'ready')?.target_id ??
+            targets[0]?.target_id ??
+            '__all__');
     if (preferred !== memoryTargetId) {
       setMemoryTargetId(preferred);
       return;
     }
     const timer = window.setTimeout(() => {
-      void loadMemories(preferred, memoryQuery);
+      void loadMemories(preferred, memoryQuery, memoryChannel);
     }, 120);
     return () => window.clearTimeout(timer);
-  }, [phase, nav, memoryTargetId, memoryQuery, targets, loadMemories]);
+  }, [phase, nav, memoryTargetId, memoryQuery, memoryChannel, targets, loadMemories]);
 
   // 元素记忆页独立自动刷新：即使没有新的目标列表轮询，也能及时看到
   // 其他调用方（Agent/MCP）命中后的 hits、last_used_at 与刷新后的标签。
@@ -4480,7 +4537,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const refresh = (): void => {
       if (document.visibilityState === 'hidden') return;
       if (memorySaving || memoryDeletingId !== null) return;
-      void loadMemories(memoryTargetId, memoryQuery);
+      void loadMemories(memoryTargetId, memoryQuery, memoryChannel);
     };
     const timer = window.setInterval(refresh, 5_000);
     const onVisibility = (): void => {
@@ -4491,7 +4548,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [phase, nav, memoryTargetId, memoryQuery, loadMemories, memorySaving, memoryDeletingId]);
+  }, [phase, nav, memoryTargetId, memoryQuery, memoryChannel, loadMemories, memorySaving, memoryDeletingId]);
 
   // 环境配置页进入时读取 DSH 本地模型目录与已保存绑定；保存后重新读取同一视图。
   useEffect(() => {
@@ -6086,7 +6143,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         const text = tRef.current('auto.memory.saved', { key: result.item.memory_key });
         setNotice({ kind: 'success', text });
         appendLog('success', tRef.current('auto.logs.memorySaved', { key: result.item.memory_key }));
-        await loadMemories(target.target_id, memoryQuery);
+        await loadMemories(target.target_id, memoryQuery, memoryChannel);
       } catch (error) {
         const safe = toSafeError(error);
         setMemoryFormError(safe);
@@ -6107,13 +6164,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     void (async () => {
       try {
         const deleted = await api.deleteMemory({
-          target_id: memoryTargetId,
+          ...(memoryTargetId === '__all__' ? {} : { target_id: memoryTargetId }),
           memory_key: item.memory_key,
           context_hash: item.context_hash,
         });
         if (!deleted.removed) {
           setMemoryDeleteId(null);
-          await loadMemories(memoryTargetId, memoryQuery);
+          await loadMemories(memoryTargetId, memoryQuery, memoryChannel);
           throw new ApiError({
             code: 'ELEMENT_NOT_FOUND',
             message: tRef.current('auto.memory.alreadyGone'),
@@ -6123,7 +6180,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         setMemoryDeleteId(null);
         setNotice({ kind: 'success', text: tRef.current('auto.memory.deleted', { key: item.memory_key }) });
         appendLog('success', tRef.current('auto.logs.memoryDeleted', { key: item.memory_key }));
-        await loadMemories(memoryTargetId, memoryQuery);
+        await loadMemories(memoryTargetId, memoryQuery, memoryChannel);
       } catch (error) {
         const safe = toSafeError(error);
         setMemoryError(safe);
@@ -10015,12 +10072,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       { key: 'memory_key', label: 'memory_key' },
       { key: 'role', label: 'role' },
       { key: 'label', label: 'label' },
+      { key: 'kind', label: 'kind' },
+      { key: 'transport', label: 'transport' },
+      { key: 'terminal', label: 'terminal' },
+      { key: 'context_hash', label: 'context_hash' },
       { key: 'app', label: 'app' },
       { key: 'page', label: 'page' },
       { key: 'frame_path', label: 'frame_path' },
       { key: 'hits', label: 'hits' },
       { key: 'misses', label: 'misses' },
       { key: 'quarantined', label: 'quarantined' },
+      { key: 'created_at', label: 'created_at' },
       { key: 'last_usage_at', label: 'last_used_at' },
       { key: 'last_failure_reason', label: 'last_failure_reason' },
     ],
@@ -10028,12 +10090,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       memory_key: item.memory_key,
       role: item.role,
       label: item.label,
+      kind: item.context.kind,
+      transport: item.context.transport ?? null,
+      terminal: item.context.terminal,
+      context_hash: item.context_hash,
       app: item.context.app,
       page: item.context.page,
       frame_path: item.context.frame_path.join('/'),
       hits: item.hits,
       misses: item.misses ?? 0,
       quarantined: item.quarantined === true,
+      created_at: item.created_at,
       last_used_at: item.last_used_at,
       last_failure_reason: item.last_failure_reason ?? null,
     })),
@@ -11188,7 +11255,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               type="button"
               className="at-btn at-btnPrimary"
               onClick={() => openMemoryEditor()}
-              disabled={memoryTargetId.length === 0 || memoryData === null || memorySaving}
+              disabled={
+                memoryTargetId.length === 0 ||
+                memoryTargetId === '__all__' ||
+                memoryData === null ||
+                memorySaving
+              }
             >
               ＋ {t('auto.memory.add')}
             </button>
@@ -11210,11 +11282,42 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   setMemoryDeleteId(null);
                 }}
               >
+                <option value="__all__">{t('auto.memory.allTargets')}</option>
                 {targets.map((target) => (
                   <option key={target.target_id} value={target.target_id}>
                     {deviceDisplayName(target)} · {target.target_id}
                   </option>
                 ))}
+              </select>
+            </div>
+            <div>
+              <label className="at-fieldLabel" htmlFor="autotest-memory-channel">
+                {t('auto.memory.channel')}
+              </label>
+              <select
+                id="autotest-memory-channel"
+                className="at-select"
+                value={memoryChannel}
+                onChange={(event: TextControlChange) => {
+                  setMemoryChannel(event.currentTarget.value);
+                  setMemoryEditor(null);
+                  setMemoryDeleteId(null);
+                }}
+              >
+                <option value="">{t('auto.memory.channelAll')}</option>
+                <option value="android">{t('auto.memory.channelAndroid')}</option>
+                <option value="android:adb">{t('auto.memory.channelAdb')}</option>
+                <option value="android:uiautodev">{t('auto.memory.channelUiautodev')}</option>
+                <option value="android:uiautomator2">{t('auto.memory.channelUiautomator2')}</option>
+                <option value="ios">{t('auto.memory.channelIos')}</option>
+                <option value="ios:appium">{t('auto.memory.channelAppium')}</option>
+                <option value="ios:uiautodev">{t('auto.memory.channelIosUiautodev')}</option>
+                <option value="harmony">{t('auto.memory.channelHarmony')}</option>
+                <option value="harmony:uiautodev">{t('auto.memory.channelHarmonyUiautodev')}</option>
+                <option value="web">{t('auto.memory.channelWeb')}</option>
+                <option value="web:playwright">{t('auto.memory.channelPlaywright')}</option>
+                <option value="webview">{t('auto.memory.channelWebview')}</option>
+                <option value="webview:cdp">{t('auto.memory.channelCdp')}</option>
               </select>
             </div>
             <div>
@@ -11226,7 +11329,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 type="search"
                 className="at-input"
                 value={memoryQuery}
-                placeholder={t('auto.memory.search')}
+                placeholder={t('auto.memory.searchAll')}
                 onChange={(event: TextControlChange) => setMemoryQuery(event.currentTarget.value)}
               />
             </div>
@@ -11234,7 +11337,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               <button
                 type="button"
                 className="at-btnSmall"
-                onClick={() => void loadMemories(memoryTargetId, memoryQuery)}
+                onClick={() => void loadMemories(memoryTargetId, memoryQuery, memoryChannel)}
                 disabled={memoryLoading || memoryTargetId.length === 0}
               >
                 {t('auto.memory.refresh')}
@@ -11243,11 +11346,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
           {memoryData !== null && (
             <p className="at-hint">
-              {memoryData.current_context !== null
-                ? `${t('auto.memory.contextCurrent')}: ${memoryData.current_context.app ?? '—'} · ${
-                    memoryData.current_context.page ?? '—'
-                  } · ${memoryData.current_context.frame_path.join('/')}`
-                : t('auto.memory.contextNone')}
+              {memoryData.scope === 'all'
+                ? `${t('auto.memory.scopeAll')} · ${memoryData.total}`
+                : memoryData.current_context !== null
+                  ? `${t('auto.memory.contextCurrent')}: ${memoryData.current_context.app ?? '—'} · ${
+                      memoryData.current_context.page ?? '—'
+                    } · ${memoryData.current_context.frame_path.join('/')}`
+                  : t('auto.memory.contextNone')}
+              {memoryTargetId === '__all__' && ` · ${t('auto.memory.targetReadonlyHint')}`}
             </p>
           )}
         </section>
@@ -11259,7 +11365,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <button
               type="button"
               className="at-btnSmall"
-              onClick={() => void loadMemories(memoryTargetId, memoryQuery)}
+              onClick={() => void loadMemories(memoryTargetId, memoryQuery, memoryChannel)}
             >
               {t('auto.memory.refresh')}
             </button>
@@ -11559,6 +11665,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         {item.quarantined && <span className="at-chip">{t('auto.memory.quarantined')}</span>}
                       </div>
                       <span className="at-caseMeta">
+                        {kindLabel(item.context.kind)} · {item.context.transport ?? '—'} ·{' '}
+                        {item.context.terminal}
+                      </span>
+                      <span className="at-caseMeta">
                         {item.context.app ?? '—'} · {item.context.page ?? '—'} ·{' '}
                         {item.context.frame_path.join('/')}
                       </span>
@@ -11593,8 +11703,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         type="button"
                         className="at-btnSmall"
                         onClick={() => openMemoryEditor(item)}
-                        disabled={memorySaving || memoryDeletingId !== null}
-                        title={item.quarantined ? t('auto.memory.quarantineHint') : undefined}
+                        disabled={memorySaving || memoryDeletingId !== null || memoryTargetId === '__all__'}
+                        title={
+                          memoryTargetId === '__all__'
+                            ? t('auto.memory.targetReadonlyHint')
+                            : item.quarantined
+                              ? t('auto.memory.quarantineHint')
+                              : undefined
+                        }
                       >
                         {item.quarantined ? t('auto.memory.reconfirm') : t('auto.memory.edit')}
                       </button>
