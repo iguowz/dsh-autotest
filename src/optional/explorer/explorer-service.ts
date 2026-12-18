@@ -2139,6 +2139,7 @@ export class ExplorerService {
     this.listeners.clear();
     // 任务服务持有计划 ticker 与活跃 worker，直接调用 explorer.dispose 时也必须收尾。
     await this.tasks.dispose();
+    await this.browserDebug.dispose();
   }
 }
 

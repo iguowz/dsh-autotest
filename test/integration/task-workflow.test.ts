@@ -1264,7 +1264,7 @@ describe('AutoTest 真实任务运行与定时计划（migration v4 + TaskServic
       });
       const dispose = await host.start();
       try {
-        expect(routes.size).toBe(45);
+        expect(routes.size).toBe(50);
         for (const route of [
           '/tasks/list',
           '/tasks/get',

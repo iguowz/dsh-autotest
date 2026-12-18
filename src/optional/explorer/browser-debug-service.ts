@@ -28,10 +28,13 @@ function invalid(pointer: string, message: string): AutomationError {
 export class BrowserDebugService {
   private readonly sessions = new Map<string, DebugSession>();
   private devicesPromise: Promise<BrowserDeviceInfo[]> | null = null;
-  constructor(private readonly core: RuntimeCore) {}
+  constructor(
+    private readonly core: RuntimeCore,
+    private readonly playwrightLoader: () => Promise<any> = () => import('playwright'),
+  ) {}
   private async playwright(): Promise<any> {
     try {
-      return await import('playwright');
+      return await this.playwrightLoader();
     } catch {
       throw new AutomationError('ADAPTER_UNAVAILABLE', 'Playwright 未安装，无法打开远程调试浏览器', {
         retryable: false,
