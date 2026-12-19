@@ -92,6 +92,50 @@ describe('RuntimeSafety terminal policy', () => {
     expect(safety.isOriginAllowed('https://sub.blocked.test')).toBe(false);
   });
 
+  it('treats empty white and black lists as unrestricted and applies lists when configured', () => {
+    const config = validateConfig({ safety: { allowed_packages: [], allowed_origins: [] } });
+    const safety = runtimeSafetyFor(config);
+    expect(safety.isTerminalUnrestricted('android')).toBe(true);
+    expect(safety.isTerminalUnrestricted('ios')).toBe(true);
+    expect(safety.isTerminalUnrestricted('web')).toBe(true);
+    expect(safety.isPackageAllowed('android', 'com.anything.app')).toBe(true);
+    expect(safety.isPackageAllowed('ios', 'com.anything.ios')).toBe(true);
+    expect(safety.isPackageAllowed('android', null)).toBe(false);
+    expect(safety.isOriginAllowed('https://anything.test/path')).toBe(true);
+    expect(safety.isOriginAllowed('about:blank')).toBe(true);
+
+    // 只配置黑名单时仍视为无限制，但黑名单命中的条目始终被拒绝。
+    safety.replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: [], blacklist: ['com.bad.app'] },
+        web: { whitelist: [], blacklist: ['https://bad.test'] },
+        ios: { whitelist: [], blacklist: [] },
+      },
+    });
+    expect(safety.isPackageAllowed('android', 'com.bad.app')).toBe(false);
+    expect(safety.isPackageAllowed('android', 'com.other.app')).toBe(true);
+    expect(safety.isOriginAllowed('https://bad.test/x')).toBe(false);
+    expect(safety.isOriginAllowed('https://good.test/x')).toBe(true);
+    expect(safety.isTerminalUnrestricted('android')).toBe(false);
+
+    // 配置白名单后只允许清单内且未被黑名单覆盖的条目。
+    safety.replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: ['com.ok.app', 'com.blocked.app'], blacklist: ['com.blocked.app'] },
+        web: { whitelist: ['https://ok.test'], blacklist: [] },
+        ios: { whitelist: ['com.ok.ios'], blacklist: [] },
+      },
+    });
+    expect(safety.isPackageAllowed('android', 'com.ok.app')).toBe(true);
+    expect(safety.isPackageAllowed('android', 'com.blocked.app')).toBe(false);
+    expect(safety.isPackageAllowed('android', 'com.other.app')).toBe(false);
+    expect(safety.isOriginAllowed('https://ok.test/x')).toBe(true);
+    expect(safety.isOriginAllowed('https://other.test/x')).toBe(false);
+    expect(safety.isTerminalUnrestricted('web')).toBe(false);
+  });
+
   it('rejects malformed updates and unknown fields', () => {
     expect(() => normalizeSafetyPolicy(null)).toThrow(/安全策略必须是对象/);
     expect(() => normalizeSafetyPolicy({ ...customPolicy(), unexpected: true })).toThrow(/未知字段/);

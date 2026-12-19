@@ -823,3 +823,38 @@ describe('explicit user authorization for dependency installation and enabling s
     }
   });
 });
+
+describe('empty-list unrestricted authorization', () => {
+  it('returns already_allowed for packages and origins when both lists are empty without narrowing or persisting', async () => {
+    const h = await createTestHarness({
+      config: { safety: { allowed_packages: [], allowed_origins: [], allow_system_keys: true } },
+    });
+    try {
+      const auth = h.engine.authorization;
+      const policy = runtimeSafetyFor(h.engine.config);
+      expect(policy.isPackageAllowed('android', 'tv.danmaku.bili')).toBe(true);
+      expect(policy.isOriginAllowed('https://any.test/path')).toBe(true);
+      const pkg = await auth.request('dsh-agent:open-list', {
+        scope: 'allow_package',
+        package: 'tv.danmaku.bili',
+        platform: 'android',
+      });
+      expect(pkg).toMatchObject({ status: 'already_allowed', authorized: true, changed: false });
+      const origin = await auth.request('dsh-agent:open-list', {
+        scope: 'allow_origin',
+        origin: 'https://any.test',
+      });
+      expect(origin).toMatchObject({ status: 'already_allowed', authorized: true, changed: false });
+      // already_allowed 不得把“无限制”收紧为只允许刚申请的单项。
+      const snapshot = policy.snapshot();
+      expect(snapshot.customized).toBe(false);
+      expect(snapshot.terminals.android.whitelist).toEqual([]);
+      expect(snapshot.terminals.android.blacklist).toEqual([]);
+      expect(snapshot.terminals.web.whitelist).toEqual([]);
+      expect(policy.isPackageAllowed('android', 'com.other.app')).toBe(true);
+      expect(policy.isOriginAllowed('https://other.test/path')).toBe(true);
+    } finally {
+      await h.close();
+    }
+  });
+});

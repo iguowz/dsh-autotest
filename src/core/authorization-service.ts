@@ -282,7 +282,9 @@ export class AuthorizationService {
           { package: pkg, terminal },
         );
       }
-      const already = table.whitelist.includes(pkg);
+      // 白名单为空时视为无限制：当前已允许的包无需再写入白名单（写入反而会
+      // 把无限制收紧成仅此一项）；已显式列入白名单时同理返回 already_allowed。
+      const already = runtimeSafetyFor(this.core.config).isPackageAllowed(terminal, pkg);
       const platformLabel = terminal === 'ios' ? 'iOS' : rawPlatform === 'harmony' ? 'HarmonyOS' : 'Android';
       return {
         already,
@@ -331,7 +333,6 @@ export class AuthorizationService {
     // 运行时快照里的终端列表仍是原始字符串；按与 RuntimeSafety 相同的
     // 解析规则编译为 OriginPattern 后做黑名单优先、白名单匹配。
     const blacklistPatterns = parseOrigins(web.blacklist, ['policy', 'blacklist']).parsed;
-    const whitelistPatterns = parseOrigins(web.whitelist, ['policy', 'whitelist']).parsed;
     if (originMatchesPatterns(blacklistPatterns, normalized)) {
       denied(
         'origin_blacklisted',
@@ -340,7 +341,8 @@ export class AuthorizationService {
         { origin: normalized },
       );
     }
-    const already = originMatchesPatterns(whitelistPatterns, normalized);
+    // 与包白名单一致：未配置允许来源时视为无限制，已有来源不再重复写入。
+    const already = runtimeSafetyFor(this.core.config).isOriginAllowed(normalized);
     return {
       already,
       scope,

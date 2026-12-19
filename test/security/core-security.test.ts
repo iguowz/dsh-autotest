@@ -79,44 +79,46 @@ describe('default-deny security matrix', () => {
     expect(cfg.features.local_ai).toBe(false);
   });
 
-  it('denies attach for every target kind under the default config, except about:blank web', () => {
-    expectDenied(
-      policy.checkAttach(target('android', { package: 'com.example.app' })),
-      'package_not_allowed',
-    );
+  it('treats empty default lists as unrestricted while still guarding missing identities, protocols and unauthorized devices', () => {
+    expect(policy.checkAttach(target('android', { package: 'com.example.app' }))).toEqual({ allow: true });
+    expectDenied(policy.checkAttach(target('android', {})), 'package_not_allowed');
     expectDenied(policy.checkAttach(target('android', {}, 'unauthorized')), 'device_unauthorized');
     expectDenied(
       policy.checkAttach(target('android', { package: 'com.example.app' }, 'unauthorized')),
       'device_unauthorized',
     );
-    expectDenied(policy.checkAttach(target('ios', { package: 'com.example.app' })), 'package_not_allowed');
-    expectDenied(policy.checkAttach(target('web', { origin: 'https://example.com' })), 'origin_not_allowed');
+    expect(policy.checkAttach(target('ios', { package: 'com.example.app' }))).toEqual({ allow: true });
+    expect(policy.checkAttach(target('web', { origin: 'https://example.com' }))).toEqual({ allow: true });
+    // 空名单不放开危险协议。
     expectDenied(policy.checkAttach(target('web', { origin: 'file:///etc/passwd' })), 'origin_not_allowed');
     expectDenied(policy.checkAttach(target('web', { origin: 'javascript:alert(1)' })), 'origin_not_allowed');
-    expectDenied(
+    expect(
       policy.checkAttach(target('webview', { package: 'com.example.app', origin: 'https://example.com' })),
-      'package_not_allowed',
-    );
+    ).toEqual({ allow: true });
     expect(policy.checkAttach(target('web', { origin: 'about:blank' }))).toEqual({ allow: true });
-    expectDenied(
+    expect(
       policy.checkAttach(target('web', { origin: 'about:blank' }), { url: 'https://example.com' }),
+    ).toEqual({ allow: true });
+    expectDenied(
+      policy.checkAttach(target('web', { origin: 'about:blank' }), { url: 'file:///etc/passwd' }),
       'origin_not_allowed',
     );
+    expectDenied(policy.checkAttach(target('web', {})), 'origin_not_allowed');
   });
 
-  it('denies dangerous actions through a blank web target and honors explicit system-key disable', () => {
+  it('enforces dangerous protocol guards, action switches and explicit system-key disable under empty lists', () => {
     const web = target('web', { origin: 'about:blank' });
     const strict = new SafetyPolicy(validateConfig({ safety: { allow_system_keys: false } }));
-    expectDenied(policy.checkAction(web, 'launch', { package: 'com.example.app' }), 'package_not_allowed');
     expectDenied(
       policy.checkAction(web, 'install', { package: 'com.example.app', apk_path: path.join(ROOT, 'x.apk') }),
-      'package_not_allowed',
+      'install_disabled',
     );
-    expectDenied(policy.checkAction(web, 'uninstall', { package: 'com.example.app' }), 'package_not_allowed');
+    expectDenied(policy.checkAction(web, 'uninstall', { package: 'com.example.app' }), 'uninstall_disabled');
     expectDenied(policy.checkAction(web, 'navigate', { url: 'javascript:alert(1)' }), 'scheme_not_allowed');
     expectDenied(policy.checkAction(web, 'navigate', { url: 'file:///etc/passwd' }), 'scheme_not_allowed');
     expectDenied(policy.checkAction(web, 'navigate', { url: 'data:text/html,hi' }), 'scheme_not_allowed');
-    expectDenied(policy.checkAction(web, 'navigate', { url: 'https://example.com/' }), 'origin_not_allowed');
+    // 空名单=无限制：http/https 来源允许导航，但危险协议与凭据仍被拒绝。
+    expect(policy.checkAction(web, 'navigate', { url: 'https://example.com/' })).toEqual({ allow: true });
     expectDenied(
       policy.checkAction(web, 'navigate', { url: 'https://user:pass@example.com/' }),
       'url_credentials_not_allowed',
@@ -128,8 +130,20 @@ describe('default-deny security matrix', () => {
     expectDenied(strict.checkAction(web, 'key', { key: 'enter' }), 'system_keys_disabled');
     expectDenied(strict.checkAction(web, 'home', {}), 'system_keys_disabled');
     expectDenied(strict.checkAction(web, 'back', {}), 'system_keys_disabled');
-    expectDenied(policy.checkAction(web, 'click', {}, { url: 'https://example.com' }), 'origin_not_allowed');
+    expect(policy.checkAction(web, 'click', {}, { url: 'https://example.com' })).toEqual({ allow: true });
+    expectDenied(policy.checkAction(web, 'click', {}, { url: 'file:///etc/passwd' }), 'origin_not_allowed');
     expect(policy.checkAction(web, 'click', {})).toEqual({ allow: true });
+
+    // 配置了白名单后，清单外的 launch 仍被拒绝（逐次授权不会泛化到其他动作）。
+    const restricted = new SafetyPolicy(
+      validateConfig({ safety: { allowed_packages: ['com.example.app'], allow_system_keys: true } }),
+    );
+    expectDenied(
+      restricted.checkAction(target('android', { package: 'com.example.app' }), 'launch', {
+        package: 'com.other.app',
+      }),
+      'package_not_allowed',
+    );
   });
 
   it('still requires explicit action switches after allow-listing a package and origin', () => {

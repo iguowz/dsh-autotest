@@ -230,6 +230,9 @@ class CompiledRuntimeSafety {
     if (pkg === null || pkg.length === 0) return false;
     const table = terminal === 'ios' ? this.ios : this.android;
     if (table.blacklist.has(pkg)) return false;
+    // 白名单为空时视为无限制（黑名单仍优先拦截）：仅配置黑名单不会把
+    // 其他应用全部拒绝；配置了白名单则只放行其中未被黑名单覆盖的条目。
+    if (table.whitelist.size === 0) return true;
     return table.whitelist.has(pkg);
   }
 
@@ -241,9 +244,27 @@ class CompiledRuntimeSafety {
 
   isOriginAllowed(rawUrl: string): boolean {
     if (rawUrl === 'about:blank') return true;
+    // 白名单为空只解除来源范围限制，不解除协议安全边界：仅允许 http/https，
+    // file:/javascript:/data: 等危险协议仍在策略层直接拒绝。
+    let protocol: string;
+    try {
+      protocol = new URL(rawUrl).protocol;
+    } catch {
+      return false;
+    }
+    if (protocol !== 'http:' && protocol !== 'https:') return false;
     // 黑名单优先：即使同一来源/通配规则也在白名单中，命中黑名单一律拒绝。
     if (originMatchesPatterns(this.web.blacklist, rawUrl)) return false;
+    // 与包白名单一致：未配置任何允许来源时视为无限制，而不是全体拒绝。
+    if (this.web.whitelist.length === 0) return true;
     return originMatchesPatterns(this.web.whitelist, rawUrl);
+  }
+
+  /** 终端黑白名单均为空时表示无限制，供工作台展示与策略说明使用。 */
+  isTerminalUnrestricted(terminal: SafetyTerminal): boolean {
+    if (terminal === 'web') return this.web.whitelist.length === 0 && this.web.blacklist.length === 0;
+    const table = terminal === 'ios' ? this.ios : this.android;
+    return table.whitelist.size === 0 && table.blacklist.size === 0;
   }
 
   /** Whitelisted Android packages that are not shadowed by the blacklist. */

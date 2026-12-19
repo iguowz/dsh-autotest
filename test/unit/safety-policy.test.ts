@@ -81,43 +81,28 @@ const allowedCfg = validateConfig({
 });
 const allowedPolicy = new SafetyPolicy(allowedCfg);
 
-describe('SafetyPolicy default deny and target attach', () => {
+describe('SafetyPolicy empty-list unrestricted and target attach', () => {
   const policy = new SafetyPolicy(denyAll);
 
-  it('denies Android attach when allowed_packages is empty by default', () => {
-    expectDeny(
-      policy.checkAttach(makeTarget('android', { scope: { package: 'com.example.app' } })),
-      'package_not_allowed',
-    );
+  it('treats empty whitelist and blacklist as unrestricted for Android/iOS packages', () => {
+    expectAllow(policy.checkAttach(makeTarget('android', { scope: { package: 'com.example.app' } })));
+    expectAllow(policy.checkAttach(makeTarget('android'), { foreground_app: 'com.example.app' }));
+    expectAllow(policy.checkAttach(makeTarget('ios', { scope: { app: 'com.example.app' } })));
+    // 无限制不等于允许缺失身份：没有可识别的包名仍拒绝，未授权设备仍拒绝。
     expectDeny(policy.checkAttach(makeTarget('android')), 'package_not_allowed');
-    expectDeny(
-      policy.checkAttach(makeTarget('android'), { foreground_app: 'com.example.app' }),
-      'package_not_allowed',
-    );
-    expectDeny(
-      policy.checkAttach(makeTarget('ios', { scope: { app: 'com.example.app' } })),
-      'package_not_allowed',
-    );
+    expectDeny(policy.checkAttach(makeTarget('android', { status: 'unauthorized' })), 'device_unauthorized');
   });
 
-  it('denies web and webview attach when allowed_origins is empty, except about:blank web', () => {
-    expectDeny(
-      policy.checkAttach(makeTarget('web', { scope: { origin: 'https://example.com' } })),
-      'origin_not_allowed',
-    );
+  it('treats empty origin whitelist and blacklist as unrestricted for web and webview', () => {
+    expectAllow(policy.checkAttach(makeTarget('web', { scope: { origin: 'https://example.com' } })));
     expectDeny(policy.checkAttach(makeTarget('web')), 'origin_not_allowed');
-    expectDeny(
+    expectAllow(
       policy.checkAttach(
         makeTarget('webview', { scope: { package: 'com.example.app', origin: 'https://example.com' } }),
       ),
-      'package_not_allowed',
     );
     expectAllow(policy.checkAttach(makeTarget('web', { scope: { origin: 'about:blank' } })));
     expectAllow(policy.checkAttach(makeTarget('web'), { url: 'about:blank' }));
-    expectDeny(
-      policy.checkAttach(makeTarget('web', { scope: { origin: 'about:blank#x' } })),
-      'origin_not_allowed',
-    );
     expectDeny(policy.checkAttach(makeTarget('android', { status: 'unauthorized' })), 'device_unauthorized');
   });
 

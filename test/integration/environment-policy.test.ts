@@ -166,7 +166,9 @@ describe('environment safety policy over the workbench', () => {
       await reloaded.hydrate(h.stateStore);
       expect(reloaded.snapshot().customized).toBe(false);
       expect(reloaded.allowSystemKeys()).toBe(false);
-      expect(reloaded.isPackageAllowed('android', 'com.example.app')).toBe(false);
+      // 启动基线为空黑白名单：按“白名单为空视为无限制”的规则，任意合法包均允许。
+      expect(reloaded.isPackageAllowed('android', 'com.example.app')).toBe(true);
+      expect(reloaded.isOriginAllowed('https://allowed.test/a')).toBe(true);
       await drive(h, explorer.releaseLease(String(lease.lease_id), ctx));
     } finally {
       await h.close();
