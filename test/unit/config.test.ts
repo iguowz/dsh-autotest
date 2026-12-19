@@ -445,6 +445,10 @@ describe('validateConfig endpoints and local_ai gating', () => {
       { features: { local_ai: true }, local_ai: { endpoint: 'ftp://127.0.0.1/v1' } },
       '/local_ai/endpoint',
     );
+    configError(
+      { features: { local_ai: true }, local_ai: { endpoint: 'http://127.0.0.1:11434/v1#fragment' } },
+      '/local_ai/endpoint',
+    );
     const remote = validateConfig({
       features: { local_ai: true },
       local_ai: { endpoint: 'https://remote.example.test/v1', allow_remote_endpoint: true },

@@ -220,6 +220,9 @@ function validateEndpoint(
   if (url.username !== '' || url.password !== '') fail(pointer, '端点不得包含 userinfo');
   if (url.protocol !== 'https:' && url.protocol !== 'http:') fail(pointer, '端点只允许 https 或回环 http');
   if (!opts.allowPath && url.search !== '') fail(pointer, '端点不得包含 query');
+  // fragment 对 HTTP 端点没有语义，且工作台端点设置保存也拒绝 hash；配置与
+  // 热更新路径保持一致，避免静默接受带 #fragment 的端点。
+  if (url.hash !== '') fail(pointer, '端点不得包含 hash');
   if (url.protocol === 'http:' && !isLoopbackHost(url.hostname)) fail(pointer, '非回环端点必须使用 https');
   if (!isLoopbackHost(url.hostname) && !opts.allowRemote) fail(pointer, '非回环端点未显式允许');
   return text;
