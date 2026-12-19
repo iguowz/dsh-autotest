@@ -615,8 +615,13 @@ export class WebViewCdpAdapter implements AdapterPort {
       const nameByPid = new Map(processes.map((entry) => [entry.pid, entry.name]));
       const candidates = new Map<string, number[]>();
       for (const pid of socketPids) {
-        const packageName = nameByPid.get(pid);
-        if (packageName === undefined || !VALID_PACKAGE.test(packageName)) continue;
+        const rawName = nameByPid.get(pid);
+        if (rawName === undefined) continue;
+        // 次级进程名形如 `pkg:remote`/`pkg:sandboxed_process`，归属宿主包名
+        // 后再做包名校验与黑名单判断，避免无限制发现漏掉多进程 WebView。
+        const separator = rawName.indexOf(':');
+        const packageName = separator > 0 ? rawName.slice(0, separator) : rawName;
+        if (!VALID_PACKAGE.test(packageName)) continue;
         // 无限制模式下仍遵守黑名单优先与显式白名单为空的前置条件。
         if (!safety.isPackageAllowed('android', packageName)) continue;
         const list = candidates.get(packageName) ?? [];

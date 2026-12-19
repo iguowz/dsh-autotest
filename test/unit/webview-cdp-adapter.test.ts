@@ -1975,7 +1975,7 @@ describe('probe and target discovery', () => {
     h.adb.psOutput = [
       'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
       'u0_a1 4242 500 1000 500 0 0 S com.example.app',
-      'u0_a2 5555 500 1000 500 0 0 S com.example.second',
+      'u0_a2 5555 500 1000 500 0 0 S com.example.second:remote',
       'u0_a3 7777 500 1000 500 0 0 S com.example.blocked',
       'u0_a4 8888 500 1000 500 0 0 S com.example.no.socket',
     ].join('\n');
