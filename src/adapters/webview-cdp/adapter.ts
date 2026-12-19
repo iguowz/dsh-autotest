@@ -601,6 +601,29 @@ export class WebViewCdpAdapter implements AdapterPort {
         }
         continue;
       }
+      // 无限制发现的 socket/ps 结果也按 serial 缓存一个短 TTL：重复的
+      // auto_targets / 工作台刷新在 TTL 内不再额外执行 cat /proc/net/unix 与
+      // ps -A。若缓存里的包已被新黑名单拒绝，则跳过缓存重新发现以立即收敛。
+      const cacheKey = `${serial}\u0000*`;
+      const now = this.nowMono();
+      const cached = this.discoveryCache.get(cacheKey);
+      if (cached && cached.expiresAtMonoMs > now) {
+        const allowedCached = cached.descriptors.filter((descriptor) => {
+          const packageName = descriptor.scope.package ?? descriptor.metadata?.package;
+          return typeof packageName === 'string' && safety.isPackageAllowed('android', packageName);
+        });
+        const complete = allowedCached.every(
+          (descriptor) => descriptor.status !== 'ready' || this.targets.has(descriptor.target_id),
+        );
+        if (allowedCached.length === cached.descriptors.length && complete) {
+          for (const descriptor of allowedCached) {
+            const record = this.targets.get(descriptor.target_id);
+            if (record) record.expiresAtMonoMs = cached.expiresAtMonoMs;
+          }
+          addFound(allowedCached);
+          continue;
+        }
+      }
       // 无限制发现不枚举全部已安装包：先读取抽象 socket，仅对实际持有
       // webview_devtools_remote_<pid> 的运行进程查询其包名并建立候选。
       const sockets = await this.readUnixSockets(serial, ctx);
@@ -643,6 +666,15 @@ export class WebViewCdpAdapter implements AdapterPort {
       for (const [targetId, entry] of [...this.targets]) {
         if (entry.serial === serial && !currentIds.has(targetId)) this.targets.delete(targetId);
       }
+      const expiresAtMonoMs = this.nowMono() + DISCOVERY_TTL_MS;
+      for (const descriptor of serialDescriptors) {
+        const record = this.targets.get(descriptor.target_id);
+        if (record) record.expiresAtMonoMs = expiresAtMonoMs;
+      }
+      this.discoveryCache.set(cacheKey, {
+        expiresAtMonoMs,
+        descriptors: serialDescriptors.map(cloneDescriptor),
+      });
       addFound(serialDescriptors);
     }
     return descriptors;

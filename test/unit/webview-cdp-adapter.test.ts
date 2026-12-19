@@ -2009,8 +2009,19 @@ describe('probe and target discovery', () => {
     ).toHaveLength(1);
     expect(h.adb.activeForwards.size).toBe(0);
 
+    // TTL 内的重复发现直接命中 serial 级缓存：不再读取 /proc/net/unix 或 ps。
+    h.adb.resetCommandLog();
+    const cached = await h.adapter.listTargets(h.ctx);
+    expect(cached.map((target) => target.target_id)).toEqual(first.map((target) => target.target_id));
+    expect(h.adb.commands.some((command) => command.args.includes('/proc/net/unix'))).toBe(false);
+    expect(h.adb.commands.some((command) => command.args.join(' ') === `-s ${SERIAL} shell ps -A`)).toBe(
+      false,
+    );
+    expect(h.adb.forwardAdds).toHaveLength(2);
+
     const staleSecond = first.find((target) => target.scope.package === 'com.example.second')!;
     // 第二次发现前 5555 进程/socket 消失：4242 走缓存，5555 的旧记录被清理。
+    await h.clock.advanceAsync(5_001);
     h.adb.unixOutput = [
       'Num       RefCount Protocol Flags    Type St Inode Path',
       '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
@@ -2031,6 +2042,37 @@ describe('probe and target discovery', () => {
       'WEBVIEW_CDP_UNAVAILABLE',
       'attach_failed',
     );
+    expect(h.adb.activeForwards.size).toBe(0);
+  });
+
+  it('invalidates cached unrestricted discovery immediately when the blacklist changes', async () => {
+    const h = makeHarness({ config: makeConfig({ packages: [] }) });
+    h.adb.unixOutput = [
+      'Num       RefCount Protocol Flags    Type St Inode Path',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12346 @webview_devtools_remote_5555',
+    ].join('\n');
+    h.adb.psOutput = [
+      'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
+      'u0_a1 4242 500 1000 500 0 0 S com.example.app',
+      'u0_a2 5555 500 1000 500 0 0 S com.example.second',
+    ].join('\n');
+    h.adb.jsonBySocket.set('webview_devtools_remote_5555', [
+      { id: 'page-2', type: 'page', title: 'Second', url: `${ORIGIN}/second` },
+    ]);
+    const before = await h.adapter.listTargets(h.ctx);
+    expect(before).toHaveLength(2);
+    runtimeSafetyFor(h.config).replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: [], blacklist: ['com.example.second'] },
+        web: { whitelist: [ORIGIN], blacklist: [] },
+        ios: { whitelist: [], blacklist: [] },
+      },
+    });
+    // 不推进时钟：缓存未过 TTL，但黑名单变化必须让新发现立即剔除对应包。
+    const after = await h.adapter.listTargets(h.ctx);
+    expect(after.map((target) => target.scope.package)).toEqual(['com.example.app']);
     expect(h.adb.activeForwards.size).toBe(0);
   });
 
