@@ -1931,6 +1931,34 @@ describe('probe and target discovery', () => {
     expect(h.adb.activeForwards.size).toBe(0);
   });
 
+  it('reuses one ps and one unix-socket read across whitelisted packages in a discovery round', async () => {
+    const secondPackage = 'com.example.second';
+    const h = makeHarness({ config: makeConfig({ packages: [PKG, secondPackage] }) });
+    h.adb.pidofUnsupported = true;
+    h.adb.unixOutput = [
+      'Num       RefCount Protocol Flags    Type St Inode Path',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12346 @webview_devtools_remote_5555',
+    ].join('\n');
+    h.adb.psOutput = [
+      'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
+      `u0_a1 4242 500 1000 500 0 0 S ${PKG}`,
+      `u0_a2 5555 500 1000 500 0 0 S ${secondPackage}`,
+    ].join('\n');
+    h.adb.jsonBySocket.set('webview_devtools_remote_5555', [
+      { id: 'page-2', type: 'page', title: 'Second', url: `${ORIGIN}/second` },
+    ]);
+    const targets = await h.adapter.listTargets(h.ctx);
+    expect(targets.map((target) => target.scope.package)).toEqual([PKG, secondPackage]);
+    expect(
+      h.adb.commands.filter((command) => command.args.join(' ') === `-s ${SERIAL} shell ps -A`),
+    ).toHaveLength(1);
+    expect(
+      h.adb.commands.filter((command) => command.args.join(' ') === `-s ${SERIAL} shell cat /proc/net/unix`),
+    ).toHaveLength(1);
+    expect(h.adb.activeForwards.size).toBe(0);
+  });
+
   it('removes the discovery forward when /json/list fails and surfaces an unavailable candidate', async () => {
     const h = makeHarness();
     h.adb.httpFailsForSockets.add('webview_devtools_remote_4242');

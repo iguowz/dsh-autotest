@@ -595,9 +595,22 @@ export class WebViewCdpAdapter implements AdapterPort {
     };
     for (const serial of serials) {
       if (whitelistConfigured) {
+        // 同一轮白名单发现按 serial 复用 `/proc/net/unix` 与 `ps -A`：
+        // pidof 不可用或大量包需要时，避免每个包重复执行相同的设备命令。
+        let socketsPromise: Promise<string[]> | undefined;
+        let psPromise: Promise<Array<{ pid: number; name: string }> | null> | undefined;
+        const loadSockets = (): Promise<string[]> =>
+          (socketsPromise ??= this.readUnixSockets(serial, ctx).then((value) => value ?? []));
+        const loadPsProcesses = (): Promise<Array<{ pid: number; name: string }> | null> =>
+          (psPromise ??= this.readPsProcesses(serial, ctx));
         for (const packageName of packages) {
           this.throwIfAborted(ctx);
-          addFound(await this.discoverPackage(serial, packageName, ctx));
+          addFound(
+            await this.discoverPackage(serial, packageName, ctx, {
+              loadSockets,
+              loadPsProcesses,
+            }),
+          );
         }
         continue;
       }
@@ -698,7 +711,13 @@ export class WebViewCdpAdapter implements AdapterPort {
     serial: string,
     packageName: string,
     ctx: OperationContext,
-    options: { bypassPackageCache?: boolean; sockets?: string[]; knownPids?: number[] } = {},
+    options: {
+      bypassPackageCache?: boolean;
+      sockets?: string[];
+      knownPids?: number[];
+      loadSockets?: () => Promise<string[]>;
+      loadPsProcesses?: () => Promise<Array<{ pid: number; name: string }> | null>;
+    } = {},
   ): Promise<TargetDescriptor[]> {
     const cacheKey = `${serial}\u0000${packageName}`;
     const now = this.nowMono();
@@ -719,10 +738,15 @@ export class WebViewCdpAdapter implements AdapterPort {
     const previousIds = [...this.targets.values()]
       .filter((entry) => entry.serial === serial && entry.packageName === packageName)
       .map((entry) => entry.descriptor.target_id);
-    const pids = options.knownPids ?? (await this.findPids(serial, packageName, ctx));
+    const pids =
+      options.knownPids ?? (await this.findPids(serial, packageName, ctx, options.loadPsProcesses));
     let descriptors: TargetDescriptor[] = [];
     if (pids.length > 0) {
-      const sockets = options.sockets ?? (await this.readUnixSockets(serial, ctx)) ?? [];
+      const sockets =
+        options.sockets ??
+        (options.loadSockets
+          ? await options.loadSockets()
+          : ((await this.readUnixSockets(serial, ctx)) ?? []));
       const byPid = pids.map((pid) => ({ pid, sockets: webviewSocketCandidates(sockets, pid) }));
       const anySocket = byPid.some((entry) => entry.sockets.length > 0);
       if (!anySocket) {
@@ -768,7 +792,12 @@ export class WebViewCdpAdapter implements AdapterPort {
     return descriptors.map(cloneDescriptor);
   }
 
-  private async findPids(serial: string, packageName: string, ctx: OperationContext): Promise<number[]> {
+  private async findPids(
+    serial: string,
+    packageName: string,
+    ctx: OperationContext,
+    loadPsProcesses?: () => Promise<Array<{ pid: number; name: string }> | null>,
+  ): Promise<number[]> {
     const timeout = Math.max(1, Math.min(3_000, this.remainingMs(ctx) || 1));
     let pidOfError: AutomationError | null = null;
     try {
@@ -789,12 +818,22 @@ export class WebViewCdpAdapter implements AdapterPort {
     }
     // ps -A fallback with exact package-name whitelist matching (no substring matches).
     try {
-      const ps = await runAdbSerial(this.host, this.config, serial, ['shell', 'ps', '-A'], {
-        signal: ctx.signal,
-        timeoutMs: Math.max(1, Math.min(3_000, this.remainingMs(ctx) || 1)),
-        maxBytes: 256 * 1024,
-      });
-      if (ps.code === 0) return parsePsForPackage(ps.stdout, packageName);
+      if (loadPsProcesses !== undefined) {
+        const processes = await loadPsProcesses();
+        if (processes !== null) {
+          return processes
+            .filter((entry) => entry.name === packageName)
+            .map((entry) => entry.pid)
+            .sort((a, b) => a - b);
+        }
+      } else {
+        const ps = await runAdbSerial(this.host, this.config, serial, ['shell', 'ps', '-A'], {
+          signal: ctx.signal,
+          timeoutMs: Math.max(1, Math.min(3_000, this.remainingMs(ctx) || 1)),
+          maxBytes: 256 * 1024,
+        });
+        if (ps.code === 0) return parsePsForPackage(ps.stdout, packageName);
+      }
     } catch (error) {
       if (isAutomationError(error) && error.safe.code === 'CANCELLED') throw error;
       if (isAutomationError(error) && error.safe.code === 'ADAPTER_UNAVAILABLE') throw error;
