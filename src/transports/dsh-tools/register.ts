@@ -1477,7 +1477,9 @@ tool({
       ],
       { required: true },
     ),
-    by: o('定位器 {type,value,...}；click 必填；input 可选；set_text 必填；其余动作禁止'),
+    by: o(
+      '定位器 {type,value,...}；click 必填；input 可选；set_text 必填；其余动作禁止。坐标点击用 {type:"point",x,y}（capture_px 数值，不是 value 字符串）',
+    ),
     memory_key: s(
       '元素记忆键（1..96 位字母数字和 _.:-，仅 click/input/set_text）。优先复用当前上下文记住的元素；首次可同时给 by，成功后记录；无命中且未给 by 返回 ELEMENT_NOT_FOUND/element_memory_miss，需回退 auto_memory/auto_state/auto_query 流程',
     ),

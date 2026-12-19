@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AutomationError } from '../../src/contracts/errors.js';
 import type { CapabilityName } from '../../src/contracts/types.js';
+import { validateLocatorRuntime } from '../../src/core/action-params.js';
 import { createTestHarness, waitUntil, type Harness } from '../support/engine-harness.js';
 
 async function attachReady(h: Harness): Promise<{ targetId: string; leaseId: string }> {
@@ -34,6 +35,22 @@ async function expectAutomation(promise: Promise<unknown>, code: string): Promis
 }
 
 describe('ActionExecutor action matrix and safety gates', () => {
+  it('explains the point locator x/y shape when a value string is supplied', () => {
+    let caught: unknown;
+    try {
+      validateLocatorRuntime({ type: 'point', value: '540,750' });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(AutomationError);
+    const auto = caught as AutomationError;
+    expect(auto.safe).toMatchObject({
+      code: 'INVALID_ARGUMENT',
+      details: { pointer: '/by/value', reason: 'point_requires_xy' },
+    });
+    expect(auto.safe.message).toContain('"type":"point","x":540,"y":750');
+  });
+
   it('executes every supported action through the adapter with normalized params and safe results', async () => {
     const apkDir = await mkdtemp(path.join(tmpdir(), 'dsh-auto-apk-'));
     const h = await createTestHarness({

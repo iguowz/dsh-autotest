@@ -105,6 +105,8 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 {"target_id":"<id>","lease_id":"<lease>","cmd_id":"task-001-tap-search","action":"click","by":{"type":"ref","value":"e7-16"},"wait":{"stable":true,"quiet_ms":800,"timeout_ms":30000}}
 ```
 
+- 坐标点击使用 `by: {"type":"point","x":540,"y":750}`（`x`/`y` 为 `capture_px` 数值）；point 定位器不接受 `value: "540,750"` 形式。
+
 - `cmd_id` 在重试同一命令时保持不变以获得幂等回放；参数变化必须用新 cmd_id。**不确定结果永不自动重放**，先观察页面/命令账本再人工决定。
 - 输入文本不会回显或进入证据；不要把密码或验证码写进 `memory_key`、用例名称或日志。
 - 元素暂未出现可交给工具等待；若超时，先读健康/状态再缩小范围，不无限延长超时。

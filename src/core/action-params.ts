@@ -274,6 +274,13 @@ export function validateLocatorRuntime(value: unknown, pointer = '/by'): Locator
       return { type, value: value.value };
     }
     case 'point': {
+      if (Object.prototype.hasOwnProperty.call(value, 'value')) {
+        invalid(
+          'point 定位器需使用数值 x/y，不接受 value；示例 {"type":"point","x":540,"y":750}',
+          `${pointer}/value`,
+          'point_requires_xy',
+        );
+      }
       allowUnknown(['type', 'x', 'y', 'space']);
       if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y) || value.x < 0 || value.y < 0)
         invalid('point 坐标非法', pointer);
