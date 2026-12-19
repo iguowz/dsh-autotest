@@ -744,6 +744,9 @@ interface DebugSession {
   /** 触屏滑动复用的 CDP 会话；页面切换时按 cdpPage 重新创建。 */
   cdp?: any;
   cdpPage?: any;
+  /** 每页复用的 CDP 会话与已安装的 Fetch document 守卫（仅 Chromium 可用）。 */
+  cdpSessions?: Map<any, any>;
+  cdpGuards?: Map<any, (event: any) => Promise<void>>;
 }
 
 /**
@@ -856,6 +859,76 @@ export class BrowserDebugService {
     return normalized;
   }
 
+  /** 文档 URL 是否允许加载；空 URL 视为 about:blank，srcdoc 继承父文档。 */
+  private documentUrlAllowed(rawUrl: string): boolean {
+    if (rawUrl === '' || rawUrl === 'about:blank' || rawUrl === 'about:srcdoc' || rawUrl === 'srcdoc')
+      return true;
+    return runtimeSafetyFor(this.core.config).isOriginAllowed(rawUrl);
+  }
+
+  /** 按页复用 Chromium CDP 会话；非 Chromium 或创建失败返回 null。 */
+  private async cdpSessionFor(session: DebugSession, page: any): Promise<any | null> {
+    if (session.cdpSessions === undefined) session.cdpSessions = new Map();
+    const existing = session.cdpSessions.get(page);
+    if (existing !== undefined) return existing;
+    if (typeof session.context.newCDPSession !== 'function') return null;
+    try {
+      const cdp = await session.context.newCDPSession(page);
+      if (!cdp || typeof cdp.send !== 'function') return null;
+      session.cdpSessions.set(page, cdp);
+      return cdp;
+    } catch {
+      // Firefox/WebKit 不支持 CDP，或页面已关闭；context.route 守卫仍然生效。
+      return null;
+    }
+  }
+
+  /**
+   * Chromium 中 context.route 不观察服务端重定向跳转；用 CDP Fetch 在每次
+   * Document 请求前按当前 allowed_origins 决定继续或失败关闭。非 Chromium
+   * 或 Fetch 不可用时保持 context.route 守卫，不影响人工调试会话打开。
+   */
+  private async installCdpDocumentGuard(session: DebugSession, page: any): Promise<void> {
+    if (session.cdpGuards?.has(page) === true) return;
+    const cdp = await this.cdpSessionFor(session, page);
+    if (!cdp || typeof cdp.on !== 'function' || typeof cdp.send !== 'function') return;
+    const handler = async (event: any): Promise<void> => {
+      const requestId = event && typeof event.requestId === 'string' ? event.requestId : '';
+      if (requestId === '') return;
+      const url = event && event.request && typeof event.request.url === 'string' ? event.request.url : '';
+      const resourceType = event && typeof event.resourceType === 'string' ? event.resourceType : '';
+      try {
+        if (resourceType === 'Document' && !this.documentUrlAllowed(url)) {
+          await cdp.send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+          return;
+        }
+        await cdp.send('Fetch.continueRequest', { requestId });
+      } catch {
+        // 页面关闭或拦截已被其他处理器收尾时不再继续该请求。
+      }
+    };
+    if (session.cdpGuards === undefined) session.cdpGuards = new Map();
+    session.cdpGuards.set(page, handler);
+    try {
+      cdp.on('Fetch.requestPaused', handler);
+      await cdp.send('Fetch.enable', {
+        patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }],
+      });
+    } catch {
+      if (session.cdpGuards.get(page) === handler) session.cdpGuards.delete(page);
+      try {
+        cdp.off?.('Fetch.requestPaused', handler);
+      } catch {
+        // 监听器可能从未注册成功。
+      }
+      try {
+        await cdp.send('Fetch.disable');
+      } catch {
+        // Fetch 域可能未启用成功。
+      }
+    }
+  }
+
   /**
    * 在真实 Playwright Context 上拦截文档请求，防止点击链接、重定向或脚本
    * 导航绕过 allowed_origins。测试替身或旧引擎无 route 能力时跳过，显式
@@ -895,11 +968,7 @@ export class BrowserDebugService {
           documentUrl = '';
         }
         if (documentUrl === '') documentUrl = 'about:blank';
-        const allowed =
-          documentUrl === 'about:blank' ||
-          documentUrl === 'about:srcdoc' ||
-          documentUrl === 'srcdoc' ||
-          runtimeSafetyFor(this.core.config).isOriginAllowed(documentUrl);
+        const allowed = this.documentUrlAllowed(documentUrl);
         if (allowed) {
           try {
             await route.continue();
@@ -1156,10 +1225,6 @@ export class BrowserDebugService {
         hint: '关闭冲突的浏览器窗口后重试，或改用其他浏览器通道',
       });
     }
-    // 初始导航与浏览器启动分离：慢站点或暂时打不开的链接不销毁已启动的会话，
-    // 用户仍可进入调试面板刷新、改地址或切换页面，而不是只看通用 ADAPTER_UNAVAILABLE。
-    let navigationStatus: DebugNavigationStatus | 'not_requested' = 'not_requested';
-    if (url !== 'about:blank') navigationStatus = await this.navigatePage(page, 'goto', url);
     const actualViewport = page.viewportSize?.() ?? viewport ?? { width: 1280, height: 720 };
     const id = `browser-${randomUUID()}`;
     const session: DebugSession = {
@@ -1183,6 +1248,22 @@ export class BrowserDebugService {
     };
     session.activePageId = this.registerPage(session, page);
     this.sessions.set(id, session);
+    // 先安装 Chromium 网络层 Document 守卫，再执行初始导航；这样服务端
+    // 重定向到未授权来源在请求阶段就被拒绝，而不是内容加载后才检查。
+    await this.installCdpDocumentGuard(session, page);
+    try {
+      if (typeof context.on === 'function') {
+        context.on('page', (opened: any) => {
+          void this.installCdpDocumentGuard(session, opened).catch(() => undefined);
+        });
+      }
+    } catch {
+      // 测试替身或旧引擎无事件接口；初始页与 activePage 仍受两道路由守卫保护。
+    }
+    // 初始导航与浏览器启动分离：慢站点或暂时打不开的链接不销毁已启动的会话，
+    // 用户仍可进入调试面板刷新、改地址或切换页面，而不是只看通用 ADAPTER_UNAVAILABLE。
+    let navigationStatus: DebugNavigationStatus | 'not_requested' = 'not_requested';
+    if (url !== 'about:blank') navigationStatus = await this.navigatePage(page, 'goto', url);
     this.syncPages(session);
     const state = this.pageState(session);
     this.core.logger.log('info', 'explorer.browser_debug_opened', {
@@ -1355,10 +1436,10 @@ export class BrowserDebugService {
     to: { x: number; y: number },
     duration: number,
   ): Promise<void> {
-    if (session.cdp === undefined || session.cdpPage !== page) {
-      session.cdp = await session.context.newCDPSession(page);
-      session.cdpPage = page;
-    }
+    const cdp = await this.cdpSessionFor(session, page);
+    if (!cdp) throw new Error('cdp_unavailable');
+    session.cdp = cdp;
+    session.cdpPage = page;
     const steps = Math.max(4, Math.min(24, Math.round(duration / 16)));
     const points = (x: number, y: number): Array<Record<string, number>> => [
       { x: Math.round(x), y: Math.round(y), id: 1, radiusX: 1, radiusY: 1, force: 1 },

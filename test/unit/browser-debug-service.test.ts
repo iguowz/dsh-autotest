@@ -140,6 +140,8 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
   const navigations: Array<{ kind: string; url?: string }> = [];
   const touchEvents: Array<Record<string, unknown>> = [];
   const cdpCreations: string[] = [];
+  const cdpSends: Array<{ method: string; params: Record<string, unknown> }> = [];
+  const cdpListeners = new Map<string, Set<(event: any) => Promise<void>>>();
   let closed = 0;
   let lastMouseX = 0;
   let lastMouseY = 0;
@@ -254,7 +256,16 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
         cdpCreations.push(String(page.url()));
         return {
           send: async (method: string, params: Record<string, unknown>) => {
-            touchEvents.push({ method, ...params });
+            cdpSends.push({ method, params });
+            if (method === 'Input.dispatchTouchEvent') touchEvents.push({ method, ...params });
+          },
+          on: (event: string, handler: (payload: any) => Promise<void>) => {
+            const listeners = cdpListeners.get(event) ?? new Set();
+            listeners.add(handler);
+            cdpListeners.set(event, listeners);
+          },
+          off: (event: string, handler: (payload: any) => Promise<void>) => {
+            cdpListeners.get(event)?.delete(handler);
           },
         };
       };
@@ -330,6 +341,10 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
     navigations,
     touchEvents,
     cdpCreations,
+    cdpSends,
+    emitCdp: async (event: string, payload: unknown) => {
+      for (const handler of [...(cdpListeners.get(event) ?? [])]) await handler(payload);
+    },
     pageList,
     routeHandlers,
     addPage: (url: string) => {
@@ -1156,6 +1171,47 @@ describe('browser debug navigation and page tabs', () => {
       h.service.navigate({ session_id: id, op: 'goto', url: 'https://allowed.test/x' }),
     ).resolves.toMatchObject({ applied: true, navigation_status: 'completed' });
     await h.service.close({ session_id: id });
+  });
+
+  it('guards Chromium document requests and redirect hops through CDP Fetch', async () => {
+    const h = harness(undefined, {
+      withCdp: true,
+      config: validateConfig({ safety: { allowed_origins: ['https://allowed.test'] } }),
+    });
+    const opened = await h.service.open('explorer:policy', { url: 'about:blank' });
+    expect(opened.session_id).toBeTruthy();
+    expect(h.cdpSends[0]).toMatchObject({
+      method: 'Fetch.enable',
+      params: { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Request' }] },
+    });
+    await h.emitCdp('Fetch.requestPaused', {
+      requestId: 'req-blocked',
+      resourceType: 'Document',
+      request: { url: 'https://evil.test/redirect-target' },
+    });
+    expect(h.cdpSends[h.cdpSends.length - 1]).toEqual({
+      method: 'Fetch.failRequest',
+      params: { requestId: 'req-blocked', errorReason: 'BlockedByClient' },
+    });
+    await h.emitCdp('Fetch.requestPaused', {
+      requestId: 'req-allowed',
+      resourceType: 'Document',
+      request: { url: 'https://allowed.test/page' },
+    });
+    expect(h.cdpSends[h.cdpSends.length - 1]).toEqual({
+      method: 'Fetch.continueRequest',
+      params: { requestId: 'req-allowed' },
+    });
+    await h.emitCdp('Fetch.requestPaused', {
+      requestId: 'req-script',
+      resourceType: 'Script',
+      request: { url: 'https://evil.test/app.js' },
+    });
+    expect(h.cdpSends[h.cdpSends.length - 1]).toEqual({
+      method: 'Fetch.continueRequest',
+      params: { requestId: 'req-script' },
+    });
+    await h.service.close({ session_id: String(opened.session_id) });
   });
 
   it('switches between open tabs and follows a single popup opened by a click', async () => {
