@@ -33,6 +33,8 @@ describe('MCP tool metadata projection', () => {
     expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('auto_find_element');
     expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('auto_summarize');
     expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('用例生成');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).toContain('白名单为空=无限制');
+    expect(AUTOMATION_MCP_INSTRUCTIONS).not.toContain('且必须满足 allowed_origins');
     expect(
       definitions.find((definition) => definition.name === 'auto_find_element')?.annotations.readOnlyHint,
     ).toBe(true);
