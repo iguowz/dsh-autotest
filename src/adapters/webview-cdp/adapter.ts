@@ -623,7 +623,11 @@ export class WebViewCdpAdapter implements AdapterPort {
       if (cached && cached.expiresAtMonoMs > now) {
         const allowedCached = cached.descriptors.filter((descriptor) => {
           const packageName = descriptor.scope.package ?? descriptor.metadata?.package;
-          return typeof packageName === 'string' && safety.isPackageAllowed('android', packageName);
+          return (
+            typeof packageName === 'string' &&
+            safety.isPackageAllowed('android', packageName) &&
+            this.cachedDescriptorPolicyValid(descriptor)
+          );
         });
         const complete = allowedCached.every(
           (descriptor) => descriptor.status !== 'ready' || this.targets.has(descriptor.target_id),
@@ -724,7 +728,9 @@ export class WebViewCdpAdapter implements AdapterPort {
     const cached = this.discoveryCache.get(cacheKey);
     if (!options.bypassPackageCache && cached && cached.expiresAtMonoMs > now) {
       // The package cache is only reusable while every ready entry still has its internal target record.
-      const complete = cached.descriptors.every((d) => d.status !== 'ready' || this.targets.has(d.target_id));
+      const complete = cached.descriptors.every(
+        (d) => (d.status !== 'ready' || this.targets.has(d.target_id)) && this.cachedDescriptorPolicyValid(d),
+      );
       if (complete) {
         for (const d of cached.descriptors) {
           const record = this.targets.get(d.target_id);
@@ -892,6 +898,18 @@ export class WebViewCdpAdapter implements AdapterPort {
   private packageNameOfProcess(rawName: string): string {
     const separator = rawName.indexOf(':');
     return separator > 0 ? rawName.slice(0, separator) : rawName;
+  }
+
+  /**
+   * 缓存项必须与当前 allowed_origins 策略一致：已允许来源变被拒绝、或被拒绝
+   * 来源重新允许时都让缓存立即失效，避免白名单热更新后目标状态滞后一个 TTL。
+   */
+  private cachedDescriptorPolicyValid(descriptor: TargetDescriptor): boolean {
+    if (descriptor.status !== 'ready' && descriptor.status !== 'unauthorized') return true;
+    const origin = descriptor.metadata?.url_origin;
+    if (typeof origin !== 'string' || origin.length === 0) return true;
+    const allowed = runtimeSafetyFor(this.config).isOriginAllowed(origin);
+    return descriptor.status === 'ready' ? allowed : !allowed;
   }
 
   /**

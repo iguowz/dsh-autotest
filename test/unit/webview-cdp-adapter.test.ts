@@ -2131,6 +2131,52 @@ describe('probe and target discovery', () => {
     expect(h.adb.activeForwards.size).toBe(0);
   });
 
+  it('invalidates cached discovery status when allowed_origins narrows or widens', async () => {
+    const secondOrigin = 'https://second.example.com';
+    const h = makeHarness({
+      config: makeConfig({ packages: [], origins: [ORIGIN, secondOrigin] }),
+    });
+    h.adb.unixOutput = [
+      'Num       RefCount Protocol Flags    Type St Inode Path',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12346 @webview_devtools_remote_5555',
+    ].join('\n');
+    h.adb.psOutput = [
+      'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
+      'u0_a1 4242 500 1000 500 0 0 S com.example.app',
+      'u0_a2 5555 500 1000 500 0 0 S com.example.second',
+    ].join('\n');
+    h.adb.jsonBySocket.set('webview_devtools_remote_5555', [
+      { id: 'page-2', type: 'page', title: 'Second', url: `${secondOrigin}/page` },
+    ]);
+    const first = await h.adapter.listTargets(h.ctx);
+    expect(first.map((target) => target.status)).toEqual(['ready', 'ready']);
+
+    runtimeSafetyFor(h.config).replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: [], blacklist: [] },
+        web: { whitelist: [ORIGIN], blacklist: [] },
+        ios: { whitelist: [], blacklist: [] },
+      },
+    });
+    const narrowed = await h.adapter.listTargets(h.ctx);
+    expect(narrowed.map((target) => target.status)).toEqual(['ready', 'unauthorized']);
+    expect(narrowed[1]?.unavailable_reason?.details?.reason).toBe('origin_not_allowed');
+
+    runtimeSafetyFor(h.config).replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: [], blacklist: [] },
+        web: { whitelist: [ORIGIN, secondOrigin], blacklist: [] },
+        ios: { whitelist: [], blacklist: [] },
+      },
+    });
+    const widened = await h.adapter.listTargets(h.ctx);
+    expect(widened.map((target) => target.status)).toEqual(['ready', 'ready']);
+    expect(h.adb.activeForwards.size).toBe(0);
+  });
+
   it('returns no targets without devices or allowed packages and rejects when adb devices fails', async () => {
     const noDevice = makeHarness();
     noDevice.adb.devicesOutput = 'List of devices attached\n\n';
