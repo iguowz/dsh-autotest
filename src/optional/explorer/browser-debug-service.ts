@@ -1736,7 +1736,10 @@ export class BrowserDebugService {
         await page.keyboard.press(req.key);
       }
       if (action === 'click') await this.activateNewPopup(session, beforeIds);
-      await this.enforcePageOrigin(page);
+      // 点击可能新开弹窗并切换 activePage；兜底校验当前活动页而不是旧的
+      // 操作页，避免未授权弹窗落点通过返回结果暴露页面状态。
+      const activePage = session.pages.get(session.activePageId) ?? page;
+      await this.enforcePageOrigin(activePage);
       await finishAudit('ok', null);
       return { session_id: session.id, applied: true, action, ...this.pageState(session) };
     } catch (error) {

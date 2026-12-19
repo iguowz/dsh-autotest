@@ -1232,6 +1232,28 @@ describe('browser debug navigation and page tabs', () => {
     await navigateHarness.service.close({ session_id: String(opened.session_id) });
   });
 
+  it('checks the newly activated popup origin after a click', async () => {
+    let h: ReturnType<typeof harness> | null = null;
+    h = harness(undefined, {
+      config: validateConfig({ safety: { allowed_origins: ['https://allowed.test'] } }),
+      onClick: () => {
+        h?.addPage('https://evil.test/popup');
+      },
+    });
+    const opened = await h.service.open('explorer:policy', { url: 'https://allowed.test/' });
+    await expect(
+      h.service.act({
+        session_id: String(opened.session_id),
+        action: 'click',
+        x: 20,
+        y: 20,
+      }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    await h.service.close({ session_id: String(opened.session_id) });
+  });
+
   it('guards Chromium document requests and redirect hops through CDP Fetch', async () => {
     const h = harness(undefined, {
       withCdp: true,
