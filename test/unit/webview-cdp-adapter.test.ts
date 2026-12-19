@@ -2031,6 +2031,24 @@ describe('probe and target discovery', () => {
     expect((await h.adapter.health(reopened, h.ctx)).connected).toBe(true);
     await h.adapter.closeSession(reopened, 'dispose', h.ctx);
     expect(h.adb.activeForwards.size).toBe(0);
+    await h.clock.advanceAsync(5_001);
+    // 伪造描述符：把 5555 的页面改标为 com.example.app。重新定位必须通过
+    // socket→PID→ps 核对归属，不能信任描述符里的 pid 线索而把其他包的页面
+    // 归属到允许包。
+    const forgedTarget: TargetDescriptor = {
+      ...staleSecond,
+      scope: { ...staleSecond.scope, package: 'com.example.app' },
+      metadata: { ...staleSecond.metadata, package: 'com.example.app' },
+    };
+    await expectRejects(
+      h.adapter.openSession(
+        { target: forgedTarget, session_id: 'sess-forged-pkg', expected_scope: forgedTarget.scope },
+        h.ctx,
+      ),
+      'PERMISSION_DENIED',
+      'scope_mismatch',
+    );
+    expect(h.adb.activeForwards.size).toBe(0);
     h.adb.unixOutput = [
       'Num       RefCount Protocol Flags    Type St Inode Path',
       '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
@@ -2049,7 +2067,7 @@ describe('probe and target discovery', () => {
         h.ctx,
       ),
       'WEBVIEW_CDP_UNAVAILABLE',
-      'socket_not_found',
+      'attach_failed',
     );
     expect(h.adb.activeForwards.size).toBe(0);
   });

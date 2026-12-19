@@ -642,8 +642,7 @@ export class WebViewCdpAdapter implements AdapterPort {
         if (rawName === undefined) continue;
         // 次级进程名形如 `pkg:remote`/`pkg:sandboxed_process`，归属宿主包名
         // 后再做包名校验与黑名单判断，避免无限制发现漏掉多进程 WebView。
-        const separator = rawName.indexOf(':');
-        const packageName = separator > 0 ? rawName.slice(0, separator) : rawName;
+        const packageName = this.packageNameOfProcess(rawName);
         if (!VALID_PACKAGE.test(packageName)) continue;
         // 无限制模式下仍遵守黑名单优先与显式白名单为空的前置条件。
         if (!safety.isPackageAllowed('android', packageName)) continue;
@@ -848,6 +847,38 @@ export class WebViewCdpAdapter implements AdapterPort {
       this.log('debug', 'webview_cdp.ps_unavailable', { reason: 'adb_error' });
       return null;
     }
+  }
+
+  /** `pkg:remote`/`pkg:sandboxed_process` 归属宿主包名；普通包名原样返回。 */
+  private packageNameOfProcess(rawName: string): string {
+    const separator = rawName.indexOf(':');
+    return separator > 0 ? rawName.slice(0, separator) : rawName;
+  }
+
+  /**
+   * 无限制模式下重新定位过期目标时，用 socket→PID→ps 进程名核对 PID 确实
+   * 属于目标包（不能直接信任调用方描述符中的 metadata.pid，避免 PID 复用
+   * 或伪造线索把其他包的 WebView 归到已允许包名下）。返回 null 表示 ADB
+   * 进程表读取失败，由调用方退回常规 pidof 路径。
+   */
+  private async findUnrestrictedPackagePids(
+    serial: string,
+    packageName: string,
+    ctx: OperationContext,
+  ): Promise<number[] | null> {
+    const sockets = await this.readUnixSockets(serial, ctx);
+    if (sockets === null) return null;
+    const socketPids = webviewSocketPids(sockets);
+    if (socketPids.length === 0) return [];
+    const processes = await this.readPsProcesses(serial, ctx);
+    if (processes === null) return null;
+    const nameByPid = new Map(processes.map((entry) => [entry.pid, entry.name]));
+    return socketPids
+      .filter((pid) => {
+        const rawName = nameByPid.get(pid);
+        return rawName !== undefined && this.packageNameOfProcess(rawName) === packageName;
+      })
+      .sort((a, b) => a - b);
   }
 
   private unavailableDescriptor(
@@ -1148,14 +1179,14 @@ export class WebViewCdpAdapter implements AdapterPort {
     if (!record || this.nowMono() >= record.expiresAtMonoMs) {
       let refreshed: TargetDescriptor[];
       try {
-        // 重新定位时复用目标描述符携带的 PID 线索：无限制发现可能来自
-        // `pkg:remote` 等次级进程，`pidof <package>` 不会返回该 PID；直接用
-        // 已知 PID 检查 WebView socket 可避免把仍存活的页面误判为不可发现。
-        const hintedPid = target.metadata?.pid;
-        const knownPids =
-          typeof hintedPid === 'number' && Number.isSafeInteger(hintedPid) && hintedPid > 0
-            ? [hintedPid]
-            : undefined;
+        // 无限制发现可能来自 `pkg:remote` 等次级进程，`pidof <package>` 不会
+        // 返回该 PID；重新定位时通过 socket→PID→ps 进程名核对归属后传入，
+        // 不直接信任描述符 metadata.pid，避免 PID 复用或伪造线索越权归属。
+        let knownPids: number[] | undefined;
+        if (!runtimeSafetyFor(this.config).hasPackageWhitelist('android')) {
+          const verified = await this.findUnrestrictedPackagePids(serial, packageName, ctx);
+          if (verified !== null) knownPids = verified;
+        }
         refreshed = await this.discoverPackage(serial, packageName, ctx, {
           bypassPackageCache: true,
           ...(knownPids !== undefined ? { knownPids } : {}),
