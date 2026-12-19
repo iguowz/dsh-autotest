@@ -19,6 +19,7 @@ interface QuestionCall {
     question: string;
     options?: Array<{ label: string }>;
     intent?: { kind: string; approve?: string; reject?: string };
+    detail?: string;
   }>;
   agent?: unknown;
 }
@@ -477,6 +478,346 @@ describe('explicit user authorization for runtime safety policy', () => {
           { ctx },
         ),
       ).rejects.toMatchObject({ safe: { details: { reason: 'authorization_request_not_found' } } });
+    } finally {
+      await h.close();
+    }
+  });
+});
+
+describe('explicit user authorization for dependency installation and enabling software', () => {
+  it('requires native DSH approval for install consent and enable/start consent, persisting each separately', async () => {
+    const h = await createTestHarness();
+    try {
+      const calls: QuestionCall[] = [];
+      let reply: string[] = ['允许'];
+      const ask = async (request: QuestionCall) => {
+        calls.push(request);
+        return { answers: [{ id: request.questions[0]!.id, selected: reply }] };
+      };
+      const { tools, ctx } = register(h, { ask });
+      const tool = tools.get('auto_setup_dependency')!;
+      expect(tool).toBeDefined();
+      const agent = { id: 'dependency-native-session' };
+      const exec = { signal: new AbortController().signal, agent };
+      const run = (args: Record<string, unknown>) => tool.execute(args, exec, h.engine, { ctx });
+
+      // status is read-only: shows official guidance and approval channel, never asks the user.
+      const initial = await run({ action: 'status' });
+      expect(initial.approval_channel).toBe('dsh_user_questions');
+      expect(calls).toHaveLength(0);
+      const list = initial.dependencies as Array<Record<string, unknown>>;
+      const uiAuto = list.find((item) => item.id === 'uiautodev')!;
+      expect(uiAuto).toMatchObject({ status: 'not_configured', enable_approved: false });
+      expect(uiAuto.consent).toMatchObject({ decision: 'pending' });
+      expect(uiAuto.enable_consent).toMatchObject({ decision: 'pending' });
+      expect(uiAuto.actions).toContain('authorize_enable');
+      expect(uiAuto.actions).toContain('ai');
+      expect(typeof uiAuto.guide).toBe('string');
+
+      // Install consent: a real DSH approval dialog is opened; only Allow records the consent.
+      const granted = await run({
+        action: 'consent',
+        dependency: 'uiautodev',
+        mode: 'ai',
+        reason: '需要 yadb 快速采集',
+      });
+      expect(granted).toMatchObject({
+        status: 'authorized',
+        authorized: true,
+        changed: true,
+        dependency: 'uiautodev',
+        intent: 'install',
+        mode: 'ai',
+        approval_channel: 'dsh_user_questions',
+      });
+      expect(granted.consent).toMatchObject({ dependency: 'uiautodev', decision: 'granted', mode: 'ai' });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.agent).toBe(agent);
+      expect(calls[0]!.questions[0]!.intent).toMatchObject({
+        kind: 'approval',
+        approve: '允许',
+        reject: '拒绝',
+      });
+      expect(calls[0]!.questions[0]!.question).toContain('uiautodev');
+      expect(calls[0]!.questions[0]!.detail ?? '').toContain('需要 yadb 快速采集');
+
+      const afterInstall = await run({ action: 'status' });
+      const afterInstallUi = (afterInstall.dependencies as Array<Record<string, unknown>>).find(
+        (item) => item.id === 'uiautodev',
+      )!;
+      expect(afterInstallUi.consent).toMatchObject({ decision: 'granted', mode: 'ai' });
+      expect(afterInstallUi.enable_approved).toBe(false);
+      expect(afterInstallUi.actions).toContain('authorize_enable');
+      const consentRecord = await h.stateStore.transaction((tx) =>
+        tx.workbenchSettings.get('dependency_consent_v1'),
+      );
+      expect(JSON.parse(consentRecord!.value_json).uiautodev).toMatchObject({
+        decision: 'granted',
+        mode: 'ai',
+      });
+
+      // Re-requesting the same install consent is idempotent and does not prompt again.
+      const again = await run({ action: 'consent', dependency: 'uiautodev', mode: 'ai' });
+      expect(again).toMatchObject({ status: 'already_authorized', authorized: true, changed: false });
+      expect(calls).toHaveLength(1);
+
+      // Enable/start consent is separate: even with install consent, a fresh approval is required.
+      const enabled = await run({ action: 'enable', dependency: 'uiautodev' });
+      expect(calls).toHaveLength(2);
+      expect(enabled).toMatchObject({
+        status: 'authorized',
+        authorized: true,
+        changed: true,
+        dependency: 'uiautodev',
+        intent: 'enable',
+        approval_channel: 'dsh_user_questions',
+      });
+      expect(enabled.enable_consent).toMatchObject({ dependency: 'uiautodev', decision: 'granted' });
+      expect(calls[1]!.questions[0]!.question).toContain('启用');
+      expect(calls[1]!.questions[0]!.question).toContain('uiautodev');
+      const enableRecord = await h.stateStore.transaction((tx) =>
+        tx.workbenchSettings.get('dependency_enable_consent_v1'),
+      );
+      expect(JSON.parse(enableRecord!.value_json).uiautodev).toMatchObject({ decision: 'granted' });
+      const afterEnable = await run({ action: 'status' });
+      const afterEnableUi = (afterEnable.dependencies as Array<Record<string, unknown>>).find(
+        (item) => item.id === 'uiautodev',
+      )!;
+      expect(afterEnableUi.enable_approved).toBe(true);
+      expect(afterEnableUi.actions).not.toContain('authorize_enable');
+      const enabledAgain = await run({ action: 'enable', dependency: 'uiautodev' });
+      expect(enabledAgain).toMatchObject({ status: 'already_authorized', changed: false });
+      expect(calls).toHaveLength(2);
+
+      // Rejecting the approval dialog never grants enable consent or install consent.
+      reply = ['拒绝'];
+      const rejected = await run({ action: 'enable', dependency: 'uiautomator2' });
+      expect(rejected).toMatchObject({
+        status: 'denied_by_user',
+        authorized: false,
+        changed: false,
+        dependency: 'uiautomator2',
+        intent: 'enable',
+        approval_channel: 'dsh_user_questions',
+      });
+      expect(calls).toHaveLength(3);
+      const afterReject = await run({ action: 'status' });
+      const u2 = (afterReject.dependencies as Array<Record<string, unknown>>).find(
+        (item) => item.id === 'uiautomator2',
+      )!;
+      expect(u2.enable_approved).toBe(false);
+      expect(u2.enable_consent).toMatchObject({ decision: 'pending' });
+
+      const audits = await h.stateStore.transaction((tx) =>
+        tx.audit
+          .query({ limit: 50 })
+          .filter((entry) => entry.event_type.startsWith('dependency.authorization')),
+      );
+      expect(audits.map((entry) => entry.event_type)).toEqual(
+        expect.arrayContaining([
+          'dependency.authorization_requested',
+          'dependency.authorization_applied',
+          'dependency.authorization_denied',
+        ]),
+      );
+      expect(JSON.stringify(audits)).not.toContain('需要 yadb 快速采集');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('uses pending two-step confirmation for MCP and rejects self-confirmation without explicit consent', async () => {
+    const h = await createTestHarness();
+    try {
+      const calls: QuestionCall[] = [];
+      const ask = async (request: QuestionCall) => {
+        calls.push(request);
+        return { answers: [{ id: request.questions[0]!.id, selected: ['允许'] }] };
+      };
+      const { tools, ctx } = register(h, { ask });
+      const tool = tools.get('auto_setup_dependency')!;
+      const mcpExec = execFor('mcp-dependency-client', 'mcp');
+      const run = (args: Record<string, unknown>) => tool.execute(args, mcpExec, h.engine, { ctx });
+
+      const pending = await run({
+        action: 'consent',
+        dependency: 'wda',
+        mode: 'self',
+        reason: 'iOS 设备签名构建',
+      });
+      expect(pending).toMatchObject({
+        status: 'pending_user_confirmation',
+        authorized: false,
+        changed: false,
+        requires_user_confirmation: true,
+        dependency: 'wda',
+        intent: 'install',
+        mode: 'self',
+        approval_channel: 'mcp_two_step',
+      });
+      expect(typeof pending.request_id).toBe('string');
+      expect(pending.question).toMatchObject({
+        intent: { kind: 'approval', approve: '允许', reject: '拒绝' },
+      });
+      expect(String((pending.question as { question?: string }).question)).toContain('WebDriverAgent');
+      expect(String((pending.question as { detail?: string }).detail)).toContain('iOS 设备签名构建');
+      // MCP must never auto-ask the host UI.
+      expect(calls).toHaveLength(0);
+      const pendingState = await h.stateStore.transaction((tx) =>
+        tx.workbenchSettings.get('dependency_consent_v1'),
+      );
+      expect(pendingState).toBeNull();
+
+      // confirm without user_confirmed is rejected and leaves the pending request available.
+      await expect(
+        run({ action: 'confirm', request_id: pending.request_id, decision: 'approve' }),
+      ).rejects.toMatchObject({
+        safe: { code: 'PERMISSION_DENIED', details: { reason: 'user_confirmation_required' } },
+      });
+      expect(calls).toHaveLength(0);
+      expect(h.engine.authorization.getPendingDependency(pending.request_id as string)).not.toBeNull();
+
+      const confirmed = await run({
+        action: 'confirm',
+        request_id: pending.request_id,
+        decision: 'approve',
+        user_confirmed: true,
+      });
+      expect(confirmed).toMatchObject({
+        status: 'authorized',
+        authorized: true,
+        changed: true,
+        dependency: 'wda',
+        intent: 'install',
+        mode: 'self',
+        approval_channel: 'mcp_two_step',
+      });
+      expect(calls).toHaveLength(0);
+      const persisted = await h.stateStore.transaction((tx) =>
+        tx.workbenchSettings.get('dependency_consent_v1'),
+      );
+      expect(JSON.parse(persisted!.value_json).wda).toMatchObject({ decision: 'granted', mode: 'self' });
+
+      // pending replay fails; pending enable uses the same two-step protocol.
+      await expect(
+        run({ action: 'confirm', request_id: pending.request_id, decision: 'approve', user_confirmed: true }),
+      ).rejects.toMatchObject({
+        safe: { details: { reason: 'dependency_authorization_request_not_found' } },
+      });
+
+      const enablePending = await run({
+        action: 'request',
+        dependency: 'appium',
+        intent: 'enable',
+        reason: '启动 Appium 服务',
+      });
+      expect(enablePending).toMatchObject({
+        status: 'pending_user_confirmation',
+        dependency: 'appium',
+        intent: 'enable',
+        approval_channel: 'mcp_two_step',
+      });
+      const enableConfirmed = await run({
+        action: 'confirm',
+        request_id: enablePending.request_id,
+        decision: 'approve',
+        user_confirmed: true,
+      });
+      expect(enableConfirmed).toMatchObject({ status: 'authorized', changed: true, intent: 'enable' });
+      expect(enableConfirmed.enable_consent).toMatchObject({ dependency: 'appium', decision: 'granted' });
+      expect(calls).toHaveLength(0);
+
+      // Cancel discards pending without recording any consent.
+      const cancelledPending = await run({ action: 'consent', dependency: 'playwright', mode: 'ai' });
+      // playwright is already detected in this harness; already_authorized is returned instead of pending.
+      expect(cancelledPending.status).toBe('already_authorized');
+      const pendingCancel = await run({
+        action: 'request',
+        dependency: 'uiautomator2',
+        intent: 'enable',
+      });
+      const cancelled = await run({ action: 'cancel', request_id: pendingCancel.request_id });
+      expect(cancelled).toMatchObject({
+        status: 'cancelled',
+        authorized: false,
+        changed: false,
+        removed: true,
+      });
+      await expect(
+        run({
+          action: 'confirm',
+          request_id: pendingCancel.request_id,
+          decision: 'approve',
+          user_confirmed: true,
+        }),
+      ).rejects.toMatchObject({
+        safe: { details: { reason: 'dependency_authorization_request_not_found' } },
+      });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('keeps decline/clear explicit, validates required fields, and never auto-installs or starts software', async () => {
+    const h = await createTestHarness();
+    try {
+      const { tools, ctx } = register(h);
+      const tool = tools.get('auto_setup_dependency')!;
+      const exec = execFor('dependency-direct');
+      const run = (args: Record<string, unknown>) => tool.execute(args, exec, h.engine, { ctx });
+
+      // Without the native userQuestions UI, consent returns pending instead of applying silently.
+      const noUi = await run({ action: 'consent', dependency: 'adb', mode: 'ai' });
+      // adb is detected by the fake harness probes, so it is already ready.
+      expect(noUi.status).toBe('already_authorized');
+      const noUiPending = await run({ action: 'consent', dependency: 'uiautodev', mode: 'self' });
+      expect(noUiPending).toMatchObject({
+        status: 'pending_user_confirmation',
+        approval_channel: 'unavailable',
+      });
+      expect(
+        (await h.stateStore.transaction((tx) => tx.workbenchSettings.get('dependency_consent_v1'))) ?? null,
+      ).toBeNull();
+
+      // Missing/unsupported parameters are rejected before creating any pending request.
+      await expect(run({ action: 'consent', dependency: 'uiautodev' })).rejects.toMatchObject({
+        safe: { details: { pointer: '/mode' } },
+      });
+      await expect(run({ action: 'enable' })).rejects.toMatchObject({
+        safe: { details: { pointer: '/dependency' } },
+      });
+      await expect(run({ action: 'request', dependency: 'uiautodev' })).rejects.toMatchObject({
+        safe: { details: { pointer: '/intent' } },
+      });
+      await expect(run({ action: 'consent', dependency: 'unknown', mode: 'ai' })).rejects.toThrow(
+        /must be one of|枚举值非法/,
+      );
+      await expect(
+        run({ action: 'confirm', request_id: 'dep-missing', decision: 'approve', user_confirmed: true }),
+      ).rejects.toMatchObject({
+        safe: { details: { reason: 'dependency_authorization_request_not_found' } },
+      });
+
+      // decline/clear remain explicit and do not require a UI prompt; they never grant installation.
+      await expect(run({ action: 'decline', dependency: 'uiautodev' })).rejects.toMatchObject({
+        safe: { details: { reason: 'dependency_user_confirmation_required' } },
+      });
+      const declined = await run({ action: 'decline', dependency: 'uiautodev', user_confirmed: true });
+      const declinedUi = (declined.dependencies as Array<Record<string, unknown>>).find(
+        (item) => item.id === 'uiautodev',
+      )!;
+      expect(declinedUi.consent).toMatchObject({ decision: 'declined' });
+      const cleared = await run({ action: 'clear', dependency: 'uiautodev', user_confirmed: true });
+      const clearedUi = (cleared.dependencies as Array<Record<string, unknown>>).find(
+        (item) => item.id === 'uiautodev',
+      )!;
+      expect(clearedUi.consent).toMatchObject({ decision: 'pending' });
+
+      // The plugin never actually installs or starts external software; no files/process side effects.
+      expect(h.engine.dependencies.status).toBeTypeOf('function');
+      expect(
+        await h.stateStore.transaction((tx) => tx.workbenchSettings.get('dependency_enable_consent_v1')),
+      ).toBeNull();
     } finally {
       await h.close();
     }

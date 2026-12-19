@@ -6,11 +6,13 @@ import { collectDependencyReport } from './dependency-doctor.js';
 import { readEndpointSettings } from './endpoint-settings.js';
 import {
   DEPENDENCY_CONSENT_KEY,
+  DEPENDENCY_ENABLE_CONSENT_KEY,
   DEPENDENCY_GUIDES,
   DEPENDENCY_LABELS,
   recommendedFor,
   type DependencyConsent,
   type DependencyDecision,
+  type DependencyEnableConsent,
   type DependencyId,
   type InstallMode,
 } from './dependency-policy.js';
@@ -29,6 +31,9 @@ export interface DependencyStateView {
     | 'installed_not_running';
   detected: boolean;
   consent: DependencyConsent;
+  /** 启用/启动该依赖的显式用户授权；与安装许可分开记录，互不替代。 */
+  enable_consent: DependencyEnableConsent;
+  enable_approved: boolean;
   guide: string;
   actions: string[];
 }
@@ -62,6 +67,55 @@ export class DependencyService {
   }
   private pending(id: DependencyId): DependencyConsent {
     return { dependency: id, decision: 'pending', mode: null, at: 0, actor: 'system' };
+  }
+  private pendingEnable(id: DependencyId): DependencyEnableConsent {
+    return { dependency: id, decision: 'pending', at: 0, actor: 'system' };
+  }
+  private async readEnableConsents(): Promise<Record<string, DependencyEnableConsent>> {
+    const record = await this.stateStore.transaction((tx) =>
+      tx.workbenchSettings.get(DEPENDENCY_ENABLE_CONSENT_KEY),
+    );
+    if (record === null) return {};
+    try {
+      const parsed: unknown = JSON.parse(record.value_json);
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, DependencyEnableConsent>;
+      }
+    } catch {
+      // 损坏记录按未授权处理，不自动启动或启用外部软件。
+    }
+    return {};
+  }
+  /**
+   * 持久化启用/启动可选依赖的显式用户授权（仅记录许可，不启动服务、不改
+   * DSH 配置）。授权与安装许可独立：已同意安装不等于允许启用/启动。
+   */
+  async setEnableConsent(
+    dependency: DependencyId,
+    decision: DependencyDecision,
+    actor: string,
+  ): Promise<DependencyEnableConsent> {
+    const consents = await this.readEnableConsents();
+    const existing = await this.stateStore.transaction((tx) =>
+      tx.workbenchSettings.get(DEPENDENCY_ENABLE_CONSENT_KEY),
+    );
+    const consent: DependencyEnableConsent = {
+      dependency,
+      decision,
+      at: this.clock.wall_now_ms(),
+      actor: actor.slice(0, 128) || 'unknown',
+    };
+    consents[dependency] = consent;
+    await this.stateStore.transaction((tx) => {
+      tx.workbenchSettings.put({
+        setting_key: DEPENDENCY_ENABLE_CONSENT_KEY,
+        value_json: JSON.stringify(consents),
+        revision: existing === null ? 1 : existing.revision + 1,
+        updated_at: consent.at,
+        updated_by: consent.actor,
+      });
+    });
+    return consent;
   }
   async setConsent(
     dependency: DependencyId,
@@ -153,8 +207,10 @@ export class DependencyService {
   async status(probeServices = true): Promise<{
     dependencies: DependencyStateView[];
     consent: Record<string, DependencyConsent>;
+    enable_consent: Record<string, DependencyEnableConsent>;
   }> {
     const consents = await this.readConsents();
+    const enableConsents = await this.readEnableConsents();
     const detected = await this.detect(probeServices);
     const requirements = new Map<DependencyId, Array<TargetKind | 'browser'>>();
     for (const id of ALL) requirements.set(id, []);
@@ -167,6 +223,8 @@ export class DependencyService {
     requirements.get('adb')!.unshift('android', 'ios', 'browser');
     const dependencies: DependencyStateView[] = ALL.map((id) => {
       const consent = { ...this.pending(id), ...(consents[id] ?? {}) };
+      const enableConsent = { ...this.pendingEnable(id), ...(enableConsents[id] ?? {}) };
+      const enableApproved = enableConsent.decision === 'granted';
       const configured = this.configured(id);
       const ready = detected[id] && configured;
       const status: DependencyStateView['status'] = ready
@@ -188,17 +246,22 @@ export class DependencyService {
         status,
         detected: ready,
         consent,
+        enable_consent: enableConsent,
+        enable_approved: enableApproved,
         guide: DEPENDENCY_GUIDES[id],
         actions: ready
           ? []
           : status === 'installed_not_running'
-            ? ['notify_ai_start', 'self_start']
-            : consent.decision === 'declined'
-              ? ['clear', 'self', 'ai']
-              : ['ai', 'self', 'decline'],
+            ? enableApproved
+              ? ['notify_ai_start', 'self_start']
+              : ['authorize_enable']
+            : [
+                ...(consent.decision === 'declined' ? ['clear', 'self', 'ai'] : ['ai', 'self', 'decline']),
+                ...(enableApproved ? [] : ['authorize_enable']),
+              ],
       };
     });
-    return { dependencies, consent: consents };
+    return { dependencies, consent: consents, enable_consent: enableConsents };
   }
   private failure(state: DependencyStateView): AutomationError {
     const reasons: Record<string, [string, string]> = {

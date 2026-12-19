@@ -162,7 +162,7 @@ export class Engine {
     });
     this.dependencies = new DependencyService(config, deps.stateStore, deps.clock, deps.dependencyOptions);
     this.core.dependencyGuard = () => this.dependencies.ensure();
-    this.authorization = new AuthorizationService(this.core);
+    this.authorization = new AuthorizationService(this.core, this.dependencies);
     this.memory = new ElementMemoryService(this.core);
     this.observation = new ObservationService(this.core, this.memory);
     this.interaction = new ActionService(this.core, this.memory);

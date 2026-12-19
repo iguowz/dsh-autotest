@@ -10,12 +10,65 @@ import {
   type SafetyPolicyView,
 } from './runtime-safety.js';
 import type { RuntimeCore } from './runtime-core.js';
+import type { DependencyService } from './dependency-service.js';
+import {
+  DEPENDENCY_LABELS,
+  type DependencyConsent,
+  type DependencyEnableConsent,
+  type DependencyId,
+} from './dependency-policy.js';
 
 /** 可经用户显式确认后放宽的运行时安全策略范围。黑名单/脱敏等不可放宽项不在其中。 */
 export const AUTHORIZATION_SCOPES = ['allow_package', 'allow_origin', 'enable_system_keys'] as const;
 export type AuthorizationScope = (typeof AUTHORIZATION_SCOPES)[number];
 
 export type AuthorizationPlatform = 'android' | 'ios' | 'harmony';
+
+export const DEPENDENCY_IDS = ['adb', 'uiautodev', 'uiautomator2', 'appium', 'wda', 'playwright'] as const;
+
+/** 依赖安装/启用授权的范围：安装许可与启用许可是两件独立的事。 */
+export type DependencyApprovalIntent = 'install' | 'enable';
+
+export interface DependencyApprovalInput {
+  dependency: DependencyId;
+  intent: DependencyApprovalIntent;
+  mode?: 'ai' | 'self';
+  reason?: string;
+}
+
+export interface PendingDependencyView {
+  status: 'pending_user_confirmation';
+  authorized: false;
+  changed: false;
+  requires_user_confirmation: true;
+  request_id: string;
+  expires_at: number;
+  dependency: DependencyId;
+  intent: DependencyApprovalIntent;
+  mode: 'ai' | 'self' | null;
+  summary: string;
+  detail: string;
+  question: AuthorizationQuestion;
+}
+
+export interface DependencyApprovalOutcome {
+  status: 'pending_user_confirmation' | 'already_authorized' | 'authorized' | 'denied_by_user' | 'cancelled';
+  authorized: boolean;
+  changed: boolean;
+  dependency?: DependencyId;
+  intent?: DependencyApprovalIntent;
+  mode?: 'ai' | 'self' | null;
+  request_id?: string;
+  expires_at?: number;
+  requires_user_confirmation?: boolean;
+  summary?: string;
+  detail?: string;
+  question?: AuthorizationQuestion;
+  removed?: boolean;
+  consent?: DependencyConsent;
+  enable_consent?: DependencyEnableConsent;
+  message?: string;
+}
 
 export interface AuthorizationInput {
   scope: AuthorizationScope;
@@ -105,6 +158,12 @@ interface PendingAuthorization {
   requested_by: string;
 }
 
+interface PendingDependency {
+  view: PendingDependencyView;
+  input: DependencyApprovalInput;
+  requested_by: string;
+}
+
 /** 待确认授权请求的有效期；过期后必须重新发起，不能复用旧授权。 */
 export const AUTHORIZATION_TTL_MS = 5 * 60_000;
 const AUTHORIZATION_MAX_PENDING = 64;
@@ -157,8 +216,12 @@ function toPersisted(snapshot: SafetyPolicyView): PersistedSafetyPolicy {
  */
 export class AuthorizationService {
   private readonly pending = new Map<string, PendingAuthorization>();
+  private readonly pendingDependencies = new Map<string, PendingDependency>();
 
-  constructor(private readonly core: RuntimeCore) {}
+  constructor(
+    private readonly core: RuntimeCore,
+    private readonly dependencies: DependencyService,
+  ) {}
 
   status(): AuthorizationOutcome {
     this.prune();
@@ -168,7 +231,7 @@ export class AuthorizationService {
       changed: false,
       policy: runtimeSafetyFor(this.core.config).snapshot(),
       scopes: AUTHORIZATION_SCOPES,
-      pending_count: this.pending.size,
+      pending_count: this.pending.size + this.pendingDependencies.size,
       message:
         '使用 auto_authorize 申请 allow_package / allow_origin / enable_system_keys；需用户显式同意后才会生效。黑名单与脱敏不可授权放宽。',
     };
@@ -326,6 +389,9 @@ export class AuthorizationService {
     const now = this.core.clock.wall_now_ms();
     for (const [id, pending] of this.pending) {
       if (pending.view.expires_at <= now) this.pending.delete(id);
+    }
+    for (const [id, pending] of this.pendingDependencies) {
+      if (pending.view.expires_at <= now) this.pendingDependencies.delete(id);
     }
   }
 
@@ -545,6 +611,373 @@ export class AuthorizationService {
         request_id: input.request_id,
         scope: pending.input.scope,
       });
+    }
+    return {
+      status: 'cancelled',
+      authorized: false,
+      changed: false,
+      request_id: input.request_id,
+      removed,
+    };
+  }
+
+  private async auditDependency(
+    event_type: string,
+    outcome: AuditRecord['outcome'],
+    principal: string,
+    dependency: DependencyId,
+    intent: DependencyApprovalIntent,
+    details: Record<string, string | number | boolean | null | string[]>,
+  ): Promise<void> {
+    await this.core.audit({
+      occurred_at: this.core.clock.wall_now_ms(),
+      principal_id: principal as AuditRecord['principal_id'],
+      event_type,
+      kind: 'action',
+      outcome,
+      action: `setup_dependency:${intent}`,
+      error_code: outcome === 'ok' ? null : outcome === 'denied' ? 'PERMISSION_DENIED' : null,
+      duration_ms: null,
+      details_safe: { dependency, intent, ...details },
+    });
+  }
+
+  private dependencyQuestionFor(summary: string, detail: string): AuthorizationQuestion {
+    return {
+      id: 'dependency_authorization',
+      header: 'AutoTest 依赖授权',
+      question: `允许以下依赖操作吗？\n${summary}`,
+      detail,
+      options: [
+        { label: APPROVE_LABEL, description: '允许此次安装/启用授权并记录' },
+        { label: REJECT_LABEL, description: '拒绝，保持当前许可状态不变' },
+      ],
+      intent: {
+        kind: 'approval',
+        approve: APPROVE_LABEL,
+        reject: REJECT_LABEL,
+        subject: { name: 'AutoTest 依赖管理' },
+        display: {
+          question: {
+            en: 'Allow this AutoTest dependency action?',
+            zh: '允许此次 AutoTest 依赖操作吗？',
+          },
+          detail: { en: detail, zh: detail },
+          approve: { en: 'Allow', zh: APPROVE_LABEL },
+          reject: { en: 'Reject', zh: REJECT_LABEL },
+        },
+      },
+    };
+  }
+
+  private normalizeDependencyInput(input: DependencyApprovalInput): {
+    dependency: DependencyId;
+    intent: DependencyApprovalIntent;
+    mode: 'ai' | 'self' | null;
+    reason: string;
+  } {
+    if (!(DEPENDENCY_IDS as readonly string[]).includes(input.dependency)) {
+      invalid('/dependency', 'dependency 必须是受支持的依赖 ID', 'dependency_invalid');
+    }
+    if (input.intent !== 'install' && input.intent !== 'enable') {
+      invalid('/intent', 'intent 必须是 install 或 enable', 'intent_invalid');
+    }
+    let mode: 'ai' | 'self' | null = null;
+    if (input.intent === 'install') {
+      if (input.mode !== 'ai' && input.mode !== 'self') {
+        invalid('/mode', '安装依赖必须指定 mode=ai 或 mode=self', 'mode_invalid');
+      }
+      mode = input.mode;
+    }
+    const reason = typeof input.reason === 'string' ? input.reason.trim().slice(0, 200) : '';
+    return { dependency: input.dependency, intent: input.intent, mode, reason };
+  }
+
+  private async prepareDependency(input: DependencyApprovalInput): Promise<{
+    dependency: DependencyId;
+    intent: DependencyApprovalIntent;
+    mode: 'ai' | 'self' | null;
+    summary: string;
+    detail: string;
+    already: boolean;
+    currentConsent?: DependencyConsent;
+    currentEnableConsent?: DependencyEnableConsent;
+  }> {
+    const { dependency, intent, mode, reason } = this.normalizeDependencyInput(input);
+    const label = DEPENDENCY_LABELS[dependency];
+    const snapshot = await this.dependencies.status(false);
+    const current = snapshot.dependencies.find((item) => item.id === dependency)!;
+    const suffix = reason.length > 0 ? ` 申请原因：${reason}` : '';
+    if (intent === 'install') {
+      const already =
+        current.status === 'ready' ||
+        (current.consent.decision === 'granted' && current.consent.mode === mode);
+      return {
+        dependency,
+        intent,
+        mode,
+        summary: `同意安装依赖 ${label}（${mode === 'ai' ? 'AI 在插件外协助安装' : '用户自行安装'}）`,
+        detail:
+          `将记录用户对安装 ${label} 的明确许可（mode=${mode}）。插件本身不会下载、执行包管理器或自动安装；` +
+          `安装由用户或 AI 在插件外按官方文档完成并重新检测。` +
+          suffix,
+        already,
+        currentConsent: current.consent,
+      };
+    }
+    const already = current.status === 'ready' || current.enable_approved;
+    return {
+      dependency,
+      intent,
+      mode: null,
+      summary: `同意启用/启动依赖 ${label}`,
+      detail:
+        `将记录用户对启用或启动 ${label} 的明确许可。插件不会自动启动外部服务或修改 DSH 配置；` +
+        `启用/启动由用户或 AI 在插件外完成，并通过 doctor/auto_setup_dependency(status) 重新检测。` +
+        suffix,
+      already,
+      currentEnableConsent: current.enable_consent,
+    };
+  }
+
+  /**
+   * 创建依赖安装/启用的一次性待确认请求；此方法不安装、不启用、也不改变
+   * 现有许可。批准后 consent 与 enable_consent 分别持久化，互不代替。
+   */
+  async requestDependency(
+    principal: string,
+    input: DependencyApprovalInput,
+  ): Promise<DependencyApprovalOutcome> {
+    this.prune();
+    let prepared: Awaited<ReturnType<AuthorizationService['prepareDependency']>>;
+    try {
+      prepared = await this.prepareDependency(input);
+    } catch (error) {
+      await this.auditDependency(
+        'dependency.authorization_requested',
+        'denied',
+        principal,
+        typeof input.dependency === 'string' &&
+          (DEPENDENCY_IDS as readonly string[]).includes(input.dependency)
+          ? input.dependency
+          : 'adb',
+        input.intent === 'enable' ? 'enable' : 'install',
+        {
+          reason:
+            isAutomationError(error) && typeof error.safe.details?.reason === 'string'
+              ? error.safe.details.reason
+              : 'dependency_authorization_invalid',
+        },
+      );
+      throw error;
+    }
+    if (prepared.already) {
+      await this.auditDependency(
+        'dependency.authorization_requested',
+        'ok',
+        principal,
+        prepared.dependency,
+        prepared.intent,
+        { already_authorized: true, mode: prepared.mode },
+      );
+      return {
+        status: 'already_authorized',
+        authorized: true,
+        changed: false,
+        dependency: prepared.dependency,
+        intent: prepared.intent,
+        mode: prepared.mode,
+        summary: prepared.summary,
+        detail: prepared.detail,
+        ...(prepared.currentConsent !== undefined ? { consent: prepared.currentConsent } : {}),
+        ...(prepared.currentEnableConsent !== undefined
+          ? { enable_consent: prepared.currentEnableConsent }
+          : {}),
+      };
+    }
+    while (this.pendingDependencies.size >= AUTHORIZATION_MAX_PENDING) {
+      const oldest = this.pendingDependencies.keys().next().value as string | undefined;
+      if (oldest === undefined) break;
+      this.pendingDependencies.delete(oldest);
+    }
+    const now = this.core.clock.wall_now_ms();
+    const requestId = `dep-${crypto.randomUUID()}`;
+    const view: PendingDependencyView = {
+      status: 'pending_user_confirmation',
+      authorized: false,
+      changed: false,
+      requires_user_confirmation: true,
+      request_id: requestId,
+      expires_at: now + AUTHORIZATION_TTL_MS,
+      dependency: prepared.dependency,
+      intent: prepared.intent,
+      mode: prepared.mode,
+      summary: prepared.summary,
+      detail: prepared.detail,
+      question: this.dependencyQuestionFor(prepared.summary, prepared.detail),
+    };
+    this.pendingDependencies.set(requestId, { view, input, requested_by: principal });
+    await this.auditDependency(
+      'dependency.authorization_requested',
+      'ok',
+      principal,
+      prepared.dependency,
+      prepared.intent,
+      { request_id: requestId, mode: prepared.mode, requires_user_confirmation: true },
+    );
+    return { ...view };
+  }
+
+  getPendingDependency(requestId: string): PendingDependencyView | null {
+    this.prune();
+    const pending = this.pendingDependencies.get(requestId);
+    return pending === undefined ? null : { ...pending.view };
+  }
+
+  /**
+   * 确认依赖安装/启用授权。approve 必须带用户明确同意（DSH 审批 UI 的结果，
+   * 或 MCP 客户端在真实询问用户后传入 user_confirmed=true），否则保持 pending。
+   */
+  async confirmDependency(input: {
+    request_id: string;
+    decision: 'approve' | 'deny';
+    user_confirmed: boolean;
+    principal: string;
+  }): Promise<DependencyApprovalOutcome> {
+    this.prune();
+    const pending = this.pendingDependencies.get(input.request_id);
+    if (pending === undefined) {
+      throw new AutomationError('INVALID_ARGUMENT', '依赖授权请求不存在、已过期或已被处理', {
+        retryable: false,
+        details: { pointer: '/request_id', reason: 'dependency_authorization_request_not_found' },
+      });
+    }
+    if (input.decision !== 'approve' && input.decision !== 'deny') {
+      invalid('/decision', 'decision 必须是 approve 或 deny', 'decision_invalid');
+    }
+    if (input.decision === 'deny') {
+      this.pendingDependencies.delete(input.request_id);
+      await this.auditDependency(
+        'dependency.authorization_denied',
+        'denied',
+        input.principal,
+        pending.input.dependency,
+        pending.input.intent,
+        { request_id: input.request_id },
+      );
+      return {
+        status: 'denied_by_user',
+        authorized: false,
+        changed: false,
+        dependency: pending.input.dependency,
+        intent: pending.input.intent,
+        mode: pending.input.mode ?? null,
+        request_id: input.request_id,
+        removed: true,
+      };
+    }
+    if (input.user_confirmed !== true) {
+      await this.auditDependency(
+        'dependency.authorization_confirmed',
+        'denied',
+        input.principal,
+        pending.input.dependency,
+        pending.input.intent,
+        { request_id: input.request_id, reason: 'user_confirmation_required' },
+      );
+      denied(
+        'user_confirmation_required',
+        '依赖安装/启用需要用户明确同意后才能记录',
+        '在 DSH 中直接调用原生 auto_setup_dependency（会弹出审批对话框），或先把 question 展示给用户并用 ask_user_question 取得明确允许，再带 user_confirmed=true 确认；不要自行假设用户已同意。',
+        { request_id: input.request_id, dependency: pending.input.dependency },
+      );
+    }
+    if (pending.input.intent === 'install') {
+      const consent = await this.dependencies.setConsent(
+        pending.input.dependency,
+        'granted',
+        pending.input.mode!,
+        `authorization:${input.principal}`.slice(0, 128),
+      );
+      this.pendingDependencies.delete(input.request_id);
+      await this.auditDependency(
+        'dependency.authorization_applied',
+        'ok',
+        input.principal,
+        pending.input.dependency,
+        'install',
+        { request_id: input.request_id, mode: pending.view.mode ?? 'self', consent: 'granted' },
+      );
+      this.core.logger.log('info', 'dependency.authorization_applied', {
+        dependency: pending.input.dependency,
+        intent: 'install',
+        mode: pending.input.mode,
+        confirmed_by: input.principal.slice(0, 96),
+      });
+      return {
+        status: 'authorized',
+        authorized: true,
+        changed: true,
+        dependency: pending.input.dependency,
+        intent: 'install',
+        mode: pending.input.mode ?? null,
+        request_id: input.request_id,
+        removed: true,
+        consent,
+        summary: pending.view.summary,
+        detail: pending.view.detail,
+      };
+    }
+    const enableConsent = await this.dependencies.setEnableConsent(
+      pending.input.dependency,
+      'granted',
+      `authorization:${input.principal}`.slice(0, 128),
+    );
+    this.pendingDependencies.delete(input.request_id);
+    await this.auditDependency(
+      'dependency.authorization_applied',
+      'ok',
+      input.principal,
+      pending.input.dependency,
+      'enable',
+      { request_id: input.request_id, enable_consent: 'granted' },
+    );
+    this.core.logger.log('info', 'dependency.authorization_applied', {
+      dependency: pending.input.dependency,
+      intent: 'enable',
+      confirmed_by: input.principal.slice(0, 96),
+    });
+    return {
+      status: 'authorized',
+      authorized: true,
+      changed: true,
+      dependency: pending.input.dependency,
+      intent: 'enable',
+      mode: null,
+      request_id: input.request_id,
+      removed: true,
+      enable_consent: enableConsent,
+      summary: pending.view.summary,
+      detail: pending.view.detail,
+    };
+  }
+
+  async cancelDependency(input: {
+    request_id: string;
+    principal: string;
+  }): Promise<DependencyApprovalOutcome> {
+    this.prune();
+    const pending = this.pendingDependencies.get(input.request_id);
+    const removed = pending !== undefined && this.pendingDependencies.delete(input.request_id);
+    if (pending !== undefined) {
+      await this.auditDependency(
+        'dependency.authorization_cancelled',
+        'cancelled',
+        input.principal,
+        pending.input.dependency,
+        pending.input.intent,
+        { request_id: input.request_id },
+      );
     }
     return {
       status: 'cancelled',

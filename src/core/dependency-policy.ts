@@ -10,6 +10,14 @@ export interface DependencyConsent {
   actor: string;
 }
 export const DEPENDENCY_CONSENT_KEY = 'dependency_consent_v1';
+/** 用户对启用/启动某个可选依赖（uiautodev/Appium/WDA 等）的显式授权。 */
+export const DEPENDENCY_ENABLE_CONSENT_KEY = 'dependency_enable_consent_v1';
+export interface DependencyEnableConsent {
+  dependency: DependencyId;
+  decision: DependencyDecision;
+  at: number;
+  actor: string;
+}
 export const DEPENDENCY_LABELS: Record<DependencyId, string> = {
   adb: 'Android Debug Bridge (ADB)',
   uiautodev: 'uiautodev',

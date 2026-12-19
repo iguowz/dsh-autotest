@@ -26,13 +26,14 @@ import { validateAssertionInput, validateEvidenceRuntimeOverride } from '../../c
 import { validateLocatorRuntime as validateBy } from '../../core/action-params.js';
 import { validateMemoryKey } from '../../core/element-memory.js';
 import { collectDependencyReport } from '../../core/dependency-doctor.js';
-import { AUTHORIZATION_SCOPES } from '../../core/authorization-service.js';
+import { AUTHORIZATION_SCOPES, DEPENDENCY_IDS } from '../../core/authorization-service.js';
 import type {
   AuthorizationInput,
-  AuthorizationOutcome,
   AuthorizationPlatform,
   AuthorizationQuestion,
   AuthorizationScope,
+  DependencyApprovalInput,
+  DependencyApprovalIntent,
 } from '../../core/authorization-service.js';
 
 export interface DshToolContext {
@@ -500,57 +501,179 @@ tool({
     }),
 });
 
-// 2c. auto_setup_dependency：仅记录用户许可/拒绝，不下载、不执行包管理器。
+// 2c. auto_setup_dependency：依赖安装/启用的显式用户授权；插件不安装、不启动服务。
 tool({
   name: 'setup_dependency',
   description:
-    '记录外部依赖的用户许可决定（不安装/不下载/不启动服务）。status 查看 ADB（必需）与 Android/iOS/Harmony/浏览器推荐依赖；consent 仅在用户明确同意后调用，mode=ai 表示 AI 在插件外自行安装，mode=self 表示用户自行安装；decline 记录拒绝；clear 在用户改口后恢复待确认。',
+    '外部依赖安装/启用的显式用户授权（不下载、不安装、不启动服务、不改配置）。status 仅只读检测与官方指引，安装建议不等于授权：action=consent(dependency+mode=ai|self) 或 enable 在原生 DSH 调用中弹出审批对话框，用户允许才记录对应许可；MCP/无 UI 返回 pending request_id+question，必须展示并经用户明确同意后 action=confirm(decision=approve,user_confirmed=true)，不得自行确认。request 仅建 pending；cancel 取消；decline/clear 仍需 user_confirmed=true 且不授权安装。',
   parameters: {
-    action: e('操作', ['status', 'consent', 'decline', 'clear'], { required: true }),
-    dependency: e('依赖', ['adb', 'uiautodev', 'uiautomator2', 'appium', 'wda', 'playwright']),
-    mode: e('同意后的安装方式（consent 必填）', ['ai', 'self']),
-    user_confirmed: b('用户是否已明确同意/拒绝？AI 不得在未确认时传 true'),
+    action: e('操作', ['status', 'consent', 'enable', 'request', 'confirm', 'cancel', 'decline', 'clear'], {
+      required: true,
+    }),
+    dependency: e('依赖', DEPENDENCY_IDS),
+    intent: e('request 时指定 install 或 enable', ['install', 'enable']),
+    mode: e('安装方式：ai=AI 在插件外协助安装，self=用户自行安装', ['ai', 'self']),
+    reason: s('给用户看的申请原因（≤200 字）'),
+    request_id: s('confirm/cancel 的待确认请求 ID'),
+    decision: e('confirm 的决定', ['approve', 'deny']),
+    user_confirmed: b('decline/clear 或 MCP confirm 时用户明确同意后传 true；不得自行假设'),
   },
-  output: output({ dependencies: outArr, consent: outObj }),
-  execute: (args, exec, engine) =>
+  output: output({
+    dependencies: outArr,
+    consent: outObj,
+    enable_consent: outObj,
+    status: outString,
+    authorized: outBool,
+    changed: outBool,
+    dependency: outString,
+    intent: outString,
+    mode: outString,
+    request_id: outString,
+    expires_at: outInt,
+    requires_user_confirmation: outBool,
+    approval_channel: outString,
+    summary: outString,
+    detail: outString,
+    question: outObj,
+    removed: outBool,
+    message: outString,
+  }),
+  execute: (args, exec, engine, host) =>
     guarded(async () => {
-      allowOnly(args, ['action', 'dependency', 'mode', 'user_confirmed']);
-      const action = args.action as string;
+      const principal = principalOf(exec);
+      const action = enumValue(args.action, '/action', [
+        'status',
+        'consent',
+        'enable',
+        'request',
+        'confirm',
+        'cancel',
+        'decline',
+        'clear',
+      ] as const);
+      if (action === undefined) invalid('缺少必填字段', '/action');
+      const hostCtx = host?.ctx;
+      const questionsService = hostCtx === undefined ? null : dshUserQuestionsFrom(hostCtx);
+      const nativeUiAvailable =
+        exec.principal_kind !== 'mcp' && questionsService !== null && exec.agent !== undefined;
+      const approvalChannel = nativeUiAvailable
+        ? 'dsh_user_questions'
+        : exec.principal_kind === 'mcp'
+          ? 'mcp_two_step'
+          : 'unavailable';
       if (action === 'status') {
-        return (await engine.dependencies.status()) as unknown as Record<string, unknown>;
+        allowOnly(args, ['action']);
+        return { ...(await engine.dependencies.status()), approval_channel: approvalChannel };
       }
-      if (args.user_confirmed !== true) {
-        throw new AutomationError(
-          'INVALID_ARGUMENT',
-          '必须先向用户明确说明并取得同意；仅用户确认后传 user_confirmed=true',
-          {
-            retryable: false,
-            details: { reason: 'dependency_user_confirmation_required' },
-          },
+      if (action === 'cancel') {
+        allowOnly(args, ['action', 'request_id']);
+        const requestId = reqString(args.request_id, '/request_id', { min: 1, max: 128 });
+        const outcome = await engine.authorization.cancelDependency({ request_id: requestId, principal });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      if (action === 'confirm') {
+        allowOnly(args, ['action', 'request_id', 'decision', 'user_confirmed']);
+        const requestId = reqString(args.request_id, '/request_id', { min: 1, max: 128 });
+        const decision = enumValue(args.decision, '/decision', ['approve', 'deny'] as const);
+        if (decision === undefined) invalid('缺少必填字段', '/decision');
+        let userConfirmed = optBool(args.user_confirmed, '/user_confirmed') ?? false;
+        let finalDecision: 'approve' | 'deny' = decision;
+        if (decision === 'approve' && !userConfirmed && nativeUiAvailable) {
+          const pending = engine.authorization.getPendingDependency(requestId);
+          if (pending !== null) {
+            const asked = await askDshApproval(questionsService, hostCtx!, exec, pending.question);
+            if (asked === 'approved') userConfirmed = true;
+            else if (asked === 'denied') finalDecision = 'deny';
+          }
+        }
+        const outcome = await engine.authorization.confirmDependency({
+          request_id: requestId,
+          decision: finalDecision,
+          user_confirmed: userConfirmed,
+          principal,
+        });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      if (action === 'decline' || action === 'clear') {
+        allowOnly(args, ['action', 'dependency', 'user_confirmed']);
+        if (args.user_confirmed !== true) {
+          throw new AutomationError(
+            'INVALID_ARGUMENT',
+            '必须先向用户明确说明并取得同意；仅用户确认后传 user_confirmed=true',
+            { retryable: false, details: { reason: 'dependency_user_confirmation_required' } },
+          );
+        }
+        const dependency = enumValue(args.dependency, '/dependency', DEPENDENCY_IDS);
+        if (dependency === undefined) invalid('缺少必填字段', '/dependency');
+        await engine.dependencies.setConsent(
+          dependency,
+          action === 'decline' ? 'declined' : 'pending',
+          null,
+          principal,
         );
+        return { ...(await engine.dependencies.status()), approval_channel: approvalChannel };
       }
-      const dependency = args.dependency as string | undefined;
-      if (dependency === undefined) {
-        throw new AutomationError('INVALID_ARGUMENT', '需要 dependency', {
-          retryable: false,
-          details: { pointer: '/dependency' },
+      // request / consent(install) / enable：创建 pending，只有用户明确允许才记录许可。
+      allowOnly(args, ['action', 'dependency', 'intent', 'mode', 'reason', 'user_confirmed']);
+      const dependency = enumValue(args.dependency, '/dependency', DEPENDENCY_IDS);
+      if (dependency === undefined) invalid('缺少必填字段', '/dependency');
+      const intent: DependencyApprovalIntent | undefined =
+        action === 'enable'
+          ? 'enable'
+          : action === 'consent'
+            ? 'install'
+            : enumValue(args.intent, '/intent', ['install', 'enable'] as const);
+      if (intent === undefined) invalid('缺少必填字段', '/intent');
+      const mode = enumValue(args.mode, '/mode', ['ai', 'self'] as const);
+      if (intent === 'install' && mode === undefined) invalid('缺少必填字段', '/mode');
+      const reason = optString(args.reason, '/reason', { max: 200 });
+      const input: DependencyApprovalInput = {
+        dependency,
+        intent,
+        ...(mode !== undefined ? { mode } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      };
+      const requested = await engine.authorization.requestDependency(principal, input);
+      if (
+        action === 'request' ||
+        requested.status !== 'pending_user_confirmation' ||
+        requested.request_id === undefined
+      ) {
+        return { ...requested, approval_channel: approvalChannel };
+      }
+      if (!nativeUiAvailable) {
+        return {
+          ...requested,
+          approval_channel: approvalChannel,
+          message:
+            '已创建待确认请求，许可尚未记录。必须先向用户展示 question 并取得明确允许，然后调用 auto_setup_dependency(action:"confirm", request_id, decision:"approve", user_confirmed:true)。',
+        };
+      }
+      const asked = await askDshApproval(questionsService, hostCtx!, exec, requested.question);
+      if (asked === 'approved') {
+        const outcome = await engine.authorization.confirmDependency({
+          request_id: requested.request_id,
+          decision: 'approve',
+          user_confirmed: true,
+          principal,
         });
+        return { ...outcome, approval_channel: approvalChannel };
       }
-      const mode = args.mode === 'ai' || args.mode === 'self' ? args.mode : null;
-      const decision = action === 'consent' ? 'granted' : action === 'decline' ? 'declined' : 'pending';
-      if (decision === 'granted' && mode === null) {
-        throw new AutomationError('INVALID_ARGUMENT', 'consent 必须指定 mode=ai 或 mode=self', {
-          retryable: false,
-          details: { pointer: '/mode' },
+      if (asked === 'denied') {
+        const outcome = await engine.authorization.confirmDependency({
+          request_id: requested.request_id,
+          decision: 'deny',
+          user_confirmed: false,
+          principal,
         });
+        return { ...outcome, approval_channel: approvalChannel };
       }
-      await engine.dependencies.setConsent(
-        dependency as import('../../core/dependency-policy.js').DependencyId,
-        decision,
-        mode,
-        principalOf(exec),
-      );
-      return (await engine.dependencies.status()) as unknown as Record<string, unknown>;
+      return {
+        ...requested,
+        approval_channel: 'unavailable',
+        message:
+          '未取得用户明确确认（审批 UI 不可用或被取消），许可尚未记录。请把 question 交给用户并显式询问；取得明确允许后再调用 confirm 且 user_confirmed=true。',
+      };
     }),
 });
 

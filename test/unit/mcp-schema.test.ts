@@ -15,9 +15,9 @@ describe('MCP tool metadata projection', () => {
     expect(new Set(definitions.map((definition) => definition.name)).size).toBe(21);
     expect(new Set(definitions.map((definition) => definition.title)).size).toBe(21);
     // 工具目录会在 MCP 会话中重复传输；压缩重复描述，给 AI 留出更多任务上下文预算。
-    // 21 个工具（含显式授权服务 auto_authorize）的整体预算 ≤ 34k 字符，确保
+    // 21 个工具（含显式授权服务 auto_authorize / auto_setup_dependency）的整体预算 ≤ 35k 字符，确保
     // 工具目录不被重复长描述挤占模型上下文。
-    expect(JSON.stringify(definitions).length).toBeLessThanOrEqual(34_000);
+    expect(JSON.stringify(definitions).length).toBeLessThanOrEqual(35_000);
     for (const definition of definitions) {
       expect(definition.description.length).toBeGreaterThan(20);
       expect(definition.inputSchema.type).toBe('object');
