@@ -72,21 +72,37 @@ export function parsePidOf(stdout: string): number[] {
 }
 
 /**
- * Whitelist PID lookup over `ps -A`: the last column must equal the package
- * name exactly and column 2 must be numeric. Substring matches are rejected.
+ * Parse `ps -A` rows into `(pid, processName)` pairs. Android/toybox and
+ * procps formats both put the command name last and the numeric PID in the
+ * second column; malformed/header rows are ignored. Callers must still compare
+ * names exactly (never substring) before trusting a package identity.
  */
-export function parsePsForPackage(stdout: string, packageName: string): number[] {
-  const pids = new Set<number>();
+export function parsePsProcesses(stdout: string): Array<{ pid: number; name: string }> {
+  const byPid = new Map<number, string>();
   for (const rawLine of stdout.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line.length === 0) continue;
     const parts = line.split(/\s+/);
     if (parts.length < 3) continue;
-    if (parts[parts.length - 1] !== packageName) continue;
+    const name = parts[parts.length - 1] ?? '';
+    if (name.length === 0) continue;
     const pidText = parts[1] ?? '';
     if (!/^\d{1,10}$/.test(pidText)) continue;
     const pid = Number(pidText);
-    if (Number.isSafeInteger(pid) && pid > 0) pids.add(pid);
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue;
+    if (!byPid.has(pid)) byPid.set(pid, name);
+  }
+  return [...byPid.entries()].sort(([a], [b]) => a - b).map(([pid, name]) => ({ pid, name }));
+}
+
+/**
+ * Whitelist PID lookup over `ps -A`: the last column must equal the package
+ * name exactly and column 2 must be numeric. Substring matches are rejected.
+ */
+export function parsePsForPackage(stdout: string, packageName: string): number[] {
+  const pids = new Set<number>();
+  for (const entry of parsePsProcesses(stdout)) {
+    if (entry.name === packageName) pids.add(entry.pid);
   }
   return [...pids].sort((a, b) => a - b);
 }
@@ -157,6 +173,28 @@ export function webviewSocketCandidates(sockets: readonly string[], pid: number)
   exact.sort((a, b) => a.localeCompare(b));
   variants.sort((a, b) => a.localeCompare(b));
   return [...new Set([...exact, ...variants])];
+}
+
+/**
+ * Extract owning PIDs from WebView devtools abstract socket names
+ * (`webview_devtools_remote_<pid>` / same-pid suffixed variants). Filesystem
+ * sockets and unrelated abstract sockets are ignored. Used by unrestricted
+ * discovery (empty whitelist) so we only inspect packages that actually own a
+ * WebView debugging socket instead of enumerating every installed package.
+ */
+export function webviewSocketPids(sockets: readonly string[]): number[] {
+  const pids = new Set<number>();
+  for (const raw of sockets) {
+    const isAbstract = raw.startsWith('@');
+    const name = isAbstract ? raw.slice(1) : raw;
+    if (name.startsWith('/')) continue;
+    const match = /^webview_devtools_remote_(\d{1,10})(?:_|-|$)/.exec(name);
+    const pidText = match?.[1];
+    if (pidText === undefined) continue;
+    const pid = Number(pidText);
+    if (Number.isSafeInteger(pid) && pid > 0) pids.add(pid);
+  }
+  return [...pids].sort((a, b) => a - b);
 }
 
 /** Both fd=0 (stdin closed) and fd=1/2 can be returned by toybox `forward`; accept only one numeric port. */

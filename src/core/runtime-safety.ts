@@ -242,6 +242,11 @@ class CompiledRuntimeSafety {
     return (terminal === 'ios' ? this.ios : this.android).blacklist.has(pkg);
   }
 
+  /** 是否显式配置了包白名单（空白名单表示无限制，而非禁止全部）。 */
+  hasPackageWhitelist(terminal: 'android' | 'ios'): boolean {
+    return (terminal === 'ios' ? this.ios : this.android).whitelist.size > 0;
+  }
+
   isOriginAllowed(rawUrl: string): boolean {
     if (rawUrl === 'about:blank') return true;
     // 白名单为空只解除来源范围限制，不解除协议安全边界：仅允许 http/https，

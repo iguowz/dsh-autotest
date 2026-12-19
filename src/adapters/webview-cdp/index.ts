@@ -33,9 +33,11 @@ export {
 export {
   parseAdbDevices,
   parsePidOf,
+  parsePsProcesses,
   parsePsForPackage,
   parseUnixSockets,
   webviewSocketCandidates,
+  webviewSocketPids,
   parseForwardPort,
   parseForwardListForSocket,
   parseUiBounds,

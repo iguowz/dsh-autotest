@@ -1,6 +1,11 @@
 import { Buffer } from 'node:buffer';
 import { runtimeSafetyFor } from '../../core/runtime-safety.js';
-import { DISCOVERY_CACHE_TTL_MS, MAX_CAPTURE_PIXELS, PLUGIN_VERSION } from '../../contracts/constants.js';
+import {
+  DISCOVERY_CACHE_TTL_MS,
+  MAX_CAPTURE_PIXELS,
+  PLUGIN_VERSION,
+  VALID_PACKAGE,
+} from '../../contracts/constants.js';
 import type { ResolvedConfig } from '../../contracts/config.js';
 import {
   AutomationError,
@@ -46,12 +51,14 @@ import {
   parseForwardPort,
   parsePidOf,
   parsePsForPackage,
+  parsePsProcesses,
   parseUnixSockets,
   parseWebViewWindows,
   runAdb,
   runAdbCleanup,
   runAdbSerial,
   webviewSocketCandidates,
+  webviewSocketPids,
 } from './adb.js';
 import {
   buildCdpPageUrl,
@@ -571,20 +578,67 @@ export class WebViewCdpAdapter implements AdapterPort {
     }
     const serials = devices.filter((device) => device.state === 'device').map((device) => device.serial);
     if (serials.length === 0) return [];
-    const packages = runtimeSafetyFor(this.config).allowedAndroidPackages();
-    if (packages.length === 0) return [];
+    const safety = runtimeSafetyFor(this.config);
+    const whitelistConfigured = safety.hasPackageWhitelist('android');
+    const packages = safety.allowedAndroidPackages();
+    // 显式白名单存在但全部被黑名单覆盖时仍无可用包；白名单为空表示无限制，
+    // 走下面的 socket/ps 发现路径，而不是误判为“没有允许的包”。
+    if (whitelistConfigured && packages.length === 0) return [];
     const descriptors: TargetDescriptor[] = [];
     const seen = new Set<string>();
-    for (const serial of serials) {
-      for (const packageName of packages) {
-        this.throwIfAborted(ctx);
-        const found = await this.discoverPackage(serial, packageName, ctx);
-        for (const descriptor of found) {
-          if (seen.has(descriptor.target_id)) continue;
-          seen.add(descriptor.target_id);
-          descriptors.push(cloneDescriptor(descriptor));
-        }
+    const addFound = (found: readonly TargetDescriptor[]): void => {
+      for (const descriptor of found) {
+        if (seen.has(descriptor.target_id)) continue;
+        seen.add(descriptor.target_id);
+        descriptors.push(cloneDescriptor(descriptor));
       }
+    };
+    for (const serial of serials) {
+      if (whitelistConfigured) {
+        for (const packageName of packages) {
+          this.throwIfAborted(ctx);
+          addFound(await this.discoverPackage(serial, packageName, ctx));
+        }
+        continue;
+      }
+      // 无限制发现不枚举全部已安装包：先读取抽象 socket，仅对实际持有
+      // webview_devtools_remote_<pid> 的运行进程查询其包名并建立候选。
+      const sockets = await this.readUnixSockets(serial, ctx);
+      if (sockets === null) continue;
+      const socketPids = webviewSocketPids(sockets);
+      let processes: Array<{ pid: number; name: string }> = [];
+      if (socketPids.length > 0) {
+        const parsed = await this.readPsProcesses(serial, ctx);
+        if (parsed === null) continue;
+        processes = parsed;
+      }
+      const nameByPid = new Map(processes.map((entry) => [entry.pid, entry.name]));
+      const candidates = new Map<string, number[]>();
+      for (const pid of socketPids) {
+        const packageName = nameByPid.get(pid);
+        if (packageName === undefined || !VALID_PACKAGE.test(packageName)) continue;
+        // 无限制模式下仍遵守黑名单优先与显式白名单为空的前置条件。
+        if (!safety.isPackageAllowed('android', packageName)) continue;
+        const list = candidates.get(packageName) ?? [];
+        list.push(pid);
+        candidates.set(packageName, list);
+      }
+      const serialDescriptors: TargetDescriptor[] = [];
+      for (const packageName of [...candidates.keys()].sort((a, b) => a.localeCompare(b))) {
+        this.throwIfAborted(ctx);
+        const found = await this.discoverPackage(serial, packageName, ctx, {
+          sockets,
+          knownPids: candidates.get(packageName)!,
+        });
+        serialDescriptors.push(...found);
+      }
+      // socket 与进程表均成功读取时，该 serial 的候选集合是完整的；移除已经
+      // 消失的旧记录，避免无限制模式下已关闭的 WebView 仍作为 ready 目标残留。
+      const currentIds = new Set(serialDescriptors.map((descriptor) => descriptor.target_id));
+      for (const [targetId, entry] of [...this.targets]) {
+        if (entry.serial === serial && !currentIds.has(targetId)) this.targets.delete(targetId);
+      }
+      addFound(serialDescriptors);
     }
     return descriptors;
   }
@@ -608,7 +662,7 @@ export class WebViewCdpAdapter implements AdapterPort {
     serial: string,
     packageName: string,
     ctx: OperationContext,
-    options: { bypassPackageCache?: boolean } = {},
+    options: { bypassPackageCache?: boolean; sockets?: string[]; knownPids?: number[] } = {},
   ): Promise<TargetDescriptor[]> {
     const cacheKey = `${serial}\u0000${packageName}`;
     const now = this.nowMono();
@@ -629,10 +683,10 @@ export class WebViewCdpAdapter implements AdapterPort {
     const previousIds = [...this.targets.values()]
       .filter((entry) => entry.serial === serial && entry.packageName === packageName)
       .map((entry) => entry.descriptor.target_id);
-    const pids = await this.findPids(serial, packageName, ctx);
+    const pids = options.knownPids ?? (await this.findPids(serial, packageName, ctx));
     let descriptors: TargetDescriptor[] = [];
     if (pids.length > 0) {
-      const sockets = await this.readUnixSockets(serial, ctx);
+      const sockets = options.sockets ?? (await this.readUnixSockets(serial, ctx)) ?? [];
       const byPid = pids.map((pid) => ({ pid, sockets: webviewSocketCandidates(sockets, pid) }));
       const anySocket = byPid.some((entry) => entry.sockets.length > 0);
       if (!anySocket) {
@@ -713,7 +767,7 @@ export class WebViewCdpAdapter implements AdapterPort {
     return [];
   }
 
-  private async readUnixSockets(serial: string, ctx: OperationContext): Promise<string[]> {
+  private async readUnixSockets(serial: string, ctx: OperationContext): Promise<string[] | null> {
     try {
       const result = await runAdbSerial(this.host, this.config, serial, ['shell', 'cat', '/proc/net/unix'], {
         signal: ctx.signal,
@@ -722,13 +776,40 @@ export class WebViewCdpAdapter implements AdapterPort {
       });
       if (result.code !== 0) {
         this.log('debug', 'webview_cdp.unix_sockets_unavailable', { reason: 'nonzero_exit' });
-        return [];
+        return null;
       }
       return parseUnixSockets(result.stdout);
     } catch (error) {
       if (isAutomationError(error) && error.safe.code === 'CANCELLED') throw error;
       this.log('debug', 'webview_cdp.unix_sockets_unavailable', { reason: 'adb_error' });
-      return [];
+      return null;
+    }
+  }
+
+  /**
+   * Unrestricted discovery helper: one `ps -A` read maps WebView socket PIDs to
+   * running package names. Returns null when the device command fails so the
+   * caller can retain existing records until a later successful round.
+   */
+  private async readPsProcesses(
+    serial: string,
+    ctx: OperationContext,
+  ): Promise<Array<{ pid: number; name: string }> | null> {
+    try {
+      const result = await runAdbSerial(this.host, this.config, serial, ['shell', 'ps', '-A'], {
+        signal: ctx.signal,
+        timeoutMs: Math.max(1, Math.min(3_000, this.remainingMs(ctx) || 1)),
+        maxBytes: 256 * 1024,
+      });
+      if (result.code !== 0) {
+        this.log('debug', 'webview_cdp.ps_unavailable', { reason: 'nonzero_exit' });
+        return null;
+      }
+      return parsePsProcesses(result.stdout);
+    } catch (error) {
+      if (isAutomationError(error) && error.safe.code === 'CANCELLED') throw error;
+      this.log('debug', 'webview_cdp.ps_unavailable', { reason: 'adb_error' });
+      return null;
     }
   }
 

@@ -43,9 +43,11 @@ import {
   parseForwardPort,
   parseForwardListForSocket,
   parsePidOf,
+  parsePsProcesses,
   parsePsForPackage,
   parseUnixSockets,
   webviewSocketCandidates,
+  webviewSocketPids,
   mapCapturePointToScreen,
   parseWebViewWindows,
   runAdb,
@@ -1013,6 +1015,14 @@ describe('webview-cdp pure helpers', () => {
       'u0_a125       779     1 1000000  50000 0                   0 S com.example.app:remote',
     ].join('\n');
     expect(parsePsForPackage(ps, 'com.example.app')).toEqual([777]);
+    expect(parsePsProcesses(ps)).toEqual([
+      { pid: 777, name: 'com.example.app' },
+      { pid: 778, name: 'com.example.app.extra' },
+      { pid: 779, name: 'com.example.app:remote' },
+    ]);
+    expect(
+      parsePsProcesses('USER PID PPID VSZ RSS WCHAN ADDR S NAME\nbad row\nx nope 1 1 1 0 0 S bad'),
+    ).toEqual([]);
     const unix = [
       'Num       RefCount Protocol Flags    Type St Inode Path',
       '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
@@ -1034,6 +1044,7 @@ describe('webview-cdp pure helpers', () => {
     ]);
     expect(webviewSocketCandidates(sockets, 42421)).toEqual(['webview_devtools_remote_42421']);
     expect(webviewSocketCandidates(sockets, 7)).toEqual([]);
+    expect(webviewSocketPids(sockets)).toEqual([4242, 42421]);
     expect(parseForwardPort(' 47123\r\n')).toBe(47_123);
     expect(parseForwardPort('error: no port')).toBeNull();
     expect(parseForwardPort('0')).toBeNull();
@@ -1944,6 +1955,85 @@ describe('probe and target discovery', () => {
     expect(h.logger.entries.some((entry) => entry.event === 'webview_cdp.forward_remove_failed')).toBe(true);
   });
 
+  it('discovers socket-backed packages when whitelist is empty, honors blacklist and prunes stale records', async () => {
+    const h = makeHarness({ config: makeConfig({ packages: [] }) });
+    runtimeSafetyFor(h.config).replace({
+      allow_system_keys: true,
+      terminals: {
+        android: { whitelist: [], blacklist: ['com.example.blocked'] },
+        web: { whitelist: [ORIGIN], blacklist: [] },
+        ios: { whitelist: [], blacklist: [] },
+      },
+    });
+    h.adb.unixOutput = [
+      'Num       RefCount Protocol Flags    Type St Inode Path',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12346 @webview_devtools_remote_5555',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12347 @webview_devtools_remote_7777',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12348 @webview_devtools_remote_9999',
+    ].join('\n');
+    h.adb.psOutput = [
+      'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
+      'u0_a1 4242 500 1000 500 0 0 S com.example.app',
+      'u0_a2 5555 500 1000 500 0 0 S com.example.second',
+      'u0_a3 7777 500 1000 500 0 0 S com.example.blocked',
+      'u0_a4 8888 500 1000 500 0 0 S com.example.no.socket',
+    ].join('\n');
+    h.adb.jsonBySocket.set('webview_devtools_remote_4242', [
+      { id: 'page-1', type: 'page', title: 'Example App', url: `${ORIGIN}/home` },
+    ]);
+    h.adb.jsonBySocket.set('webview_devtools_remote_5555', [
+      { id: 'page-2', type: 'page', title: 'Second', url: `${ORIGIN}/second` },
+    ]);
+    h.adb.jsonBySocket.set('webview_devtools_remote_7777', [
+      { id: 'page-3', type: 'page', title: 'Blocked', url: `${ORIGIN}/blocked` },
+    ]);
+    h.adb.jsonBySocket.set('webview_devtools_remote_9999', [
+      { id: 'page-4', type: 'page', title: 'Unknown', url: `${ORIGIN}/unknown` },
+    ]);
+
+    const first = await h.adapter.listTargets(h.ctx);
+    // 仅发现：显式白名单为空（无限制）时 socket 对应运行包中未被黑名单覆盖的包；
+    // 映射不到进程、黑名单命中和无 socket 的包都不进入本次候选。
+    expect(first).toHaveLength(2);
+    expect(first.map((target) => target.scope.package).sort()).toEqual([
+      'com.example.app',
+      'com.example.second',
+    ]);
+    expect(first.map((target) => target.metadata?.pid).sort((a, b) => Number(a) - Number(b))).toEqual([
+      4242, 5555,
+    ]);
+    expect(h.adb.commands.some((command) => command.args.includes('pidof'))).toBe(false);
+    expect(
+      h.adb.commands.filter((command) => command.args.join(' ') === `-s ${SERIAL} shell ps -A`),
+    ).toHaveLength(1);
+    expect(h.adb.activeForwards.size).toBe(0);
+
+    const staleSecond = first.find((target) => target.scope.package === 'com.example.second')!;
+    // 第二次发现前 5555 进程/socket 消失：4242 走缓存，5555 的旧记录被清理。
+    h.adb.unixOutput = [
+      'Num       RefCount Protocol Flags    Type St Inode Path',
+      '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
+    ].join('\n');
+    h.adb.psOutput = [
+      'USER PID PPID VSZ RSS WCHAN ADDR S NAME',
+      'u0_a1 4242 500 1000 500 0 0 S com.example.app',
+    ].join('\n');
+    const second = await h.adapter.listTargets(h.ctx);
+    expect(second.map((target) => target.target_id)).toEqual(
+      first.slice(0, 1).map((target) => target.target_id),
+    );
+    await expectRejects(
+      h.adapter.openSession(
+        { target: staleSecond, session_id: 'sess-stale-pkg', expected_scope: staleSecond.scope },
+        h.ctx,
+      ),
+      'WEBVIEW_CDP_UNAVAILABLE',
+      'attach_failed',
+    );
+    expect(h.adb.activeForwards.size).toBe(0);
+  });
+
   it('returns no targets without devices or allowed packages and rejects when adb devices fails', async () => {
     const noDevice = makeHarness();
     noDevice.adb.devicesOutput = 'List of devices attached\n\n';
@@ -1955,7 +2045,8 @@ describe('probe and target discovery', () => {
     expect(await unauthorized.adapter.listTargets(unauthorized.ctx)).toEqual([]);
 
     const noPackages = makeHarness({ config: makeConfig({ packages: [] }) });
-    // validateConfig keeps an empty allow-list; discovery then returns nothing and never queries pids.
+    // 白名单为空=无限制；该 fixture 未提供 ps 进程映射，socket 无法归属到包，
+    // 因此不返回目标，也不会退回到逐包 pidof 查询。
     expect((await noPackages.adapter.probe(noPackages.ctx)).available).toBe(true);
     expect(await noPackages.adapter.listTargets(noPackages.ctx)).toEqual([]);
     expect(noPackages.adb.commands.some((c) => c.args.includes('pidof'))).toBe(false);
