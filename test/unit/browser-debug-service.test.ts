@@ -1173,6 +1173,35 @@ describe('browser debug navigation and page tabs', () => {
     await h.service.close({ session_id: id });
   });
 
+  it('reports blocked redirects as origin_not_allowed and cleans up a failed initial open', async () => {
+    const blockedOpen = harness(undefined, {
+      gotoError: () => new Error('page.goto: net::ERR_BLOCKED_BY_CLIENT at https://evil.test/'),
+    });
+    await expect(
+      blockedOpen.service.open('explorer:policy', { url: 'https://allowed.test/' }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    expect(blockedOpen.closed()).toBe(1);
+    expect((blockedOpen.service.status() as { sessions: unknown[] }).sessions).toHaveLength(0);
+
+    const blockedNavigate = harness(undefined, {
+      gotoError: () => new Error('page.goto: net::ERR_BLOCKED_BY_CLIENT at https://evil.test/'),
+    });
+    const opened = await blockedNavigate.service.open('explorer:policy', { url: 'about:blank' });
+    await expect(
+      blockedNavigate.service.navigate({
+        session_id: String(opened.session_id),
+        op: 'goto',
+        url: 'https://allowed.test/',
+      }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    expect((blockedNavigate.service.status() as { sessions: unknown[] }).sessions).toHaveLength(1);
+    await blockedNavigate.service.close({ session_id: String(opened.session_id) });
+  });
+
   it('guards Chromium document requests and redirect hops through CDP Fetch', async () => {
     const h = harness(undefined, {
       withCdp: true,

@@ -773,6 +773,12 @@ function classifyNavigationFailure(error: unknown): 'timeout' | 'failed' {
   return 'failed';
 }
 
+/** CDP Fetch / route.abort 拦截导航时，Playwright 会以 net::ERR_BLOCKED_BY_CLIENT 抛出。 */
+function isBlockedNavigationError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : '';
+  return /ERR_BLOCKED_BY_CLIENT|blockedbyclient|blocked by client/i.test(message);
+}
+
 /** 将页面操作异常归类为安全诊断标签；原始异常文本可能含页面内容/路径，不直接外传。 */
 function classifyPageFailure(error: unknown): string {
   const message = error instanceof Error ? error.message : '';
@@ -1062,6 +1068,13 @@ export class BrowserDebugService {
       else await page.reload({ waitUntil: 'commit', timeout: 15_000 });
       return 'completed';
     } catch (error) {
+      if (isBlockedNavigationError(error)) {
+        throw new AutomationError('PERMISSION_DENIED', '导航被来源拦截规则阻止', {
+          retryable: false,
+          details: { reason: 'origin_not_allowed' },
+          hint: '目标来源不满足 allowed_origins 策略；让操作者授权来源或改用已允许的来源。',
+        });
+      }
       return classifyNavigationFailure(error);
     }
   }
@@ -1084,6 +1097,7 @@ export class BrowserDebugService {
 
   private removePage(session: DebugSession, id: string): void {
     if (!session.pages.has(id)) return;
+    const page = session.pages.get(id);
     session.pages.delete(id);
     for (const [page, pageId] of [...session.pageIds.entries()]) {
       if (pageId === id) session.pageIds.delete(page);
@@ -1091,6 +1105,14 @@ export class BrowserDebugService {
     session.pageOrder = session.pageOrder.filter((item) => item !== id);
     if (session.activePageId === id) {
       session.activePageId = session.pageOrder[session.pageOrder.length - 1] ?? '';
+    }
+    if (page !== undefined) {
+      session.cdpSessions?.delete(page);
+      session.cdpGuards?.delete(page);
+      if (session.cdpPage === page) {
+        session.cdp = undefined;
+        session.cdpPage = undefined;
+      }
     }
   }
 
@@ -1263,7 +1285,21 @@ export class BrowserDebugService {
     // 初始导航与浏览器启动分离：慢站点或暂时打不开的链接不销毁已启动的会话，
     // 用户仍可进入调试面板刷新、改地址或切换页面，而不是只看通用 ADAPTER_UNAVAILABLE。
     let navigationStatus: DebugNavigationStatus | 'not_requested' = 'not_requested';
-    if (url !== 'about:blank') navigationStatus = await this.navigatePage(page, 'goto', url);
+    if (url !== 'about:blank') {
+      try {
+        navigationStatus = await this.navigatePage(page, 'goto', url);
+      } catch (error) {
+        // 初始导航被来源守卫拦截时关闭刚创建的浏览器并移除半开会话，避免
+        // 留下一个无法正常使用的调试会话或继续暴露被拦截的页面。
+        this.sessions.delete(id);
+        try {
+          await browser.close?.();
+        } catch {
+          // 尽力关闭；原始权限错误优先返回。
+        }
+        throw error;
+      }
+    }
     this.syncPages(session);
     const state = this.pageState(session);
     this.core.logger.log('info', 'explorer.browser_debug_opened', {
