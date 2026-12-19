@@ -1,7 +1,12 @@
 import type { ResolvedConfig } from '../contracts/config.js';
 import { VALID_PACKAGE } from '../contracts/constants.js';
 import { AutomationError } from '../contracts/errors.js';
-import { originMatchesPatterns, parseOrigins, type OriginPattern } from '../config/validate-config.js';
+import {
+  originMatchesParsedUrl,
+  parseConcreteHttpUrl,
+  parseOrigins,
+  type OriginPattern,
+} from '../config/validate-config.js';
 import type { StateStorePort } from '../ports/state-store.js';
 
 /** Workbench setting key holding owner-edited terminal safety policy overrides. */
@@ -249,22 +254,15 @@ class CompiledRuntimeSafety {
 
   isOriginAllowed(rawUrl: string): boolean {
     if (rawUrl === 'about:blank') return true;
-    // 白名单为空只解除来源范围限制，不解除协议安全边界：仅允许 http/https，
-    // file:/javascript:/data: 等危险协议仍在策略层直接拒绝。
-    let parsed: URL;
-    try {
-      parsed = new URL(rawUrl);
-    } catch {
-      return false;
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    // 无限制只解除来源范围限制，不允许带 userinfo 的 URL 绕过凭据拒绝规则。
-    if (parsed.username !== '' || parsed.password !== '') return false;
+    // 白名单为空只解除来源范围限制，不解除协议/凭据安全边界；与静态配置
+    // 辅助函数共用同一解析器，避免两处判定漂移。
+    const parsed = parseConcreteHttpUrl(rawUrl);
+    if (parsed === null) return false;
     // 黑名单优先：即使同一来源/通配规则也在白名单中，命中黑名单一律拒绝。
-    if (originMatchesPatterns(this.web.blacklist, rawUrl)) return false;
+    if (originMatchesParsedUrl(this.web.blacklist, parsed)) return false;
     // 与包白名单一致：未配置任何允许来源时视为无限制，而不是全体拒绝。
     if (this.web.whitelist.length === 0) return true;
-    return originMatchesPatterns(this.web.whitelist, rawUrl);
+    return originMatchesParsedUrl(this.web.whitelist, parsed);
   }
 
   /** 终端黑白名单均为空时表示无限制，供工作台展示与策略说明使用。 */
