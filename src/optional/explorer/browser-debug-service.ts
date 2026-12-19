@@ -1079,6 +1079,32 @@ export class BrowserDebugService {
     }
   }
 
+  /**
+   * 导航完成后的最终 URL 兜底校验：非 Chromium 引擎或 route/CDP 能力不可用
+   * 时，若重定向仍落到未授权来源，拒绝结果并尽力回到 about:blank，避免后续
+   * 截图/元素检查继续读取违规页面。
+   */
+  private async enforcePageOrigin(page: any): Promise<void> {
+    let current = '';
+    try {
+      const value = page?.url?.();
+      if (typeof value === 'string') current = value;
+    } catch {
+      current = '';
+    }
+    if (current === '' || this.documentUrlAllowed(current)) return;
+    try {
+      await page.goto?.('about:blank', { waitUntil: 'commit', timeout: 2_000 });
+    } catch {
+      // 重置为空白页失败时仍拒绝访问，不返回被拦截页面状态。
+    }
+    throw new AutomationError('PERMISSION_DENIED', '当前页面来源不满足 allowed_origins 策略', {
+      retryable: false,
+      details: { reason: 'origin_not_allowed' },
+      hint: '目标来源未获允许；让操作者授权来源或改用已允许的来源。',
+    });
+  }
+
   private registerPage(session: DebugSession, page: any): string {
     const existing = session.pageIds.get(page);
     if (existing !== undefined) return existing;
@@ -1288,6 +1314,7 @@ export class BrowserDebugService {
     if (url !== 'about:blank') {
       try {
         navigationStatus = await this.navigatePage(page, 'goto', url);
+        await this.enforcePageOrigin(page);
       } catch (error) {
         // 初始导航被来源守卫拦截时关闭刚创建的浏览器并移除半开会话，避免
         // 留下一个无法正常使用的调试会话或继续暴露被拦截的页面。
@@ -1709,6 +1736,7 @@ export class BrowserDebugService {
         await page.keyboard.press(req.key);
       }
       if (action === 'click') await this.activateNewPopup(session, beforeIds);
+      await this.enforcePageOrigin(page);
       await finishAudit('ok', null);
       return { session_id: session.id, applied: true, action, ...this.pageState(session) };
     } catch (error) {
@@ -1739,6 +1767,7 @@ export class BrowserDebugService {
         throw invalid('/page_id', '需要有效的调试页面 ID');
       this.syncPages(session);
       if (!session.pages.has(req.page_id)) throw invalid('/page_id', '调试页面不存在或已关闭');
+      await this.enforcePageOrigin(session.pages.get(req.page_id));
       session.activePageId = req.page_id;
       return {
         session_id: session.id,
@@ -1758,6 +1787,7 @@ export class BrowserDebugService {
     }
     const page = this.activePage(session);
     const navigationStatus = await this.navigatePage(page, op, targetUrl);
+    await this.enforcePageOrigin(page);
     return {
       session_id: session.id,
       applied: true,

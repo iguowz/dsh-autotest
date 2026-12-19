@@ -122,6 +122,8 @@ interface HarnessOptions {
   onClick?: () => void;
   withCdp?: boolean;
   gotoError?: (url: string) => Error | null;
+  /** 模拟服务端重定向后页面最终落到的 URL。 */
+  gotoFinalUrl?: (url: string) => string;
   /** 首次执行采集函数时抛出的瞬时错误（模拟导航销毁旧执行上下文）。 */
   evaluateErrorOnce?: string;
   config?: ResolvedConfig;
@@ -161,7 +163,7 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
         navigations.push({ kind: 'goto', url });
         const failure = options.gotoError?.(url);
         if (failure) throw failure;
-        pageState.url = url;
+        pageState.url = options.gotoFinalUrl?.(url) ?? url;
         void gotoOptions;
       },
       goBack: async () => {
@@ -1200,6 +1202,34 @@ describe('browser debug navigation and page tabs', () => {
     });
     expect((blockedNavigate.service.status() as { sessions: unknown[] }).sessions).toHaveLength(1);
     await blockedNavigate.service.close({ session_id: String(opened.session_id) });
+  });
+
+  it('rejects a disallowed final URL after redirect and resets the page to about:blank', async () => {
+    const redirected = (url: string) => (url === 'https://allowed.test/' ? 'https://evil.test/landed' : url);
+    const config = validateConfig({ safety: { allowed_origins: ['https://allowed.test'] } });
+    const openHarness = harness(undefined, { config, gotoFinalUrl: redirected });
+    await expect(
+      openHarness.service.open('explorer:policy', { url: 'https://allowed.test/' }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    expect(openHarness.closed()).toBe(1);
+
+    const navigateHarness = harness(undefined, { config, gotoFinalUrl: redirected });
+    const opened = await navigateHarness.service.open('explorer:policy', { url: 'about:blank' });
+    await expect(
+      navigateHarness.service.navigate({
+        session_id: String(opened.session_id),
+        op: 'goto',
+        url: 'https://allowed.test/',
+      }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    const status = navigateHarness.service.status() as { sessions: Array<{ url: string }> };
+    expect(status.sessions).toHaveLength(1);
+    expect(status.sessions[0]?.url).toBe('about:blank');
+    await navigateHarness.service.close({ session_id: String(opened.session_id) });
   });
 
   it('guards Chromium document requests and redirect hops through CDP Fetch', async () => {
