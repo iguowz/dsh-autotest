@@ -408,7 +408,7 @@ tool({
 tool({
   name: 'attach',
   description:
-    '为调用方建立或释放目标的活动附件。attach 必须且只能提供 target_id 或 selector 之一；每个调用方对每目标至多一个附件，重复 attach 幂等。detach 仅释放本人附件、LIVE 订阅与本人租约，不影响其他调用方。普通读/写工具需要先 attach；默认空白名单会返回 PERMISSION_DENIED。',
+    '为调用方建立或释放目标的活动附件。attach 必须且只能提供 target_id 或 selector 之一；每个调用方对每目标至多一个附件，重复 attach 幂等。detach 仅释放本人附件、LIVE 订阅与本人租约，不影响其他调用方。普通读/写工具需要先 attach；白名单为空视为无限制（黑名单优先），配置白名单后清单外包/来源返回 PERMISSION_DENIED。',
   parameters: {
     action: e('attach 或 detach，默认 attach', ['attach', 'detach']),
     target_id: s('目标 ID（与 selector 二选一）'),

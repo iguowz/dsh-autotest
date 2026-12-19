@@ -36,6 +36,11 @@ describe('MCP tool metadata projection', () => {
     expect(
       definitions.find((definition) => definition.name === 'auto_find_element')?.annotations.readOnlyHint,
     ).toBe(true);
+    const attachDescription = definitions.find(
+      (definition) => definition.name === 'auto_attach',
+    )?.description;
+    expect(attachDescription).toContain('白名单为空视为无限制');
+    expect(attachDescription).not.toContain('默认空白名单');
   });
 
   it('describes structured output fields and keeps read-only vs destructive actions distinct', () => {
