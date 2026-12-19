@@ -21,7 +21,7 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 - **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y；同一服务也承载 iOS 与 HarmonyOS 平台）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。
 - **AI 友好元素查找**：`auto_find_element` 在完整脱敏安全树中确定性模糊匹配，只返回少量紧凑候选、短 selector 与匹配原因；`auto_state` / `auto_query` 默认 `compact=true`，不把整棵树或冗长 XPath 塞给模型。
 - **元素记忆可纠错、可跨渠道查询**：只保存安全稳定定位器，记录写入时的真实平台与 transport（旧记录缺省、context_hash 不变）；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。工作台元素记忆支持“全部设备/终端”与 Android（ADB/uiautodev/uiautomator2）、iOS（Appium/WDA/uiautodev）、HarmonyOS、Web（Playwright）、WebView（CDP）渠道筛选、离线搜索、分页与带渠道列的 HTML/CSV/Excel/JSON 导出；MCP `auto_memory(action:"search")` 可无需在线目标查询全部渠道。
-- **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。白名单与黑名单均为空时视为无限制（黑名单仍优先）；配置白名单后仅清单内条目允许，白名单内软件（或黑白名单均为空）可直接安装/卸载，但仍受 `allow_install`/`allow_uninstall`、`allowed_apk_dirs` 与 APK 包名校验约束。高风险包/来源/共享写受策略约束，系统按键/导航键默认启用（可显式关闭）；白名单与系统键授权经 `auto_authorize` 用户显式确认后持久化并热生效，黑名单/脱敏不可放宽。
+- **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。白名单为空时视为无限制（黑名单仍优先）；配置白名单后仅清单内条目允许，白名单内软件（或白名单为空）可直接安装/卸载，但仍受 `allow_install`/`allow_uninstall`、`allowed_apk_dirs` 与 APK 包名校验约束。高风险包/来源/共享写受策略约束，系统按键/导航键默认启用（可显式关闭）；白名单与系统键授权经 `auto_authorize` 用户显式确认后持久化并热生效，黑名单/脱敏不可放宽。
 - **线性 DSL 用例与证据**：支持等待、断言、click/input/swipe/key 等动作、指标采集、步骤重试与脱敏证据包；报告记录每步耗时、错误码、元素记忆结果与可追溯时间线。
 - **工作台与任务**：设备总览、实时预览、结构树/元素检查、用例库、报告中心、元素记忆、定时计划、并发上限与安全策略；中英文切换，环境配置区分只读状态与可编辑项。
 - **MCP 与依赖自检**：stdio / Host 挂载 MCP（DSH 内优先原生 `auto_*`，外部客户端用 MCP 前缀/按需加载）；提供紧凑工具元数据、项目 Skill 与 `auto_doctor` / `dsh-autotest doctor`。`auto_doctor` / `auto_setup_dependency(status)` 只读检测与官方指引；ADB 等依赖安装、其他软件安装建议与启用/启动必须经 `auto_setup_dependency` 显式用户授权（DSH 原生审批对话框或 MCP pending+question→confirm(user_confirmed=true)），安装许可与启用许可分开记录，插件不自动下载/安装/启动软件。
@@ -138,7 +138,7 @@ auto_targets → auto_attach → auto_state / auto_find_element(紧凑候选)
 AI 使用注意：
 
 1. 只操作已授权目标；写操作必须持本人租约；用户叫停、权限弹窗或租约丢失时立即停止。
-   遇到 `package_not_allowed`、`origin_not_allowed`、`system_keys_disabled` 等策略拒绝时，不要换参数试探：调用 `auto_authorize` 向用户显式申请。在 DSH 中直接调用原生工具会弹出审批对话框；外部 MCP 客户端走 `pending request_id + question → 用户明确同意 → confirm(user_confirmed=true)`，未确认前策略不变；黑名单、通配来源与脱敏不能授权绕过。环境白名单与黑名单均为空时视为无限制（黑名单仍优先）；配置了白名单则只允许清单内且未被黑名单覆盖的条目。系统按键/导航键 `allow_system_keys` 默认启用，可显式关闭。
+   遇到 `package_not_allowed`、`origin_not_allowed`、`system_keys_disabled` 等策略拒绝时，不要换参数试探：调用 `auto_authorize` 向用户显式申请。在 DSH 中直接调用原生工具会弹出审批对话框；外部 MCP 客户端走 `pending request_id + question → 用户明确同意 → confirm(user_confirmed=true)`，未确认前策略不变；黑名单、通配来源与脱敏不能授权绕过。白名单为空时视为无限制（黑名单仍优先）；配置了白名单则只允许清单内且未被黑名单覆盖的条目。系统按键/导航键 `allow_system_keys` 默认启用，可显式关闭。
    对 ADB 依赖或其他软件/依赖的安装建议、启用/启动：先 `auto_setup_dependency(status)` 只读查看；真正要记录安装许可调用 `action="consent", dependency, mode="ai|self"`，要启用/启动调用 `action="enable", dependency`。原生 DSH 会弹审批对话框；MCP 无 UI 时返回 pending `request_id` 与 `question`，必须先向用户展示并取得明确同意，再 `action="confirm", request_id, decision="approve", user_confirmed=true`。安装许可不等于启用许可；插件不自动下载、安装或启动服务，也不修改 DSH 配置。
    DSH 内优先使用原生 `auto_*` 工具；`mcp__dsh_autotest__*` 属于 MCP 前缀/按需加载。若 `mcp__dsh_autotest__load_tools` 或未加载的 MCP 工具报 `unknown tool`，改用原生 `auto_*`，不要反复重试；并用 `auto_doctor` 确认加载的是最新版本而不是同名的旧安装包。
 2. 输入文本不回显、不入证据；凭据、支付、发送内容等高风险写入必须由用户明确同意并使用专用测试账号。

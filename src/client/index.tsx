@@ -696,7 +696,7 @@ const zh: LocaleDict = {
   'auto.env.modelSaving': '保存中…',
   'auto.safety.title': '终端安全策略与系统按键',
   'auto.safety.sub':
-    '按终端分别配置白名单与黑名单，可添加多项；黑名单优先。白名单与黑名单均为空时视为无限制；配置白名单后仅清单内条目允许（白名单内软件可直接安装/卸载）。保存后立即生效，无需重启插件。',
+    '按终端分别配置白名单与黑名单，可添加多项；黑名单优先。白名单为空时视为无限制；配置白名单后仅清单内条目允许（白名单内软件可直接安装/卸载）。保存后立即生效，无需重启插件。',
   'auto.safety.customized': '已自定义（保存在 Host）',
   'auto.safety.default': '当前沿用启动配置',
   'auto.safety.systemKeys': '允许系统按键与导航键',
@@ -1617,7 +1617,7 @@ const en: LocaleDict = {
   'auto.env.modelSaving': 'Saving…',
   'auto.safety.title': 'Terminal safety policy & system keys',
   'auto.safety.sub':
-    'Configure per-terminal whitelist and blacklist entries; blacklist wins. An empty whitelist and blacklist means unrestricted; when a whitelist is configured only listed entries are allowed (whitelisted software can be installed/uninstalled directly). Changes take effect immediately without restarting the plugin.',
+    'Configure per-terminal whitelist and blacklist entries; blacklist wins. An empty whitelist means unrestricted (blacklist still wins); when a whitelist is configured only listed entries not covered by the blacklist are allowed (whitelisted software can be installed/uninstalled directly). Changes take effect immediately without restarting the plugin.',
   'auto.safety.customized': 'Customized (saved on Host)',
   'auto.safety.default': 'Using startup configuration',
   'auto.safety.systemKeys': 'Allow system keys and navigation keys',

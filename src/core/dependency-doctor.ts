@@ -7,6 +7,7 @@ import process from 'node:process';
 import type { ResolvedConfig } from '../contracts/config.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { resolvePlaywrightEntry } from './playwright-loader.js';
+import { runtimeSafetyFor } from './runtime-safety.js';
 
 export type DoctorStatus = 'pass' | 'warn' | 'fail';
 
@@ -95,6 +96,19 @@ function defaultCommandProbe(command: string, args: readonly string[]): CommandP
   } catch (error) {
     return { ok: false, detail: error instanceof Error ? error.message : 'command probe failed' };
   }
+}
+
+/**
+ * 把生效中的白名单/黑名单压缩成一行可读摘要：白名单为空时明确标注“无限制”，
+ * 避免 doctor 只报告启动配置数量而让操作者误以为当前仍在严格白名单模式。
+ */
+function describeSafetyList(whitelist: readonly string[], blacklist: readonly string[]): string {
+  if (whitelist.length === 0) {
+    return blacklist.length === 0 ? '无限制' : `未设白名单（黑名单 ${blacklist.length} 项优先）`;
+  }
+  return blacklist.length === 0
+    ? `白名单 ${whitelist.length} 项`
+    : `白名单 ${whitelist.length} 项、黑名单 ${blacklist.length} 项（优先）`;
 }
 
 /**
@@ -194,7 +208,22 @@ export function collectDependencyReport(input: DoctorInput): DoctorReport {
     category: 'config',
     status: 'pass',
     required: false,
-    summary: `白名单包 ${config.safety.allowed_packages.length} 个、来源 ${config.safety.allowed_origins.length} 个；共享写 ${config.safety.allow_shared_writes ? '允许' : '禁止'}，系统键 ${config.safety.allow_system_keys ? '允许' : '禁止'}`,
+    // 工作台保存的安全策略覆盖会热更新共享 RuntimeSafety；doctor 必须报告
+    // 当前生效策略而不是启动配置快照，否则白名单/无限制状态会与真实门禁不一致。
+    summary: (() => {
+      const effective = runtimeSafetyFor(config).snapshot();
+      const android = describeSafetyList(
+        effective.terminals.android.whitelist,
+        effective.terminals.android.blacklist,
+      );
+      const web = describeSafetyList(effective.terminals.web.whitelist, effective.terminals.web.blacklist);
+      return (
+        `安全策略（${effective.customized ? '工作台自定义' : '启动配置'}）：` +
+        `Android 包 ${android}；Web 来源 ${web}；` +
+        `安装 ${config.safety.allow_install ? '允许' : '禁止'}，卸载 ${config.safety.allow_uninstall ? '允许' : '禁止'}；` +
+        `共享写 ${config.safety.allow_shared_writes ? '允许' : '禁止'}，系统键 ${effective.allow_system_keys ? '允许' : '禁止'}`
+      );
+    })(),
   });
   const dataDir = env.DSH_AUTOTEST_DATA_DIR;
   if (dataDir !== undefined && dataDir.length > 0) {

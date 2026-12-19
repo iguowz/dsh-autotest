@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateConfig } from '../../src/config/validate-config.js';
 import { collectDependencyReport, nodeVersionAtLeast } from '../../src/core/dependency-doctor.js';
+import { runtimeSafetyFor } from '../../src/core/runtime-safety.js';
 import { runDoctor } from '../../src/transports/cli/run-doctor.js';
 
 describe('dependency doctor', () => {
@@ -56,6 +57,42 @@ describe('dependency doctor', () => {
     expect(offline.ok).toBe(true);
     expect(offline.checks.find((item) => item.id === 'tool.adb')?.status).toBe('warn');
     expect(offline.checks.find((item) => item.id === 'feature.local_ai')?.summary).toContain('enabled');
+    expect(offline.checks.find((item) => item.id === 'config.safety')?.summary).toContain(
+      'Android 包 无限制',
+    );
+  });
+
+  it('reports effective workbench safety overrides instead of startup whitelist counts', () => {
+    const effectiveConfig = validateConfig({
+      safety: { allowed_packages: ['com.startup.app'], allowed_origins: ['https://startup.test'] },
+    });
+    const safety = runtimeSafetyFor(effectiveConfig);
+    safety.replace({
+      allow_system_keys: true,
+      terminals: {
+        android: {
+          whitelist: ['com.live.a', 'com.live.b'],
+          blacklist: ['com.live.b'],
+        },
+        web: {
+          whitelist: [],
+          blacklist: ['https://*.blocked.test'],
+        },
+        ios: { whitelist: ['com.live.ios'], blacklist: [] },
+      },
+    });
+    const report = collectDependencyReport({
+      config: effectiveConfig,
+      nodeVersion: '26.13.1',
+      probe: false,
+      resolveModule: resolveAll,
+    });
+    const check = report.checks.find((item) => item.id === 'config.safety');
+    expect(check?.summary).toContain('工作台自定义');
+    expect(check?.summary).toContain('Android 包 白名单 2 项、黑名单 1 项（优先）');
+    expect(check?.summary).toContain('Web 来源 未设白名单（黑名单 1 项优先）');
+    expect(check?.summary).toContain('系统键 允许');
+    expect(check?.summary).not.toContain('来源 1 个');
   });
 
   it('emits token-friendly CLI JSON with exit code reflecting required checks only', async () => {
