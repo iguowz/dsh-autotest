@@ -1,6 +1,6 @@
 {
   "name": "dsh-autotest",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Host-driven multi-channel UI automation for DSH: Android ADB, Playwright Web, and Android WebView CDP.",
   "type": "module",
   "license": "MIT",
