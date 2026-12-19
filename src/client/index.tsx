@@ -911,7 +911,8 @@ const zh: LocaleDict = {
   'leases.autoRetry': '重新自动申请',
   'leases.autoAllowPackage': '允许此应用并重试',
   'leases.autoAllowPackageBusy': '正在加入白名单…',
-  'leases.autoAllowPackageHint': '将当前前台应用加入此终端白名单，保存后立即重试自动租约。',
+  'leases.autoAllowPackageHint':
+    '将当前前台应用加入此终端白名单，保存后立即重试自动租约；若白名单已为空（无限制）则只重试租约，不会收紧策略。',
   'leases.autoAllowPackageDone': '已将 {package} 加入白名单，正在重新申请租约',
   'leases.autoAllowPackageFailed': '添加白名单失败：{error}',
   'leases.autoAllowBlacklisted': '{package} 在黑名单中，请先在环境配置中移除后再重试。',
@@ -1847,7 +1848,7 @@ const en: LocaleDict = {
   'leases.autoAllowPackage': 'Allow this app and retry',
   'leases.autoAllowPackageBusy': 'Adding to allowlist…',
   'leases.autoAllowPackageHint':
-    'Add the current foreground app to this terminal allowlist; saving immediately retries the automatic lease.',
+    'Add the current foreground app to this terminal allowlist; saving immediately retries the automatic lease. If the whitelist is empty (unrestricted), only the lease is retried without narrowing the policy.',
   'leases.autoAllowPackageDone': 'Added {package} to the allowlist; retrying the lease automatically',
   'leases.autoAllowPackageFailed': 'Failed to update the allowlist: {error}',
   'leases.autoAllowBlacklisted':
@@ -7995,6 +7996,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           : null;
     // 只有“白名单未允许当前前台包”可一键修复；黑名单命中、来源限制或其它
     // 权限错误必须保留显式拒绝语义，不提供绕过按钮。
+    const knownEmptyWhitelist =
+      safetyPolicy !== null &&
+      safetyPolicy.terminals[
+        detailTarget.kind === 'ios' ? 'ios' : detailTarget.kind === 'web' ? 'web' : 'android'
+      ].whitelist.length === 0;
     const blockedPackageForWhitelist =
       autoLeaseStatus === 'error' &&
       autoLeaseError !== null &&
@@ -8002,7 +8008,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       autoLeaseError.details?.reason === 'package_not_allowed' &&
       typeof autoLeaseError.details?.package === 'string' &&
       autoLeaseError.details.package.length > 0 &&
-      detailTarget.kind !== 'web'
+      detailTarget.kind !== 'web' &&
+      !knownEmptyWhitelist
         ? autoLeaseError.details.package
         : null;
     const actBlockedMessage = debugPreviewActive
