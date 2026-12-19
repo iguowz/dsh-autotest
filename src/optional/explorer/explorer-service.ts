@@ -22,6 +22,7 @@ import { NEED, dedupeDeviceTargets } from '../../core/runtime-core.js';
 import { readEndpointSettings, saveEndpointSettings } from '../../core/endpoint-settings.js';
 import {
   normalizeSafetyPolicy,
+  persistSafetyPolicy,
   runtimeSafetyFor,
   SAFETY_POLICY_SETTING_KEY,
   type SafetyPolicyView,
@@ -1981,17 +1982,13 @@ export class ExplorerService {
     const principal = principalIdOf(ctx);
     const normalized = normalizeSafetyPolicy(req);
     const now = this.core.clock.wall_now_ms();
-    await this.core.stateStore.transaction((tx) => {
-      const existing = tx.workbenchSettings.get(SAFETY_POLICY_SETTING_KEY);
-      tx.workbenchSettings.put({
-        setting_key: SAFETY_POLICY_SETTING_KEY,
-        value_json: JSON.stringify(normalized),
-        revision: existing === null ? 1 : existing.revision + 1,
-        updated_at: now,
-        updated_by: principal.slice(0, 256),
-      });
+    const view = await persistSafetyPolicy({
+      stateStore: this.core.stateStore,
+      config: this.core.config,
+      policy: normalized,
+      now_ms: now,
+      principal,
     });
-    const view = runtimeSafetyFor(this.core.config).applyNormalized(normalized);
     this.core.logger.log('info', 'workbench.safety_policy_saved', {
       allow_system_keys: view.allow_system_keys,
       android_whitelist: view.terminals.android.whitelist.length,

@@ -94,7 +94,8 @@ const HINTS: Partial<Record<ErrorCode, string>> = {
   STALE_REF: '丢弃旧 ref，auto_query 重新取 ref',
   ACTION_TIMEOUT: '查看 details.state；非终态时用同一 cmd_id 取回结果，不重复派发',
   ADAPTER_UNAVAILABLE: 'auto_health 查看原因；必要时重新 auto_attach',
-  PERMISSION_DENIED: '让操作者调整安全配置并重启插件；不要更换参数试探绕过',
+  PERMISSION_DENIED:
+    'package_not_allowed / origin_not_allowed / system_keys_disabled 可调用 auto_authorize 向用户显式申请授权（需用户确认）；其他权限按提示调整安全策略；不要更换参数试探绕过',
   INPUT_UNSUPPORTED: '配置支持的输入通道或改用受支持文本',
   CASE_FAILED: '查看失败步骤、断言结果与证据报告后新运行',
   LOCAL_AI_UNAVAILABLE: '查看 auto_local_ai_status；核心能力不依赖本地模型',
@@ -123,8 +124,12 @@ const HINTS: Partial<Record<ErrorCode, string>> = {
 // 已允许应用自动恢复，不能只提示“重启插件/不要试探”，否则用户无法判断
 // 进入详情页后自动租约失败应该怎么处理。
 const DETAIL_HINTS: Readonly<Record<string, string>> = {
-  package_not_allowed: '将当前前台应用包名加入 safety.allowed_packages，或切换到已允许的应用后重试',
-  origin_not_allowed: '将当前页面来源加入 safety.allowed_origins 后重试',
+  package_not_allowed:
+    '将当前前台应用包名加入 allowed_packages（可调用 auto_authorize(scope="allow_package", package="<包名>", platform="android|ios|harmony") 向用户显式申请，确认后热生效），或切换到已允许的应用后重试；不要绕过策略',
+  origin_not_allowed:
+    '将来源加入 allowed_origins（可调用 auto_authorize(scope="allow_origin", origin="<具体来源>") 向用户显式申请，确认后热生效），或切换到已允许的来源后重试',
+  system_keys_disabled:
+    '默认已启用系统按键/导航键；若被显式关闭，可调用 auto_authorize(scope="enable_system_keys") 向用户申请重新启用（用户确认后热生效）',
   target_unavailable: '确认目标在线、已授权且状态就绪后重试',
   device_unauthorized: '请先在设备上确认 USB 调试授权后重试',
 };

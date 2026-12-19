@@ -3799,7 +3799,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [safetyPolicy, setSafetyPolicy] = useState<SafetyPolicyView | null>(null);
   const [safetyTerminals, setSafetyTerminals] =
     useState<Record<SafetyTerminal, SafetyTerminalPolicy>>(emptySafetyTerminals);
-  const [safetyAllowSystemKeys, setSafetyAllowSystemKeys] = useState(false);
+  // 默认启用系统按键/导航键；加载服务端策略后以真实运行时策略为准。
+  const [safetyAllowSystemKeys, setSafetyAllowSystemKeys] = useState(true);
   const [safetyInputs, setSafetyInputs] = useState<
     Record<SafetyTerminal, { whitelist: string; blacklist: string }>
   >({

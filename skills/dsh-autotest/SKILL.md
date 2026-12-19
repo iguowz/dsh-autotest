@@ -22,6 +22,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 2. **写操作必须持租约**：`auto_act` 的 click/input/set_text/swipe 等写入先 `auto_lease(acquire)`，命令使用稳定且唯一的 `cmd_id`。租约属于当前 MCP 调用方，不借用、不伪造 `principal`。
 3. **只读不必租约**：`auto_state`、`auto_find_element`、`auto_query`、`auto_wait_stable`、`auto_evidence` 可直接执行，但仍需 `auto_attach`。
 4. **高风险必须由用户明确授权**：账号登录、支付、发送消息/评论/弹幕、删除数据、安装 APK、越出白名单、共享租约。不要用测试名义绕过；不确定时停下来向用户说明影响和回退办法。
+   - **安全策略授权走 `auto_authorize`**：遇到 `package_not_allowed`、`origin_not_allowed`、`system_keys_disabled` 时不要更换参数试探。调用 `auto_authorize(scope="allow_package", package="...", platform="android|ios|harmony")`、`auto_authorize(scope="allow_origin", origin="http(s)://...")` 或 `auto_authorize(scope="enable_system_keys")`；在 DSH 中原生工具会弹出真正的审批对话框，用户点击“允许”后才持久化并立即热生效。MCP/无 UI 客户端会得到 `pending_user_confirmation` 的 `request_id` 与 `question`，必须先把问题展示给用户并取得明确同意；随后 `auto_authorize(action="confirm", request_id="...", decision="approve", user_confirmed=true)`（或 `ask_user_question` 取得同意后确认），agent 不得自行假设同意。黑名单、通配来源、脱敏与通道能力约束不可通过授权放宽；`action="status"` 只读当前策略，`action="request"` 只创建 pending，`action="cancel"` 可取消。
 5. **保留人的退出与纠错能力**：
    - 用户说停、页面出现意外账号/支付/权限弹窗、租约丢失或被其他调用方占用时立即停止写入，返回明确状态和已完成动作，不自动重放 `ACTION_UNCERTAIN`。
    - 任务失败后先读步骤错误与证据，不盲目重试有副作用的动作；可回退的只读场景优先。
@@ -43,12 +44,14 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 | Web（Playwright） | `web` / `playwright` | 安装 Playwright 与浏览器；`allowed_origins` 必须匹配当前页面与导航目标 origin（`about:blank` 除外） | `click`/`swipe`/`input`/`set_text`/`key`（`enter`/`delete`/`tab`/`escape`）/`navigate`/`switch_context` | 不支持 `home`/`back`/`launch`/`install`/`uninstall`；`navigate` 仅 http/https 且无 userinfo；CSS/XPath 定位器可用，优先 `auto_find_element` |
 | Android WebView | `webview` / `cdp` | 应用开启 WebView 调试、`targets.android.webview_cdp=true`；需同时满足宿主包与页面 origin 白名单 | `click`/`swipe`/`input`/`set_text`/`key`（仅 `enter`/`delete`/`tab`/`escape`）/`navigate`/`switch_context` | 不支持 `home`/`back`/`launch`/`install`/`uninstall`；页面来源未知或不在白名单时会被拒绝 |
 
-- 应用包/bundle/包名必须同时满足 `safety.allowed_packages`（及其终端黑白名单）；Web 还需满足 `safety.allowed_origins`。系统键 `key`/`home`/`back` 需要 `safety.allow_system_keys=true`。
+- 应用包/bundle/包名必须同时满足 `safety.allowed_packages`（及其终端黑白名单）；Web 还需满足 `safety.allowed_origins`。系统键与导航键 `key`/`home`/`back` 默认启用（`safety.allow_system_keys=true`，可显式设为 false 关闭）；被关闭或条目不在白名单时，用 `auto_authorize` 向用户申请授权，不要改参数绕过。
 - `install`/`uninstall` 只属于 Android ADB 通道；在同一设备同时有 ADB 与 uiautodev 时，可用 `auto_targets(transport="adb")` 或 `alternate_transports` 选择正确通道，不要把 uiautodev 目标当成可安装。
 - HarmonyOS 与 iOS 真机能力差异大：先以 `auto_targets` 的 `capabilities`、`auto_state` 结果与实际返回码为准；不要向模型或用户声称未声明/未实测的能力已可用。
 - 性能建议：慢通道（uiautodev 大页面、iOS）优先 `auto_find_element`/`compact=true` 限定范围，避免重复拉全树；等待页面变化用合理 `timeout_ms`，视频/动画页不要强制等待整页静止。各通道默认超时按 transport 读取配置（`targets.uiautodev.default_timeout_ms`、`targets.uiautomator2.default_timeout_ms`、`targets.android/web/ios.default_timeout_ms`）。
 
 ## 低 token 工作流
+
+**工具发现**：在 DSH 会话中优先直接调用原生 `auto_*` 工具（如 `auto_targets`、`auto_state`、`auto_authorize`），无需 `mcp__` 前缀；`mcp__dsh_autotest__*` 是外部 MCP 客户端/按需加载目录使用的名称。仅当系统提示明确列出且当前工具列表包含 `mcp__dsh_autotest__load_tools` 时才按需加载；若它或未加载的 `mcp__dsh_autotest__auto_state` 返回 `unknown tool`，不要重试该 MCP 名称，直接使用对应原生 `auto_*` 工具。插件运行时版本应为工作区最新版（`auto_doctor` 查看 version），不要被同名旧包遮蔽。
 
 ### 1. 发现与连接
 

@@ -21,10 +21,10 @@ The interface is available in Simplified Chinese and English, and can follow DSH
 - **Multi-channel devices and browsers**: Android ADB, uiautodev (default `backend:auto`, preferring fast yadb and falling back to a11y; the same service also exposes iOS and HarmonyOS platforms), uiautomator2, Playwright Web, Android WebView CDP and optional Appium/WDA.
 - **AI-friendly element lookup**: `auto_find_element` performs deterministic fuzzy matching over the complete redacted safe tree and returns only a few compact candidates, short selectors and match reasons. `auto_state` and `auto_query` default to `compact=true`, avoiding full trees or long XPath strings in model context.
 - **Correctable, cross-channel element memory**: only safe stable locators are stored; each record also keeps the platform and transport used when it was written (older records may omit transport; the context hash is unchanged). Successful hits refresh candidates and counters; consecutive misses are soft-quarantined; explicit reconfirmation or a successful fallback restores the record. Sensitive elements, coordinates, refs, XPath and CSS are never persisted. The workbench memory page can switch to "All devices / terminals" or filter Android (ADB/uiautodev/uiautomator2), iOS (Appium/WDA/uiautodev), HarmonyOS, Web (Playwright) and WebView (CDP), search offline and export HTML/CSV/Excel/JSON with channel columns. MCP `auto_memory(action:"search")` queries every channel without a live target.
-- **Safe writes and exit paths**: caller-owned valid leases, unique `cmd_id`, idempotent command ledger, and `ACTION_UNCERTAIN` is never replayed. Leases and control attachments are released on exit. High-risk packages/origins/system keys/shared writes are constrained by policy.
+- **Safe writes and exit paths**: caller-owned valid leases, unique `cmd_id`, idempotent command ledger, and `ACTION_UNCERTAIN` is never replayed. Leases and control attachments are released on exit. High-risk packages/origins/shared writes are constrained by policy; system keys/navigation are allowed by default and may be explicitly disabled. Whitelist and system-key authorization goes through `auto_authorize` with explicit user consent, is persisted and hot-applied; blacklists and redaction cannot be relaxed.
 - **Linear DSL cases and evidence**: waits, assertions, click/input/swipe/key actions, metrics collection, step retries and redacted evidence packages. Reports include step duration, error codes, element-memory outcomes and a traceable timeline.
 - **Workbench and tasks**: device overview, live preview, tree/element inspection, case library, reports, element memory, schedules, concurrency limits and safety policy. Chinese/English UI; environment settings separate read-only status from editable controls.
-- **MCP and dependency doctor**: stdio or host-mounted MCP with compact metadata, a project Skill, plus `auto_doctor` and `dsh-autotest doctor`.
+- **MCP and dependency doctor**: stdio or host-mounted MCP (prefer native `auto_*` inside DSH; external clients use the MCP prefix or on-demand loading), compact metadata, a project Skill, plus `auto_doctor` and `dsh-autotest doctor`.
 
 ## Requirements and dependency links
 
@@ -129,6 +129,7 @@ auto_targets → auto_attach → auto_state / auto_find_element(compact candidat
 | Exact lookup / assertion | `auto_query`, `auto_assert` |
 | Save or reuse elements | `auto_memory(remember/list/forget/search)`, `auto_act(memory_key + by)` |
 | Controlled writes | `auto_lease` → `auto_act`; high-risk writes require user approval |
+| Safety authorization | `auto_authorize(scope=allow_package/allow_origin/enable_system_keys)`; applies only after explicit user consent and is hot-applied; blacklists/redaction cannot be relaxed |
 | Regression cases | linear DSL v1 → `auto_case` → `auto_evidence` |
 | Schedules | `auto_schedule(list/save/enable/disable/run_now/delete)` |
 | Dependency troubleshooting | `auto_doctor(probe?)` / `dsh-autotest doctor` |
@@ -136,6 +137,8 @@ auto_targets → auto_attach → auto_state / auto_find_element(compact candidat
 AI guardrails:
 
 1. Operate only authorized targets. Writes require a caller-owned lease. Stop immediately on user cancellation, permission prompts or lease loss.
+   On `package_not_allowed`, `origin_not_allowed`, `system_keys_disabled` or similar policy denials, do not probe with altered parameters: call `auto_authorize` to ask the user. Native DSH calls show an approval dialog; external MCP clients receive a pending `request_id` and `question`, must show it to the user and only then `confirm` with `user_confirmed=true`. Blacklists, wildcard origins and redaction cannot be authorized away. System keys/navigation (`allow_system_keys`) are enabled by default and may be explicitly disabled.
+   Prefer native `auto_*` tools inside DSH; `mcp__dsh_autotest__*` names belong to MCP clients or on-demand loading. If `mcp__dsh_autotest__load_tools` or an unloaded MCP tool returns `unknown tool`, fall back to the native `auto_*` tool instead of retrying; use `auto_doctor` to confirm the latest plugin version is loaded rather than a stale package with the same name.
 2. Input text is never echoed or written into evidence. Credentials, payments and publishing content require explicit user consent and dedicated test accounts.
 3. `auto_find_element` returns `memory_keys` when existing memory matches. Prefer `test_id` or resource `id` for persisted selectors; never write frame-scoped refs into DSL cases.
 4. On failure, inspect `failed_step`, `error`, `memory`, health and evidence before correcting. Never blindly replay uncertain actions.

@@ -63,13 +63,14 @@ describe('default-deny security matrix', () => {
   const cfg = validateConfig({});
   const policy = new SafetyPolicy(cfg);
 
-  it('ships empty allow-lists and every dangerous capability disabled', () => {
+  it('ships empty allow-lists, permits system navigation by default and disables destructive switches', () => {
     expect(cfg.safety.allowed_packages).toEqual([]);
     expect(cfg.safety.allowed_origins).toEqual([]);
     expect(cfg.safety.allowed_apk_dirs).toEqual([]);
     expect(cfg.safety.allow_install).toBe(false);
     expect(cfg.safety.allow_uninstall).toBe(false);
-    expect(cfg.safety.allow_system_keys).toBe(false);
+    // 用户明确要求系统按键/导航键默认启用；install/uninstall/shared writes 仍默认关闭。
+    expect(cfg.safety.allow_system_keys).toBe(true);
     expect(cfg.safety.allow_shared_writes).toBe(false);
     expect(cfg.safety.allow_adb_webview_fallback).toBe(false);
     expect(cfg.safety.redact_sensitive).toBe(true);
@@ -103,8 +104,9 @@ describe('default-deny security matrix', () => {
     );
   });
 
-  it('denies dangerous actions through a blank web target under default settings', () => {
+  it('denies dangerous actions through a blank web target and honors explicit system-key disable', () => {
     const web = target('web', { origin: 'about:blank' });
+    const strict = new SafetyPolicy(validateConfig({ safety: { allow_system_keys: false } }));
     expectDenied(policy.checkAction(web, 'launch', { package: 'com.example.app' }), 'package_not_allowed');
     expectDenied(
       policy.checkAction(web, 'install', { package: 'com.example.app', apk_path: path.join(ROOT, 'x.apk') }),
@@ -119,9 +121,13 @@ describe('default-deny security matrix', () => {
       policy.checkAction(web, 'navigate', { url: 'https://user:pass@example.com/' }),
       'url_credentials_not_allowed',
     );
-    expectDenied(policy.checkAction(web, 'key', { key: 'enter' }), 'system_keys_disabled');
-    expectDenied(policy.checkAction(web, 'home', {}), 'system_keys_disabled');
-    expectDenied(policy.checkAction(web, 'back', {}), 'system_keys_disabled');
+    // 默认允许系统按键；显式关闭后才在策略层返回 system_keys_disabled。
+    expect(policy.checkAction(web, 'key', { key: 'enter' })).toEqual({ allow: true });
+    expect(policy.checkAction(web, 'home', {})).toEqual({ allow: true });
+    expect(policy.checkAction(web, 'back', {})).toEqual({ allow: true });
+    expectDenied(strict.checkAction(web, 'key', { key: 'enter' }), 'system_keys_disabled');
+    expectDenied(strict.checkAction(web, 'home', {}), 'system_keys_disabled');
+    expectDenied(strict.checkAction(web, 'back', {}), 'system_keys_disabled');
     expectDenied(policy.checkAction(web, 'click', {}, { url: 'https://example.com' }), 'origin_not_allowed');
     expect(policy.checkAction(web, 'click', {})).toEqual({ allow: true });
   });
@@ -132,6 +138,7 @@ describe('default-deny security matrix', () => {
         safety: {
           allowed_packages: ['com.example.app'],
           allowed_origins: ['https://example.com'],
+          allow_system_keys: false,
         },
       }),
     );

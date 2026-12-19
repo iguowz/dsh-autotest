@@ -67,7 +67,9 @@ const DEFAULTS: RawConfig = {
   safety: {
     allow_install: false,
     allow_uninstall: false,
-    allow_system_keys: false,
+    // 系统按键/导航键是常用操控能力，默认允许；仍可通过
+    // safety.allow_system_keys=false 或工作台安全策略显式关闭。
+    allow_system_keys: true,
     allow_shared_writes: false,
     allowed_packages: [],
     allowed_origins: [],

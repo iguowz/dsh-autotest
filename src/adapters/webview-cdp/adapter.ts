@@ -3046,7 +3046,9 @@ export class WebViewCdpAdapter implements AdapterPort {
         reason: 'key_not_supported',
       });
     }
-    if (!this.config.safety.allow_system_keys) {
+    // 实时读取共享运行时策略：工作台或经用户确认的授权流程可热启用系统键，
+    // 不能被启动时的静态 config 快照继续拒绝。
+    if (!runtimeSafetyFor(this.config).allowSystemKeys()) {
       return this.notApplied('PERMISSION_DENIED', '未允许系统按键', { reason: 'system_keys_not_allowed' });
     }
     // 按键只走 CDP 键盘事件，不需要任何捕获几何；租约绑定的手动按键即使

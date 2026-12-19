@@ -76,6 +76,7 @@ const allowedCfg = validateConfig({
   safety: {
     allowed_packages: ['com.example.app'],
     allowed_origins: ['https://example.com', 'http://localhost:8080', 'https://*.allowed.test'],
+    allow_system_keys: false,
   },
 });
 const allowedPolicy = new SafetyPolicy(allowedCfg);

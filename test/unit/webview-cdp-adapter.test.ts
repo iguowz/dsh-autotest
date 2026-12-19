@@ -18,6 +18,7 @@ import type { ElementLocator, TargetDescriptor } from '../../src/contracts/types
 import { sha256Hex, sha256Jcs } from '../../src/core/canonical.js';
 import { encodePng } from '../../src/core/image-codec.js';
 import { Redactor } from '../../src/core/redactor.js';
+import { runtimeSafetyFor } from '../../src/core/runtime-safety.js';
 import type {
   CdpTransport,
   CdpTransportFactory,
@@ -3279,6 +3280,20 @@ describe('act: input, set_text and key', () => {
       error: { code: 'PERMISSION_DENIED', details: { reason: 'system_keys_not_allowed' } },
     });
     expect(locked.server.inputEvents).toHaveLength(0);
+    // 经工作台/auto_authorize 确认并热启用系统键后，适配器必须读取共享运行时
+    // 策略而不是启动时的 config 快照；无需重启即可执行系统按键。
+    const { customized: _customized, ...lockedPolicy } = runtimeSafetyFor(locked.config).snapshot();
+    runtimeSafetyFor(locked.config).applyNormalized({ ...lockedPolicy, allow_system_keys: true });
+    const hotEnabled = await locked.adapter.act(
+      locked.makeCommand('key', {
+        target: { kind: 'none' },
+        params: { key: 'enter' },
+        expected_geometry_digest: readyDigest(lockedRun.capture),
+      }),
+      lockedRun.ctx,
+    );
+    expect(hotEnabled).toMatchObject({ outcome: 'applied' });
+    expect(locked.server.inputEvents.length).toBeGreaterThan(0);
   });
 
   it('maps a rejected Insert.insertText protocol error to INPUT_UNSUPPORTED and a disconnect after send to unknown', async () => {

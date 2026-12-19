@@ -13,6 +13,7 @@ import { ActionService } from './action-service.js';
 import { ElementMemoryService } from './element-memory.js';
 import { ObservabilityService } from './observability-service.js';
 import { CaseService } from './case-service.js';
+import { AuthorizationService } from './authorization-service.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { LocalAIService } from '../optional/local-ai/service.js';
 import { DependencyService, type DependencyServiceOptions } from './dependency-service.js';
@@ -74,6 +75,7 @@ export class Engine {
   readonly observability: ObservabilityService;
   readonly cases: CaseService;
   readonly dependencies: DependencyService;
+  readonly authorization: AuthorizationService;
   private _state: 'created' | 'starting' | 'running' | 'disposing' | 'disposed' = 'created';
   private startPromise: Promise<void> | null = null;
   private disposePromise: Promise<void> | null = null;
@@ -160,6 +162,7 @@ export class Engine {
     });
     this.dependencies = new DependencyService(config, deps.stateStore, deps.clock, deps.dependencyOptions);
     this.core.dependencyGuard = () => this.dependencies.ensure();
+    this.authorization = new AuthorizationService(this.core);
     this.memory = new ElementMemoryService(this.core);
     this.observation = new ObservationService(this.core, this.memory);
     this.interaction = new ActionService(this.core, this.memory);

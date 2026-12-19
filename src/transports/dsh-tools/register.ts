@@ -26,9 +26,19 @@ import { validateAssertionInput, validateEvidenceRuntimeOverride } from '../../c
 import { validateLocatorRuntime as validateBy } from '../../core/action-params.js';
 import { validateMemoryKey } from '../../core/element-memory.js';
 import { collectDependencyReport } from '../../core/dependency-doctor.js';
+import { AUTHORIZATION_SCOPES } from '../../core/authorization-service.js';
+import type {
+  AuthorizationInput,
+  AuthorizationOutcome,
+  AuthorizationPlatform,
+  AuthorizationQuestion,
+  AuthorizationScope,
+} from '../../core/authorization-service.js';
 
 export interface DshToolContext {
   tools: { register(tool: unknown): () => void };
+  /** DSH 宿主可选服务读取；用于在原生工具调用中弹出真正的用户审批对话框。 */
+  get?(name: string): unknown;
 }
 
 /** Error shape presented by DSH's tool failure envelope. The JSON message is the SafeError contract. */
@@ -194,6 +204,68 @@ function principalOf(exec: {
   return `${exec.principal_kind ?? 'dsh-agent'}:${id}`;
 }
 
+interface UserQuestionsLike {
+  ask(request: {
+    questions: AuthorizationQuestion[];
+    agent?: unknown;
+    signal?: AbortSignal;
+  }): Promise<{ answers?: Array<{ id?: string; selected?: string[]; custom?: string }> }>;
+}
+
+/**
+ * DSH 原生审批通道。只有宿主提供 userQuestions 且当前是真实 DSH agent
+ * （非 MCP HTTP 桥接的伪主体）时才可用；外部 MCP 客户端走 pending/confirm
+ * 两步确认，不能用这个辅助函数假装已经问过用户。
+ */
+function dshUserQuestionsFrom(ctx: DshToolContext): UserQuestionsLike | null {
+  if (typeof ctx.get !== 'function') return null;
+  try {
+    const service = ctx.get('userQuestions');
+    if (
+      service !== null &&
+      typeof service === 'object' &&
+      typeof (service as { ask?: unknown }).ask === 'function'
+    ) {
+      return service as UserQuestionsLike;
+    }
+  } catch {
+    // 宿主没有 userQuestions 或服务尚未就绪：退化为两步确认，不阻断工具。
+  }
+  return null;
+}
+
+type ApprovalAskResult = 'approved' | 'denied' | 'unavailable';
+
+async function askDshApproval(
+  service: UserQuestionsLike | null,
+  ctx: DshToolContext,
+  exec: {
+    signal: AbortSignal;
+    agent?: { readonly id?: string };
+    principal_kind?: 'dsh-agent' | 'mcp';
+  },
+  question: AuthorizationQuestion | undefined,
+): Promise<ApprovalAskResult> {
+  if (service === null || question === undefined || exec.principal_kind === 'mcp') return 'unavailable';
+  const agent = exec.agent;
+  if (agent === null || typeof agent !== 'object') return 'unavailable';
+  // ctx 参数保留给调用方一致的可读性；真实宿主只使用注入的 userQuestions 服务。
+  void ctx;
+  try {
+    const answer = await service.ask({ questions: [question], agent, signal: exec.signal });
+    const item = answer.answers?.[0];
+    const selected = Array.isArray(item?.selected) ? item.selected : [];
+    if (selected.includes('允许')) return 'approved';
+    if (selected.includes('拒绝')) return 'denied';
+    // 跳过、空选择或自定义未选择“允许”都视为未取得明确同意。
+    return 'unavailable';
+  } catch {
+    // 子代理（DELEGATED_CALLER）、无回答器（NO_PROVIDER）或调用已取消：
+    // 保留 pending 请求并返回给上层，由主代理/用户继续显式确认。
+    return 'unavailable';
+  }
+}
+
 /** Compact author-facing schema helpers; runtime validators above enforce the numeric/regex rules. */
 const s = (description: string, extra: Record<string, unknown> = {}) => ({
   type: 'string',
@@ -264,6 +336,8 @@ export interface AutomationToolSpec {
       principal_kind?: 'dsh-agent' | 'mcp';
     },
     engine: Engine,
+    /** 仅 DSH 原生工具注册传入；外部 MCP stdio/HTTP 调用没有宿主审批 UI。 */
+    host?: { ctx: DshToolContext },
   ) => Promise<Record<string, unknown>>;
 }
 
@@ -988,6 +1062,154 @@ tool({
     }),
 });
 
+// 6b2. auto_authorize
+tool({
+  name: 'authorize',
+  description:
+    '安全策略授权（需用户明确同意）：scope=allow_package(package+platform=android|ios|harmony)、allow_origin(origin，具体 http(s) 来源) 或 enable_system_keys。原生 DSH 调用 action=authorize（默认）会弹出审批对话框，用户允许后才持久化并热生效；MCP/无 UI 客户端得到 pending 的 request_id 与 question，必须展示给用户并取得明确同意，再 action=confirm、decision=approve、user_confirmed=true，不得自行假设同意。status 只读策略，request 只建 pending，cancel 取消。黑名单、脱敏与通道能力不可授权绕过。',
+  parameters: {
+    action: e('默认 authorize；request 仅建待确认；confirm 确认/拒绝 pending；cancel；status', [
+      'authorize',
+      'request',
+      'confirm',
+      'cancel',
+      'status',
+    ]),
+    scope: e('授权范围', AUTHORIZATION_SCOPES),
+    package: s('allow_package 的应用包名，例如 tv.danmaku.bili'),
+    platform: e('allow_package 的平台；HarmonyOS 沿用 Android 包策略', ['android', 'ios', 'harmony']),
+    origin: s('allow_origin 的具体 http(s) 来源，如 https://example.com'),
+    reason: s('给用户看的申请原因（≤200 字）'),
+    request_id: s('confirm/cancel 的 pending 请求 ID'),
+    decision: e('confirm 的决定', ['approve', 'deny']),
+    user_confirmed: b('confirm 时必须为 true 才表示用户已明确同意；MCP 不得未询问用户就传入'),
+  },
+  output: output({
+    status: outString,
+    authorized: outBool,
+    changed: outBool,
+    scope: outString,
+    request_id: outString,
+    expires_at: outInt,
+    requires_user_confirmation: outBool,
+    approval_channel: outString,
+    summary: outString,
+    detail: outString,
+    preview: outObj,
+    question: outObj,
+    message: outString,
+    removed: outBool,
+    policy: outObj,
+    scopes: outArr,
+    pending_count: outInt,
+  }),
+  execute: (args, exec, engine, host) =>
+    guarded(async () => {
+      const principal = principalOf(exec);
+      const action =
+        enumValue(args.action, '/action', ['status', 'request', 'authorize', 'confirm', 'cancel'] as const) ??
+        'authorize';
+      const hostCtx = host?.ctx;
+      const questionsService = hostCtx === undefined ? null : dshUserQuestionsFrom(hostCtx);
+      const nativeUiAvailable =
+        exec.principal_kind !== 'mcp' && questionsService !== null && exec.agent !== undefined;
+      const approvalChannel = nativeUiAvailable
+        ? 'dsh_user_questions'
+        : exec.principal_kind === 'mcp'
+          ? 'mcp_two_step'
+          : 'unavailable';
+      if (action === 'status') {
+        allowOnly(args, ['action']);
+        return { ...engine.authorization.status(), approval_channel: approvalChannel };
+      }
+      if (action === 'cancel') {
+        allowOnly(args, ['action', 'request_id']);
+        const requestId = reqString(args.request_id, '/request_id', { min: 1, max: 128 });
+        const outcome = await engine.authorization.cancel({ request_id: requestId, principal });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      if (action === 'confirm') {
+        allowOnly(args, ['action', 'request_id', 'decision', 'user_confirmed']);
+        const requestId = reqString(args.request_id, '/request_id', { min: 1, max: 128 });
+        const decision = enumValue(args.decision, '/decision', ['approve', 'deny'] as const);
+        if (decision === undefined) invalid('缺少必填字段', '/decision');
+        let userConfirmed = optBool(args.user_confirmed, '/user_confirmed') ?? false;
+        let finalDecision: 'approve' | 'deny' = decision;
+        if (decision === 'approve' && !userConfirmed && nativeUiAvailable) {
+          const pending = engine.authorization.getPending(requestId);
+          if (pending !== null) {
+            const asked = await askDshApproval(questionsService, hostCtx!, exec, pending.question);
+            if (asked === 'approved') userConfirmed = true;
+            else if (asked === 'denied') finalDecision = 'deny';
+          }
+        }
+        const outcome = await engine.authorization.confirm({
+          request_id: requestId,
+          decision: finalDecision,
+          user_confirmed: userConfirmed,
+          principal,
+        });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      // request / authorize：先校验并创建 pending，只有用户同意才应用。
+      allowOnly(args, ['action', 'scope', 'package', 'platform', 'origin', 'reason']);
+      const scope = enumValue(args.scope, '/scope', AUTHORIZATION_SCOPES);
+      if (scope === undefined) invalid('缺少必填字段', '/scope');
+      const packageName = optString(args.package, '/package', { min: 1, max: 128 });
+      const platform = enumValue(args.platform, '/platform', ['android', 'ios', 'harmony'] as const);
+      const origin = optString(args.origin, '/origin', { min: 1, max: 512 });
+      const reason = optString(args.reason, '/reason', { max: 200 });
+      const input: AuthorizationInput = {
+        scope: scope as AuthorizationScope,
+        ...(packageName !== undefined ? { package: packageName } : {}),
+        ...(platform !== undefined ? { platform: platform as AuthorizationPlatform } : {}),
+        ...(origin !== undefined ? { origin } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      };
+      const requested = await engine.authorization.request(principal, input);
+      if (
+        action === 'request' ||
+        requested.status !== 'pending_user_confirmation' ||
+        requested.request_id === undefined
+      ) {
+        return { ...requested, approval_channel: approvalChannel };
+      }
+      if (!nativeUiAvailable) {
+        return {
+          ...requested,
+          approval_channel: approvalChannel,
+          message:
+            '已创建待确认请求，策略尚未改变。必须先向用户展示 question 并取得明确允许，然后调用 auto_authorize(action:"confirm", request_id, decision:"approve", user_confirmed:true)。',
+        };
+      }
+      const asked = await askDshApproval(questionsService, hostCtx!, exec, requested.question);
+      if (asked === 'approved') {
+        const outcome = await engine.authorization.confirm({
+          request_id: requested.request_id,
+          decision: 'approve',
+          user_confirmed: true,
+          principal,
+        });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      if (asked === 'denied') {
+        const outcome = await engine.authorization.confirm({
+          request_id: requested.request_id,
+          decision: 'deny',
+          user_confirmed: false,
+          principal,
+        });
+        return { ...outcome, approval_channel: approvalChannel };
+      }
+      return {
+        ...requested,
+        approval_channel: 'unavailable',
+        message:
+          '未取得用户明确确认（审批 UI 不可用或被取消），策略尚未改变。请把 question 交给用户并显式询问；取得明确允许后再调用 confirm 且 user_confirmed=true。',
+      };
+    }),
+});
+
 // 6c. auto_schedule
 tool({
   name: 'schedule',
@@ -1640,7 +1862,7 @@ export function registerAutomationTools(
         parameters: spec.parameters,
         output: spec.output,
         execute: async (args: unknown, exec: { signal: AbortSignal; agent?: { readonly id?: string } }) =>
-          spec.execute(args as Record<string, unknown>, exec, engine),
+          spec.execute(args as Record<string, unknown>, exec, engine, { ctx }),
       } as never);
       const dispose = ctx.tools.register(tool);
       disposers.push(dispose);

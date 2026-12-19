@@ -126,7 +126,7 @@ describe('validateConfig defaults and freezing', () => {
     expect(cfg.safety).toEqual({
       allow_install: false,
       allow_uninstall: false,
-      allow_system_keys: false,
+      allow_system_keys: true,
       allow_shared_writes: false,
       allowed_packages: [],
       allowed_origins: [],

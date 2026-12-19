@@ -95,7 +95,7 @@ describe('DSH tool registrations', () => {
     }
   });
 
-  it('registers exactly 18 core tools with default features off; LocalAI tools are absent', async () => {
+  it('registers exactly 19 core tools with default features off; LocalAI tools are absent', async () => {
     harness = await createTestHarness();
     const { tools, dispose } = register(harness);
     expect([...tools.keys()].sort()).toEqual(
@@ -103,6 +103,7 @@ describe('DSH tool registrations', () => {
         'auto_act',
         'auto_assert',
         'auto_attach',
+        'auto_authorize',
         'auto_case',
         'auto_doctor',
         'auto_evidence',
@@ -129,10 +130,10 @@ describe('DSH tool registrations', () => {
     expect(tools.size).toBe(0);
   });
 
-  it('registers 20 tools when local_ai is enabled and keeps optional tools isolated', async () => {
+  it('registers 21 tools when local_ai is enabled and keeps optional tools isolated', async () => {
     harness = await createTestHarness({ config: { features: { local_ai: true } } });
     const { tools } = register(harness);
-    expect(tools.size).toBe(20);
+    expect(tools.size).toBe(21);
     expect(tools.has('auto_local_ai_status')).toBe(true);
     expect(tools.has('auto_summarize')).toBe(true);
     const status = await tools.get('auto_local_ai_status')!.execute({}, execFor());

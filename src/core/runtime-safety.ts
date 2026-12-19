@@ -270,3 +270,29 @@ export function runtimeSafetyFor(config: ResolvedConfig): CompiledRuntimeSafety 
 }
 
 export type RuntimeSafety = CompiledRuntimeSafety;
+
+/**
+ * 将完整的安全策略快照持久化到 workbench_settings，并立即应用到共享
+ * RuntimeSafety（SafetyPolicy 与各适配器同步读取）。工作台保存和需要用户
+ * 显式确认的授权流程共用这一条写路径，避免两处事务/修订号语义漂移。
+ */
+export async function persistSafetyPolicy(input: {
+  stateStore: StateStorePort;
+  config: ResolvedConfig;
+  policy: PersistedSafetyPolicy;
+  now_ms: number;
+  principal: string;
+}): Promise<SafetyPolicyView> {
+  const normalized = clonePolicy(input.policy);
+  await input.stateStore.transaction((tx) => {
+    const existing = tx.workbenchSettings.get(SAFETY_POLICY_SETTING_KEY);
+    tx.workbenchSettings.put({
+      setting_key: SAFETY_POLICY_SETTING_KEY,
+      value_json: JSON.stringify(normalized),
+      revision: existing === null ? 1 : existing.revision + 1,
+      updated_at: input.now_ms,
+      updated_by: input.principal.slice(0, 256),
+    });
+  });
+  return runtimeSafetyFor(input.config).applyNormalized(normalized);
+}

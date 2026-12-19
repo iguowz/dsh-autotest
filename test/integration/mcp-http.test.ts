@@ -38,7 +38,8 @@ describe('in-process MCP Streamable HTTP mount', () => {
       const names = listed.tools.map((tool) => tool.name);
       expect(names).toContain('auto_targets');
       expect(names).toContain('auto_memory');
-      expect(listed.tools).toHaveLength(18);
+      expect(names).toContain('auto_authorize');
+      expect(listed.tools).toHaveLength(19);
       const memory = listed.tools.find((tool) => tool.name === 'auto_memory');
       expect(memory?.inputSchema.type).toBe('object');
       // search 是跨渠道只读查询，不需要在线目标，因此 target_id 不再是全局必填。
