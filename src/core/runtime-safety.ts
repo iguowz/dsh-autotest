@@ -251,13 +251,15 @@ class CompiledRuntimeSafety {
     if (rawUrl === 'about:blank') return true;
     // 白名单为空只解除来源范围限制，不解除协议安全边界：仅允许 http/https，
     // file:/javascript:/data: 等危险协议仍在策略层直接拒绝。
-    let protocol: string;
+    let parsed: URL;
     try {
-      protocol = new URL(rawUrl).protocol;
+      parsed = new URL(rawUrl);
     } catch {
       return false;
     }
-    if (protocol !== 'http:' && protocol !== 'https:') return false;
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    // 无限制只解除来源范围限制，不允许带 userinfo 的 URL 绕过凭据拒绝规则。
+    if (parsed.username !== '' || parsed.password !== '') return false;
     // 黑名单优先：即使同一来源/通配规则也在白名单中，命中黑名单一律拒绝。
     if (originMatchesPatterns(this.web.blacklist, rawUrl)) return false;
     // 与包白名单一致：未配置任何允许来源时视为无限制，而不是全体拒绝。

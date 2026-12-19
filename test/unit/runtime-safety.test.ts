@@ -103,6 +103,9 @@ describe('RuntimeSafety terminal policy', () => {
     expect(safety.isPackageAllowed('android', null)).toBe(false);
     expect(safety.isOriginAllowed('https://anything.test/path')).toBe(true);
     expect(safety.isOriginAllowed('about:blank')).toBe(true);
+    expect(safety.isOriginAllowed('https://user:pass@anything.test/path')).toBe(false);
+    expect(safety.isOriginAllowed('file:///etc/passwd')).toBe(false);
+    expect(safety.isOriginAllowed('javascript:alert(1)')).toBe(false);
 
     // 只配置黑名单时仍视为无限制，但黑名单命中的条目始终被拒绝。
     safety.replace({

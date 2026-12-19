@@ -92,6 +92,10 @@ describe('default-deny security matrix', () => {
     // 空名单不放开危险协议。
     expectDenied(policy.checkAttach(target('web', { origin: 'file:///etc/passwd' })), 'origin_not_allowed');
     expectDenied(policy.checkAttach(target('web', { origin: 'javascript:alert(1)' })), 'origin_not_allowed');
+    expectDenied(
+      policy.checkAttach(target('web', { origin: 'https://user:pass@example.com/' })),
+      'origin_not_allowed',
+    );
     expect(
       policy.checkAttach(target('webview', { package: 'com.example.app', origin: 'https://example.com' })),
     ).toEqual({ allow: true });
