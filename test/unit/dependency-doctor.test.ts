@@ -90,6 +90,7 @@ describe('dependency doctor', () => {
     const check = report.checks.find((item) => item.id === 'config.safety');
     expect(check?.summary).toContain('工作台自定义');
     expect(check?.summary).toContain('Android 包 白名单 2 项、黑名单 1 项（优先）');
+    expect(check?.summary).toContain('iOS Bundle 白名单 1 项');
     expect(check?.summary).toContain('Web 来源 未设白名单（黑名单 1 项优先）');
     expect(check?.summary).toContain('系统键 允许');
     expect(check?.summary).not.toContain('来源 1 个');

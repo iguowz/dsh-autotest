@@ -217,9 +217,10 @@ export function collectDependencyReport(input: DoctorInput): DoctorReport {
         effective.terminals.android.blacklist,
       );
       const web = describeSafetyList(effective.terminals.web.whitelist, effective.terminals.web.blacklist);
+      const ios = describeSafetyList(effective.terminals.ios.whitelist, effective.terminals.ios.blacklist);
       return (
         `安全策略（${effective.customized ? '工作台自定义' : '启动配置'}）：` +
-        `Android 包 ${android}；Web 来源 ${web}；` +
+        `Android 包 ${android}；iOS Bundle ${ios}；Web 来源 ${web}；` +
         `安装 ${config.safety.allow_install ? '允许' : '禁止'}，卸载 ${config.safety.allow_uninstall ? '允许' : '禁止'}；` +
         `共享写 ${config.safety.allow_shared_writes ? '允许' : '禁止'}，系统键 ${effective.allow_system_keys ? '允许' : '禁止'}`
       );

@@ -157,6 +157,8 @@ describe('explicit user authorization for runtime safety policy', () => {
         package: 'com.example.allowed',
       });
       expect(already).toMatchObject({ status: 'already_allowed', authorized: true, changed: false });
+      expect(already.detail).toContain('已在 android 终端的 allowed_packages 白名单中');
+      expect(already.detail).toContain('无需修改策略');
 
       // Web origin: normalized to exact origin, wildcard/path inputs rejected.
       const webPending = await auth.request(principal, {
@@ -840,11 +842,15 @@ describe('empty-list unrestricted authorization', () => {
         platform: 'android',
       });
       expect(pkg).toMatchObject({ status: 'already_allowed', authorized: true, changed: false });
+      expect(pkg.detail).toContain('未设置白名单（无限制');
+      expect(pkg.detail).toContain('无需修改策略');
       const origin = await auth.request('dsh-agent:open-list', {
         scope: 'allow_origin',
         origin: 'https://any.test',
       });
       expect(origin).toMatchObject({ status: 'already_allowed', authorized: true, changed: false });
+      expect(origin.detail).toContain('未设置白名单（无限制');
+      expect(origin.detail).toContain('无需修改策略');
       // already_allowed 不得把“无限制”收紧为只允许刚申请的单项。
       const snapshot = policy.snapshot();
       expect(snapshot.customized).toBe(false);

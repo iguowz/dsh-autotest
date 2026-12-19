@@ -291,9 +291,12 @@ export class AuthorizationService {
         scope,
         summary: `允许 ${platformLabel} 应用包 ${pkg}`,
         detail:
-          `将应用包 ${pkg} 加入 ${terminal} 终端的 allowed_packages 白名单。授权仅影响该平台的应用包范围，不修改黑名单、Web 来源或系统键开关；` +
-          `黑名单优先规则与脱敏仍生效。` +
-          (reason.length > 0 ? ` 申请原因：${reason}` : ''),
+          (already
+            ? table.whitelist.length === 0
+              ? `当前 ${terminal} 终端未设置白名单（无限制，黑名单仍优先），应用包 ${pkg} 已允许，无需修改策略。`
+              : `应用包 ${pkg} 已在 ${terminal} 终端的 allowed_packages 白名单中，无需修改策略。`
+            : `将应用包 ${pkg} 加入 ${terminal} 终端的 allowed_packages 白名单。授权仅影响该平台的应用包范围，不修改黑名单、Web 来源或系统键开关；` +
+              `黑名单优先规则与脱敏仍生效。`) + (reason.length > 0 ? ` 申请原因：${reason}` : ''),
         preview: { package: pkg, platform: terminal },
         build: (current) => {
           const next = toPersisted(current);
@@ -348,7 +351,11 @@ export class AuthorizationService {
       scope,
       summary: `允许 Web 来源 ${normalized}`,
       detail:
-        `将来源 ${normalized} 加入 Web allowed_origins 白名单。授权仅影响该具体来源，不修改其他来源、黑名单或系统键开关；敏感输入脱敏与黑名单优先仍生效。` +
+        (already
+          ? web.whitelist.length === 0
+            ? `当前 Web 终端未设置白名单（无限制，黑名单仍优先），来源 ${normalized} 已允许，无需修改策略。`
+            : `来源 ${normalized} 已在 Web allowed_origins 白名单中，无需修改策略。`
+          : `将来源 ${normalized} 加入 Web allowed_origins 白名单。授权仅影响该具体来源，不修改其他来源、黑名单或系统键开关；敏感输入脱敏与黑名单优先仍生效。`) +
         (reason.length > 0 ? ` 申请原因：${reason}` : ''),
       preview: { origin: normalized },
       build: (current) => {
