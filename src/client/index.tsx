@@ -5376,6 +5376,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           setNotice({ kind: 'error', error: blocked });
           return;
         }
+        if (currentTerminal.whitelist.length === 0) {
+          // 旧错误提示可能滞后于环境设置：服务端白名单已被清空为无限制时
+          // 不应再追加单项（那会把无限制收紧为仅此包），直接重试自动租约。
+          setQuickWhitelistError(null);
+          retryAutoLease();
+          return;
+        }
         if (!currentTerminal.whitelist.includes(pkg)) {
           const terminals = cloneSafetyTerminals(policy.terminals);
           terminals[terminal] = {
