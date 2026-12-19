@@ -1148,7 +1148,18 @@ export class WebViewCdpAdapter implements AdapterPort {
     if (!record || this.nowMono() >= record.expiresAtMonoMs) {
       let refreshed: TargetDescriptor[];
       try {
-        refreshed = await this.discoverPackage(serial, packageName, ctx, { bypassPackageCache: true });
+        // 重新定位时复用目标描述符携带的 PID 线索：无限制发现可能来自
+        // `pkg:remote` 等次级进程，`pidof <package>` 不会返回该 PID；直接用
+        // 已知 PID 检查 WebView socket 可避免把仍存活的页面误判为不可发现。
+        const hintedPid = target.metadata?.pid;
+        const knownPids =
+          typeof hintedPid === 'number' && Number.isSafeInteger(hintedPid) && hintedPid > 0
+            ? [hintedPid]
+            : undefined;
+        refreshed = await this.discoverPackage(serial, packageName, ctx, {
+          bypassPackageCache: true,
+          ...(knownPids !== undefined ? { knownPids } : {}),
+        });
       } catch (error) {
         if (
           isAutomationError(error) &&

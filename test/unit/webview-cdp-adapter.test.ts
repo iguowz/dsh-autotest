@@ -2022,6 +2022,15 @@ describe('probe and target discovery', () => {
     const staleSecond = first.find((target) => target.scope.package === 'com.example.second')!;
     // 第二次发现前 5555 进程/socket 消失：4242 走缓存，5555 的旧记录被清理。
     await h.clock.advanceAsync(5_001);
+    // 次级进程 `com.example.second:remote` 的 PID=5555 不在 `pidof com.example.second`
+    // 的结果里；过期后用描述符携带的 PID 线索重新定位仍能成功 attach。
+    const reopened = await h.adapter.openSession(
+      { target: staleSecond, session_id: 'sess-secondary', expected_scope: staleSecond.scope },
+      h.ctx,
+    );
+    expect((await h.adapter.health(reopened, h.ctx)).connected).toBe(true);
+    await h.adapter.closeSession(reopened, 'dispose', h.ctx);
+    expect(h.adb.activeForwards.size).toBe(0);
     h.adb.unixOutput = [
       'Num       RefCount Protocol Flags    Type St Inode Path',
       '0000000000000000: 00000002 00000000 00010000 0001 01 12345 @webview_devtools_remote_4242',
@@ -2040,7 +2049,7 @@ describe('probe and target discovery', () => {
         h.ctx,
       ),
       'WEBVIEW_CDP_UNAVAILABLE',
-      'attach_failed',
+      'socket_not_found',
     );
     expect(h.adb.activeForwards.size).toBe(0);
   });
