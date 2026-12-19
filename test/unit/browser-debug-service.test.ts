@@ -358,7 +358,7 @@ describe('Playwright browser debug service', () => {
     const h = harness();
     const session = await h.service.open('explorer:p', {});
     expect(h.launches).toEqual([{ headless: false, browser: 'chromium' }]);
-    expect(h.contexts).toEqual([{}]);
+    expect(h.contexts).toEqual([{ serviceWorkers: 'block' }]);
     expect(session).toMatchObject({
       url: 'about:blank',
       device: null,
@@ -379,6 +379,7 @@ describe('Playwright browser debug service', () => {
       viewport: { width: 390, height: 664 },
       isMobile: true,
       hasTouch: true,
+      serviceWorkers: 'block',
     });
     const custom = await h.service.open('explorer:p', { viewport_width: 430, viewport_height: 932 });
     expect(custom).toMatchObject({ viewport: { width: 430, height: 932 } });
@@ -1121,6 +1122,7 @@ describe('browser debug navigation and page tabs', () => {
     });
     expect(h.launches).toHaveLength(0);
     const opened = await h.service.open('explorer:policy', { url: 'about:blank' });
+    expect(h.contexts[0]).toMatchObject({ serviceWorkers: 'block' });
     const id = String(opened.session_id);
     const documentGuard = h.routeHandlers[0]!;
     let continued = 0;

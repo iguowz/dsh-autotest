@@ -1133,6 +1133,9 @@ export class BrowserDebugService {
       contextOptions = { ...descriptor };
       hasTouch = descriptor.hasTouch === true;
     }
+    // 阻止 service worker 直接响应 document 请求而绕过 context.route 的
+    // allowed_origins 守卫；与自动化 Playwright 适配器保持同一安全边界。
+    contextOptions.serviceWorkers = 'block';
     if (viewport !== null) contextOptions.viewport = viewport;
     const { browser, kind } = await this.launchBrowser(pw, browserName);
     let context: any;
