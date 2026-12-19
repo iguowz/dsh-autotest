@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { loadPlaywrightModule } from '../../core/playwright-loader.js';
 import { AutomationError } from '../../contracts/errors.js';
 import type { RuntimeCore } from '../../core/runtime-core.js';
+import { runtimeSafetyFor } from '../../core/runtime-safety.js';
 interface DebugSession {
   id: string;
   /** 打开会话的 Explorer 主体，供人工调试动作自动写入审计。 */
@@ -842,6 +843,84 @@ export class BrowserDebugService {
     return parsed.toString();
   }
 
+  /** 人工调试浏览器的显式导航也必须遵守当前 allowed_origins 策略。 */
+  private normalizeAllowedUrl(raw: string, pointer: string): string {
+    const normalized = this.normalizeUrl(raw, pointer);
+    if (!runtimeSafetyFor(this.core.config).isOriginAllowed(normalized)) {
+      throw new AutomationError('PERMISSION_DENIED', '目标来源不在 allowed_origins 允许范围内', {
+        retryable: false,
+        details: { reason: 'origin_not_allowed' },
+        hint: '让操作者在环境设置/安全策略中加入该来源，或改用已允许的来源；白名单为空时视为无限制（黑名单优先）。',
+      });
+    }
+    return normalized;
+  }
+
+  /**
+   * 在真实 Playwright Context 上拦截文档请求，防止点击链接、重定向或脚本
+   * 导航绕过 allowed_origins。测试替身或旧引擎无 route 能力时跳过，显式
+   * open/goto 仍经过 normalizeAllowedUrl 校验。
+   */
+  private async installDocumentGuard(context: any): Promise<void> {
+    if (typeof context?.route !== 'function') return;
+    try {
+      await context.route('**/*', async (route: any, requestArg?: any) => {
+        let request: any = requestArg;
+        if (!request && typeof route?.request === 'function') {
+          try {
+            request = route.request();
+          } catch {
+            request = null;
+          }
+        }
+        let resourceType: string;
+        try {
+          resourceType =
+            request && typeof request.resourceType === 'function' ? String(request.resourceType()) : '';
+        } catch {
+          resourceType = '';
+        }
+        if (resourceType !== 'document') {
+          try {
+            await route.continue();
+          } catch {
+            // 页面已关闭或路由被其他处理器接管；非文档资源无需中断。
+          }
+          return;
+        }
+        let documentUrl: string;
+        try {
+          documentUrl = request && typeof request.url === 'function' ? String(request.url()) : '';
+        } catch {
+          documentUrl = '';
+        }
+        if (documentUrl === '') documentUrl = 'about:blank';
+        const allowed =
+          documentUrl === 'about:blank' ||
+          documentUrl === 'about:srcdoc' ||
+          documentUrl === 'srcdoc' ||
+          runtimeSafetyFor(this.core.config).isOriginAllowed(documentUrl);
+        if (allowed) {
+          try {
+            await route.continue();
+          } catch {
+            // 允许的文档若在 continue 前页面已关闭，忽略竞态错误。
+          }
+          return;
+        }
+        try {
+          await route.abort('blockedbyclient');
+        } catch {
+          // 被阻止的文档绝不再继续；路由已失效时保持关闭状态即可。
+        }
+      });
+    } catch (error) {
+      this.core.logger.log('warn', 'explorer.browser_debug_guard_failed', {
+        cause_code: error instanceof Error ? error.name : 'unknown',
+      });
+    }
+  }
+
   /**
    * 启动调试浏览器。默认 Chromium 缺少可执行文件时自动回退本机 Chrome/Edge；
    * 用户显式选择浏览器通道时保持请求语义，不静默替换。
@@ -1016,7 +1095,7 @@ export class BrowserDebugService {
       if (!allowed.has(key)) throw invalid(`/${key}`, `不支持的字段 ${key}`);
     let url = typeof req.url === 'string' ? req.url.trim() : '';
     if (url === '') url = 'about:blank';
-    if (url !== 'about:blank') url = this.normalizeUrl(url, '/url');
+    if (url !== 'about:blank') url = this.normalizeAllowedUrl(url, '/url');
     const device = typeof req.device === 'string' && req.device.trim() !== '' ? req.device.trim() : null;
     const browserName =
       typeof req.browser === 'string' && req.browser.trim() !== '' ? req.browser.trim() : 'chromium';
@@ -1060,6 +1139,7 @@ export class BrowserDebugService {
     let page: any;
     try {
       context = await browser.newContext(contextOptions);
+      await this.installDocumentGuard(context);
       page = await context.newPage();
     } catch {
       try {
@@ -1554,7 +1634,7 @@ export class BrowserDebugService {
     if (op === 'goto') {
       if (typeof req.url !== 'string' || req.url.trim() === '')
         throw invalid('/url', 'goto 需要有效的 http/https 链接');
-      targetUrl = this.normalizeUrl(req.url.trim(), '/url');
+      targetUrl = this.normalizeAllowedUrl(req.url.trim(), '/url');
     }
     const page = this.activePage(session);
     const navigationStatus = await this.navigatePage(page, op, targetUrl);

@@ -9,6 +9,8 @@ import {
   type DebugDomWindowLike,
   type DebugInspectNode,
 } from '../../src/optional/explorer/browser-debug-service.js';
+import { validateConfig } from '../../src/config/validate-config.js';
+import type { ResolvedConfig } from '../../src/contracts/config.js';
 
 function box(x: number, y: number, w: number, h: number): DebugDomRectLike {
   return { left: x, top: y, width: w, height: h, right: x + w, bottom: y + h };
@@ -122,6 +124,7 @@ interface HarnessOptions {
   gotoError?: (url: string) => Error | null;
   /** 首次执行采集函数时抛出的瞬时错误（模拟导航销毁旧执行上下文）。 */
   evaluateErrorOnce?: string;
+  config?: ResolvedConfig;
 }
 
 function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, options: HarnessOptions = {}) {
@@ -142,6 +145,7 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
   let lastMouseY = 0;
   const pageList: any[] = [];
   let lastOwnPages: any[] = [];
+  const routeHandlers: Array<(route: any, request?: any) => Promise<void>> = [];
 
   const makePage = (contextOptions: Record<string, unknown>) => {
     const viewport = (contextOptions.viewport as { width: number; height: number } | undefined) ?? {
@@ -235,6 +239,9 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
     lastOwnPages = ownPages;
     const context: any = {
       pages: () => ownPages.slice(),
+      route: async (_pattern: unknown, handler: any) => {
+        routeHandlers.push(handler);
+      },
       newPage: async () => {
         const page = makePage(contextOptions);
         ownPages.push(page);
@@ -303,6 +310,7 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
   const core = {
     clock: { wall_now_ms: () => 1234, mono_now_ms: () => 1234 },
     logger: { log: () => undefined },
+    config: options.config ?? validateConfig({}),
     audit: async (record: Record<string, unknown>) => {
       audits.push(record);
     },
@@ -323,6 +331,7 @@ function harness(dom?: { doc: DebugDomDocumentLike; win: DebugDomWindowLike }, o
     touchEvents,
     cdpCreations,
     pageList,
+    routeHandlers,
     addPage: (url: string) => {
       const page = makePage(contexts[contexts.length - 1] ?? {});
       page.url = () => url;
@@ -1101,6 +1110,50 @@ describe('browser debug navigation and page tabs', () => {
     await expect(
       slow.service.navigate({ session_id: slowId, op: 'goto', url: 'https://slow.example/' }),
     ).resolves.toMatchObject({ applied: true, navigation_status: 'timeout' });
+  });
+
+  it('enforces allowed_origins on browser debug open and goto while keeping about:blank allowed', async () => {
+    const h = harness(undefined, {
+      config: validateConfig({ safety: { allowed_origins: ['https://allowed.test'] } }),
+    });
+    await expect(h.service.open('explorer:policy', { url: 'https://evil.test/' })).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    expect(h.launches).toHaveLength(0);
+    const opened = await h.service.open('explorer:policy', { url: 'about:blank' });
+    const id = String(opened.session_id);
+    const documentGuard = h.routeHandlers[0]!;
+    let continued = 0;
+    let aborted = 0;
+    const routeFor = (url: string, resourceType: string) => ({
+      route: {
+        request: () => ({ resourceType: () => resourceType, url: () => url }),
+        continue: async () => {
+          continued += 1;
+        },
+        abort: async (reason?: unknown) => {
+          expect(reason).toBe('blockedbyclient');
+          aborted += 1;
+        },
+      },
+    });
+    await documentGuard(routeFor('https://evil.test/redirect', 'document').route);
+    expect(aborted).toBe(1);
+    expect(continued).toBe(0);
+    await documentGuard(routeFor('https://allowed.test/ok', 'document').route);
+    expect(continued).toBe(1);
+    await documentGuard(routeFor('https://evil.test/app.js', 'script').route);
+    expect(continued).toBe(2);
+    expect(aborted).toBe(1);
+    await expect(
+      h.service.navigate({ session_id: id, op: 'goto', url: 'https://evil.test/x' }),
+    ).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    await expect(
+      h.service.navigate({ session_id: id, op: 'goto', url: 'https://allowed.test/x' }),
+    ).resolves.toMatchObject({ applied: true, navigation_status: 'completed' });
+    await h.service.close({ session_id: id });
   });
 
   it('switches between open tabs and follows a single popup opened by a click', async () => {

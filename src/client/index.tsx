@@ -813,7 +813,8 @@ const zh: LocaleDict = {
   'auto.detail.terminalNeedLease': '取得租约后可执行设备终端命令',
   'auto.detail.terminalUnsupported': '设备终端仅支持 Android 设备',
   'auto.detail.browserDebug': '远程调试（Playwright 浏览器）',
-  'auto.detail.browserDebugHint': '直接打开本机可视 Chromium，不需要写租约；链接留空则打开 about:blank。',
+  'auto.detail.browserDebugHint':
+    '直接打开本机可视 Chromium，不需要写租约；链接留空则打开 about:blank。页面来源遵循 allowed_origins（白名单为空=无限制，黑名单优先）。',
   'auto.detail.browserUrl': '自动访问链接（可选）',
   'auto.detail.browserDevice': '模拟机型（可选）',
   'auto.detail.browserNoDevice': '桌面默认',
@@ -1743,7 +1744,7 @@ const en: LocaleDict = {
   'auto.detail.terminalUnsupported': 'Device terminal is available for Android devices only',
   'auto.detail.browserDebug': 'Remote debugging (Playwright browser)',
   'auto.detail.browserDebugHint':
-    'Opens a visible local Chromium without requiring a write lease; an empty URL opens about:blank.',
+    'Opens a visible local Chromium without requiring a write lease; an empty URL opens about:blank. Page origins follow allowed_origins (empty whitelist = unrestricted, blacklist wins).',
   'auto.detail.browserUrl': 'Auto-open URL (optional)',
   'auto.detail.browserDevice': 'Emulated device (optional)',
   'auto.detail.browserNoDevice': 'Desktop default',
