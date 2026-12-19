@@ -1413,6 +1413,7 @@ export class BrowserDebugService {
     const session = this.requireSession(req);
     const page = this.activePage(session);
     try {
+      await this.enforcePageOrigin(page);
       const buffer = await this.withNavigationRetry<Buffer>(() =>
         page.screenshot({ type: 'jpeg', quality: 65, timeout: 5_000 }),
       );
@@ -1442,6 +1443,7 @@ export class BrowserDebugService {
     const session = this.requireSession(req);
     const page = this.activePage(session);
     try {
+      await this.enforcePageOrigin(page);
       // 采集函数自包含并被序列化到受控页面执行；返回的元素/树节点共享同一份
       // 几何快照与 ref 编号，保证界面上的元素列表、树面板与方框一一对应。
       const data = await this.withNavigationRetry(
@@ -1657,6 +1659,7 @@ export class BrowserDebugService {
       );
     };
     try {
+      await this.enforcePageOrigin(page);
       if (action === 'click') {
         const point = this.viewportPoint(req, 'x', 'y', vp, '点击');
         await page.mouse.click(point.x, point.y);

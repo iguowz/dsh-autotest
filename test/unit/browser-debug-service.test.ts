@@ -1254,6 +1254,26 @@ describe('browser debug navigation and page tabs', () => {
     await h.service.close({ session_id: String(opened.session_id) });
   });
 
+  it('rejects screenshot, inspect and act when the active page origin became disallowed', async () => {
+    const h = harness(undefined, {
+      config: validateConfig({ safety: { allowed_origins: ['https://allowed.test'] } }),
+    });
+    const opened = await h.service.open('explorer:policy', { url: 'https://allowed.test/' });
+    const id = String(opened.session_id);
+    // 模拟人工在浏览器地址栏导航到未授权来源（绕过插件 navigate API）。
+    h.pageList[0].url = () => 'https://evil.test/manual-navigation';
+    await expect(h.service.screenshot({ session_id: id })).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    await expect(h.service.inspect({ session_id: id })).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    await expect(h.service.act({ session_id: id, action: 'click', x: 20, y: 20 })).rejects.toMatchObject({
+      safe: { code: 'PERMISSION_DENIED', details: { reason: 'origin_not_allowed' } },
+    });
+    await h.service.close({ session_id: id });
+  });
+
   it('guards Chromium document requests and redirect hops through CDP Fetch', async () => {
     const h = harness(undefined, {
       withCdp: true,
