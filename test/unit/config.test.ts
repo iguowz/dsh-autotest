@@ -640,10 +640,13 @@ describe('originAllowed', () => {
     expect(originAllowed(wildcard, 'https://badexample.com')).toBe(false);
   });
 
-  it('about:blank is allowed even with the default empty origin list', () => {
+  it('treats the default empty origin list as unrestricted http/https but still rejects dangerous protocols', () => {
     const defaults = validateConfig({});
     expect(originAllowed(defaults, 'about:blank')).toBe(true);
-    expect(originAllowed(defaults, 'https://example.com')).toBe(false);
+    expect(originAllowed(defaults, 'https://example.com')).toBe(true);
+    expect(originAllowed(defaults, 'http://example.com:8080/path')).toBe(true);
+    expect(originAllowed(defaults, 'https://user:pass@example.com/')).toBe(false);
+    expect(originAllowed(defaults, 'javascript:alert(1)')).toBe(false);
     expect(originAllowed(defaults, 'file:///etc/passwd')).toBe(false);
     expect(originAllowed(defaults, 'about:srcdoc')).toBe(false);
     expect(originAllowed(defaults, 'about:blank#frag')).toBe(false);

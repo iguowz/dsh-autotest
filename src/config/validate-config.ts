@@ -622,5 +622,19 @@ export function originMatchesPatterns(patterns: readonly OriginPattern[], rawUrl
 
 /** Match a concrete origin against the static config allow-list (baseline policy). */
 export function originAllowed(config: ResolvedConfig, rawUrl: string): boolean {
+  // 与 RuntimeSafety 的默认语义保持一致：未配置白名单时视为无限制，
+  // 但仍只接受无凭据的 http/https（以及 about:blank），危险协议继续拒绝。
+  if (config.derived.allowed_origins.length === 0) {
+    if (rawUrl === 'about:blank') return true;
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      return false;
+    }
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') && url.username === '' && url.password === ''
+    );
+  }
   return originMatchesPatterns(config.derived.allowed_origins, rawUrl);
 }
