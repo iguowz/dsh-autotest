@@ -31,5 +31,9 @@ describe('dsh-autotest project skill', () => {
     ]) {
       expect(text, `skill missing ${term}`).toContain(term);
     }
+    expect(text).toContain('白名单为空时视为无限制，黑名单仍优先');
+    expect(text).not.toContain('白名单与黑名单均为空时视为无限制');
+    expect(text).toContain('工作台浏览器远程调试');
+    expect(text).toContain('allowed_origins');
   });
 });
