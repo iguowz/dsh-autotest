@@ -124,7 +124,7 @@ const zh: LocaleDict = {
   'tab.control': '预览与控制',
   'tab.evidence': '证据',
   'target.title': '目标',
-  'target.empty': '当前没有发现目标。请确认适配器可用并已通过白名单授权。',
+  'target.empty': '当前没有发现目标。请确认适配器可用并满足安全策略（白名单为空=无限制，黑名单优先）。',
   'target.select': '选择目标',
   'target.frameAge': '帧龄',
   'target.queue': '队列',
@@ -1027,7 +1027,8 @@ const en: LocaleDict = {
   'tab.control': 'Preview and control',
   'tab.evidence': 'Evidence',
   'target.title': 'Targets',
-  'target.empty': 'No targets discovered. Check adapters and allow-list authorization.',
+  'target.empty':
+    'No targets discovered. Check adapters and the safety policy (empty whitelist = unrestricted, blacklist wins).',
   'target.select': 'Select target',
   'target.frameAge': 'Frame age',
   'target.queue': 'Queue',

@@ -233,7 +233,7 @@ export class AuthorizationService {
       scopes: AUTHORIZATION_SCOPES,
       pending_count: this.pending.size + this.pendingDependencies.size,
       message:
-        '使用 auto_authorize 申请 allow_package / allow_origin / enable_system_keys；需用户显式同意后才会生效。黑名单与脱敏不可授权放宽。',
+        '使用 auto_authorize 申请 allow_package / allow_origin / enable_system_keys；需用户显式同意后才会生效。白名单为空时视为无限制（黑名单仍优先）；黑名单与脱敏不可授权放宽。',
     };
   }
 

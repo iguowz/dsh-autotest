@@ -82,6 +82,7 @@ describe('explicit user authorization for runtime safety policy', () => {
 
       const status = auth.status();
       expect(status).toMatchObject({ status: 'policy', changed: false });
+      expect(status.message).toContain('白名单为空时视为无限制');
       expect(status.scopes).toEqual(['allow_package', 'allow_origin', 'enable_system_keys']);
 
       // Allow-listing a package: request changes nothing, confirmation applies immediately.
