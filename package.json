@@ -1,6 +1,6 @@
 {
   "name": "dsh-autotest",
-  "version": "0.2.0",
+  "version": "0.1.6",
   "description": "Host-driven multi-channel UI automation for DSH 0.4: Android, iOS, HarmonyOS, Playwright Web, and WebView CDP with controlled actions, DSL cases, element memory, verifiable evidence, and MCP.",
   "type": "module",
   "license": "MIT",
