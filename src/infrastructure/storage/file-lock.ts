@@ -281,7 +281,7 @@ export function acquireStateLock(lockPath: string, options: StateLockOptions): S
   const key = normalizePath(resolved);
   try {
     fs.mkdirSync(path.dirname(resolved), { recursive: true, mode: 0o700 });
-  } catch (error) {
+  } catch {
     throw storeAutomationError('state_store_unavailable', '无法创建状态库目录');
   }
   const instanceId = crypto.randomUUID();

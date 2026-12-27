@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 describe('bilingual README and project presentation', () => {
   const zh = readFileSync(path.resolve('README.md'), 'utf8');
   const en = readFileSync(path.resolve('README.en.md'), 'utf8');
-  const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as { license: string };
+  const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
+    license: string;
+    files: string[];
+  };
 
   it('defaults to Chinese and offers a reciprocal English switch', () => {
     expect(zh.startsWith('# dsh-autotest\n\n**简体中文** | [English](README.en.md)')).toBe(true);
@@ -32,6 +35,33 @@ describe('bilingual README and project presentation', () => {
     for (const image of images) expect(existsSync(path.resolve(image)), image).toBe(true);
     expect(zh).toContain('## 项目展示');
     expect(en).toContain('## Showcase');
+  });
+
+  it('publishes localized DSH plugin introductions with one safe feature illustration', () => {
+    expect(pkg.files).toContain('plugin-detail');
+    const expectedDetail = { zh: 'DETAIL.zh.md', en: 'DETAIL.md' } as const;
+    for (const [language, filename] of Object.entries(expectedDetail)) {
+      const locale = JSON.parse(readFileSync(path.resolve('locale', `${language}.json`), 'utf8')) as {
+        meta: { description: string; detail: string };
+      };
+      expect(locale.meta.detail).toBe(`plugin-detail/${filename}`);
+      // DSH 插件页的项目介绍必须说明 DSH 0.4 基线、AutoTest 入口、原生工具
+      // 与外部依赖授权边界，而不是仅罗列能力名称。
+      expect(locale.meta.description).toContain('DSH 0.4');
+      expect(locale.meta.description).toContain('AutoTest');
+      expect(locale.meta.description).toContain('auto_*');
+      expect(locale.meta.description).toContain('auto_doctor');
+      const detail = readFileSync(path.resolve(locale.meta.detail), 'utf8');
+      const images = [...detail.matchAll(/!\[([^\]]+)\]\(([^)]+)\)/g)];
+      expect(images).toHaveLength(1);
+      expect(images[0]![1]!.length).toBeGreaterThan(8);
+      expect(images[0]![2]).toBe('preview.svg');
+    }
+    const svg = readFileSync(path.resolve('plugin-detail', 'preview.svg'), 'utf8');
+    expect(svg).toMatch(/^<svg\b[^>]*\bwidth="640"[^>]*\bheight="360"/);
+    expect(svg).not.toMatch(/<(script|style|text|foreignObject|image)\b/i);
+    expect(svg).not.toMatch(/\bhref\s*=/i);
+    expect(svg).toContain('aria-label=');
   });
 
   it('documents project usage, deployment, feedback, dependencies, acknowledgements and donation', () => {

@@ -10,8 +10,8 @@ import type {
   TargetDescriptor,
 } from '../contracts/types.js';
 import { normalizeText, sha256Jcs, truncateText } from './canonical.js';
-import type { StaticFrameRecord } from './element-resolver.js';
-import { NEED, type RuntimeCore, type TargetRuntime } from './runtime-core.js';
+import { nodeIndexInFrame, type StaticFrameRecord } from './element-resolver.js';
+import { NEED, type RuntimeCore } from './runtime-core.js';
 
 /** 语义记忆键只允许稳定的 ASCII 短键，避免把控件文本或敏感值写进键。 */
 export const ELEMENT_MEMORY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;
@@ -225,7 +225,7 @@ export function memoryCandidatesFromFrame(
   frame: StaticFrameRecord,
   nodeId: string,
 ): ElementMemoryCandidate[] {
-  const index = frame.nodes.findIndex((node) => node.node_id === nodeId);
+  const index = nodeIndexInFrame(frame, nodeId);
   if (index < 0) return [];
   const raw = frame.nodes[index]!;
   const safe = frame.safeTree.nodes[index];
@@ -319,7 +319,7 @@ export class ElementMemoryService {
           { interactive: requirement === 'any' ? 'any' : requirement === 'set_text' ? 'input' : requirement },
         );
         if (resolved.kind !== 'element' || resolved.node_id === undefined) continue;
-        const safeIndex = frame.nodes.findIndex((node) => node.node_id === resolved.node_id);
+        const safeIndex = nodeIndexInFrame(frame, resolved.node_id);
         const safe = safeIndex >= 0 ? frame.safeTree.nodes[safeIndex] : undefined;
         if (!safe) continue;
         // 角色校验使用脱敏后的安全角色：原始 role 可能被截断/掩码，而记住
@@ -404,7 +404,7 @@ export class ElementMemoryService {
       return { ok: false, reason: 'not_element' };
     }
     const candidates = memoryCandidatesFromFrame(frame, resolved.node_id);
-    const index = frame.nodes.findIndex((node) => node.node_id === resolved.node_id);
+    const index = nodeIndexInFrame(frame, resolved.node_id);
     const safe = index >= 0 ? frame.safeTree.nodes[index] : undefined;
     if (!safe) return { ok: false, reason: 'no_stable_candidate' };
     if (safe.sensitive === true) return { ok: false, reason: 'sensitive_element' };
@@ -535,9 +535,12 @@ export class ElementMemoryService {
       const resolved = this.resolveInFrame(frame, record, 'any');
       if (resolved?.kind !== 'element' || resolved.node_id === undefined) continue;
       if (nodeIds !== undefined && !nodeIds.has(resolved.node_id)) continue;
-      const index = frame.nodes.findIndex((node) => node.node_id === resolved.node_id);
+      const index = nodeIndexInFrame(frame, resolved.node_id);
       const node = index >= 0 ? frame.nodes[index] : undefined;
-      if (!node || (!node.clickable && !node.inputable)) continue;
+      // 提示必须与被隔离/显式动作的可复用条件一致：隐藏或不可交互的节点
+      // 即使仍能被旧定位器解析，也不能提示为“当前可隐式复用”，否则模型会
+      // 根据提示直接派发一个注定被可见性门拒绝的记忆动作。
+      if (!node || !node.visible || (!node.clickable && !node.inputable)) continue;
       const keys = hints.get(resolved.node_id) ?? [];
       keys.push(record.memory_key);
       hints.set(resolved.node_id, keys);
@@ -597,7 +600,7 @@ export class ElementMemoryService {
         });
       }
       const nodeId = resolved.node_id;
-      const index = nodeId === undefined ? -1 : frame.nodes.findIndex((node) => node.node_id === nodeId);
+      const index = nodeId === undefined ? -1 : nodeIndexInFrame(frame, nodeId);
       const node = index >= 0 ? frame.nodes[index] : undefined;
       if (resolved.kind !== 'element' || nodeId === undefined || !node) {
         throw new AutomationError('ELEMENT_NOT_FOUND', '定位器未解析到可保存的元素', {

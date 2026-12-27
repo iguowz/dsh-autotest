@@ -18,7 +18,12 @@ interface QuestionCall {
     id: string;
     question: string;
     options?: Array<{ label: string }>;
-    intent?: { kind: string; approve?: string; reject?: string };
+    intent?: {
+      kind: string;
+      approve?: string;
+      reject?: string;
+      display?: { approve?: { en?: string; zh?: string } };
+    };
     detail?: string;
   }>;
   agent?: unknown;
@@ -443,6 +448,46 @@ describe('explicit user authorization for runtime safety policy', () => {
       // 本用例前面为验证 Reject 显式把系统键关回 false；状态接口返回真实生效策略。
       expect(status.policy).toMatchObject({ allow_system_keys: false });
       expect((status.scopes as string[]).includes('allow_origin')).toBe(true);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('accepts the localized approval labels exposed by the DSH 0.4 question card', async () => {
+    const h = await createTestHarness({
+      config: { safety: { allow_system_keys: false } },
+    });
+    try {
+      const calls: QuestionCall[] = [];
+      const { tools, ctx } = register(h, {
+        ask: async (request) => {
+          calls.push(request);
+          const question = request.questions[0]!;
+          // DSH 0.4 的 approval 卡片通过 intent.display.approve 展示本地化动作，
+          // 某些客户端会直接回传该展示文本；仍必须被视为用户明确允许。
+          expect(question.intent?.display?.approve?.en).toBe('Allow');
+          expect(question.intent?.display).not.toHaveProperty('reject');
+          expect(question.detail).toBeTruthy();
+          return {
+            answers: [{ id: question.id, selected: [question.intent?.display?.approve?.en ?? ''] }],
+          };
+        },
+      });
+      const result = await tools
+        .get('auto_authorize')!
+        .execute(
+          { scope: 'enable_system_keys', reason: 'DSH 0.4 审批卡片回归' },
+          { signal: new AbortController().signal, agent: { id: 'dsh-04-approval' } },
+          h.engine,
+          { ctx },
+        );
+      expect(result).toMatchObject({
+        status: 'authorized',
+        authorized: true,
+        approval_channel: 'dsh_user_questions',
+      });
+      expect(calls).toHaveLength(1);
+      expect(runtimeSafetyFor(h.engine.config).allowSystemKeys()).toBe(true);
     } finally {
       await h.close();
     }

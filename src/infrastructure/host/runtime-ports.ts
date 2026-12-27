@@ -455,6 +455,12 @@ export class NodeProcessPort implements ProcessPort {
       response.headers.forEach((value, key) => {
         headers[key.toLowerCase()] = value;
       });
+      // Headers.forEach 只保留最后一个 Set-Cookie（fetch 合并时丢弃其余项），
+      // 会破坏 uiautodev 等需要同时保存 ua_sid 与 ua_nickname 的匿名会话；
+      // 用 getSetCookie() 取完整列表并以换行拼接，供调用方逐个解析。
+      const setCookies =
+        typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
+      if (setCookies.length > 0) headers['set-cookie'] = setCookies.join('\n');
       return { status: response.status, headers, body: buffer };
     } finally {
       clearTimeout(timer);

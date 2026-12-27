@@ -1058,6 +1058,116 @@ describe('FsArtifactStore evidence lifecycle', () => {
     expect(badIdRead.safe.details?.['reason']).toBe('not_found');
   });
 
+  it('persists before-shot action overlays, rejects misplacement and invalidates tampered manifests', async () => {
+    const h = await createHarness();
+    const caseId = 'case-overlay-0001';
+    await h.store.beginEvidence(beginInput(caseId, { started_at: BASE_NOW - 2000 }));
+    const click = {
+      schema_version: 1 as const,
+      action: 'click' as const,
+      coordinate_space: 'image_px' as const,
+      image_width: 64,
+      image_height: 96,
+      click: { x: 28, y: 18 },
+    };
+    await h.store.putSafe({
+      scope: 'evidence',
+      case_id: caseId,
+      name: 'steps/001_before.jpg',
+      media_type: 'image/jpeg',
+      bytes: bytesOf(120, 51),
+      meta: { step: 1, phase: 'before', action_overlay: click },
+    });
+    await h.store.putSafe({
+      scope: 'evidence',
+      case_id: caseId,
+      name: 'steps/001_after.jpg',
+      media_type: 'image/jpeg',
+      bytes: bytesOf(120, 52),
+      meta: { step: 1, phase: 'after' },
+    });
+    // 非法几何与错误的目标（操作后截图/非图片）必须在写入前拒绝。
+    const invalidGeometry = await captureError(
+      h.store.putSafe({
+        scope: 'evidence',
+        case_id: caseId,
+        name: 'steps/002_before.jpg',
+        media_type: 'image/jpeg',
+        bytes: bytesOf(30, 53),
+        meta: {
+          step: 2,
+          phase: 'before',
+          action_overlay: { ...click, click: { x: 65, y: 18 } },
+        },
+      }),
+    );
+    expect(invalidGeometry.safe.code).toBe('INVALID_ARGUMENT');
+    expect(invalidGeometry.safe.details?.['reason']).toBe('invalid_action_overlay');
+    const wrongPhase = await captureError(
+      h.store.putSafe({
+        scope: 'evidence',
+        case_id: caseId,
+        name: 'steps/002_after.jpg',
+        media_type: 'image/jpeg',
+        bytes: bytesOf(30, 54),
+        meta: { step: 2, phase: 'after', action_overlay: click },
+      }),
+    );
+    expect(wrongPhase.safe.details?.['reason']).toBe('invalid_action_overlay_target');
+    const wrongMedia = await captureError(
+      h.store.putSafe({
+        scope: 'evidence',
+        case_id: caseId,
+        name: 'trees/001.safe.json',
+        media_type: 'application/json',
+        bytes: encodeUtf8('{"safe":true}\n'),
+        meta: { step: 1, phase: 'before', action_overlay: click },
+      }),
+    );
+    expect(wrongMedia.safe.details?.['reason']).toBe('invalid_action_overlay_target');
+
+    const steps = [passStep(1, ['steps/001_before.jpg', 'steps/001_after.jpg'])];
+    await h.store.finalizeEvidence(
+      makeFinalize(caseId, { steps }, { started_at: BASE_NOW - 2000, finished_at: BASE_NOW }),
+    );
+    const caseDir = path.join(h.evidenceDir, caseId);
+    const manifestPath = path.join(caseDir, 'manifest.json');
+    const manifest = await readJson<EvidenceManifest>(manifestPath);
+    expect(manifest.files.find((file) => file.path === 'steps/001_before.jpg')?.action_overlay).toEqual(
+      click,
+    );
+    expect(
+      manifest.files.find((file) => file.path === 'steps/001_after.jpg')?.action_overlay,
+    ).toBeUndefined();
+    const read = await h.store.readCase(caseId);
+    expect(read.manifest.files.find((file) => file.path === 'steps/001_before.jpg')?.action_overlay).toEqual(
+      click,
+    );
+    expect((await h.store.verifyCase(caseId)).ok).toBe(true);
+
+    // 篡改 manifest 把 overlay 挂到操作后截图或写入越界坐标，都必须使证据失效。
+    const originalRaw = await fs.readFile(manifestPath, 'utf8');
+    for (const tamper of [
+      (copy: EvidenceManifest) => {
+        const entry = copy.files.find((file) => file.path === 'steps/001_after.jpg')!;
+        entry.action_overlay = click;
+      },
+      (copy: EvidenceManifest) => {
+        const entry = copy.files.find((file) => file.path === 'steps/001_before.jpg')!;
+        entry.action_overlay = { ...click, click: { x: -1, y: 10 } };
+      },
+    ]) {
+      const copy = JSON.parse(originalRaw) as EvidenceManifest;
+      tamper(copy);
+      await fs.writeFile(manifestPath, JSON.stringify(copy, null, 2));
+      const error = await captureError(h.store.verifyCase(caseId));
+      expect(error.safe.code).toBe('EVIDENCE_INTEGRITY_FAILED');
+      expect(mismatchesOf(error).some((mismatch) => mismatch.reason === 'section_mismatch')).toBe(true);
+    }
+    await fs.writeFile(manifestPath, originalRaw);
+    expect((await h.store.verifyCase(caseId)).ok).toBe(true);
+  });
+
   it('writes failure/context.json on failed finalize and reports failure_context consistently', async () => {
     const h = await createHarness();
     const caseId = 'case-fail-0001';

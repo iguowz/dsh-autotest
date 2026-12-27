@@ -6,7 +6,7 @@ import type { StateStorePort } from '../ports/state-store.js';
 import type { ArtifactPort } from '../ports/artifact.js';
 import type { LocalAIPort } from '../ports/local-ai.js';
 import type { AdapterPort } from '../contracts/raw.js';
-import { RuntimeCore, type TargetRuntime } from './runtime-core.js';
+import { RuntimeCore } from './runtime-core.js';
 import { runtimeSafetyFor } from './runtime-safety.js';
 import { ObservationService } from './observation-service.js';
 import { ActionService } from './action-service.js';

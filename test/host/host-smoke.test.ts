@@ -168,7 +168,8 @@ describe.skipIf(!enabled)('DSH local profile host smoke (HOST gate)', () => {
       .trim()
       .split(/\r?\n/)
       .pop();
-    expect(version).toMatch(/^0\.3\./);
+    // HOST 门禁必须明确当前支持的宿主版本线，升级 DSH 后同步更新，不能宽容旧版本。
+    expect(version).toMatch(/^0\.4\./);
 
     let server = await startServer();
     try {

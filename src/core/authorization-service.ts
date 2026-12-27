@@ -99,7 +99,6 @@ export interface AuthorizationQuestion {
       question: { en: string; zh: string };
       detail: { en: string; zh: string };
       approve: { en: string; zh: string };
-      reject: { en: string; zh: string };
     };
   };
 }
@@ -388,7 +387,6 @@ export class AuthorizationService {
           },
           detail: { en: prepared.detail, zh: prepared.detail },
           approve: { en: 'Allow', zh: APPROVE_LABEL },
-          reject: { en: 'Reject', zh: REJECT_LABEL },
         },
       },
     };
@@ -673,7 +671,6 @@ export class AuthorizationService {
           },
           detail: { en: detail, zh: detail },
           approve: { en: 'Allow', zh: APPROVE_LABEL },
-          reject: { en: 'Reject', zh: REJECT_LABEL },
         },
       },
     };

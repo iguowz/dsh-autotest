@@ -78,10 +78,6 @@ interface CachedSummaryValue {
   model_version: string;
 }
 
-function invalidOutput(): never {
-  throw new Error('invalid model output');
-}
-
 function hasForbiddenModelFields(value: unknown): boolean {
   if (Array.isArray(value)) return value.some((item) => hasForbiddenModelFields(item));
   if (value && typeof value === 'object') {

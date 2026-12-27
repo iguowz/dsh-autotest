@@ -1,5 +1,4 @@
 import type { ActionName, MetricsWindowResult } from '../contracts/types.js';
-import type { Clock } from '../ports/core.js';
 import { clamp, round6 } from './canonical.js';
 
 export type FrameMetricKind =

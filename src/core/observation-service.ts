@@ -1,21 +1,12 @@
-import path from 'node:path';
 import { AutomationError, isAutomationError } from '../contracts/errors.js';
 import {
   MAX_LIST_LIMIT,
   MAX_TREE_NODES_OUT,
   STATE_SUMMARY_DEFAULT_CHARS,
   MAX_CAPTURE_PIXELS,
-  VALID_FRAME_SEGMENT,
 } from '../contracts/constants.js';
-import type {
-  ElementRef,
-  ElementSummary,
-  FramePath,
-  Locator,
-  SafeTreeNode,
-  TargetSummary,
-} from '../contracts/types.js';
-import type { DynamicObservation, StaleReason } from './frame-gate.js';
+import type { ElementRef, ElementSummary, FramePath, Locator, SafeTreeNode } from '../contracts/types.js';
+import type { DynamicObservation } from './frame-gate.js';
 import type { StaticFrameRecord } from './element-resolver.js';
 import type { RuntimeCore, TargetRuntime } from './runtime-core.js';
 import { NEED } from './runtime-core.js';
@@ -23,8 +14,6 @@ import { isAutomationError as isAutoErr } from '../contracts/errors.js';
 import { deadlineAfter, remainingMs } from './async.js';
 import { validateFramePathInput, validateLocatorRuntime } from './action-params.js';
 import { decodeImage, encodeJpeg, resizeDecodedNearest } from './image-codec.js';
-import { truncateText } from './canonical.js';
-import { maskSecretsInText } from './canonical.js';
 import { previewElementPriority } from './element-preview.js';
 import {
   compactElementRef,
@@ -484,7 +473,7 @@ export class ObservationService {
     }
     // Old/absent refs are immediately stale; never wait for a future frame to
     // validate a ref that was issued by an invalidated frame.
-    if ((by.type === 'ref' || req.within !== undefined) && runtime.gate.currentStatic() === null) {
+    if ((by.type === 'ref' || req.within !== undefined) && runtime.gate.currentExecutableFrame() === null) {
       throw new AutomationError('STALE_REF', 'ref 不属于当前有效静止帧', {
         retryable: true,
         details: { reason: 'ref_not_current' },
@@ -543,7 +532,7 @@ export class ObservationService {
         }
         let frame: StaticFrameRecord;
         try {
-          frame = await this.core.waitCurrentStatic(runtime, deadline - now, signal);
+          frame = await this.core.waitExecutableFrame(runtime, deadline - now, signal);
         } catch (error) {
           if (
             isAutomationError(error) &&
@@ -575,25 +564,34 @@ export class ObservationService {
           framePath && framePath.length > 0
             ? framePath
             : this.currentContextFramePath(runtime, principal_id, framePath);
-        const match = this.core.resolver.match(frame, {
+        const rawMatch = this.core.resolver.match(frame, {
           by,
           frame_path: selectedFramePath,
           ...(req.within !== undefined ? { within: req.within } : {}),
           explicitFramePath: framePath !== undefined,
         });
-        if (match.error) {
-          if (match.error.code === 'STALE_REF') {
+        if (rawMatch.error) {
+          if (rawMatch.error.code === 'STALE_REF') {
             // A by.ref/within pointing at an old frame is immediately stale; do not retry against another frame.
             throw new AutomationError('STALE_REF', 'ref 不属于当前有效静止帧', {
-              details: { reason: match.error.reason },
+              details: { reason: rawMatch.error.reason },
             });
           }
-          if (match.error.code === 'INVALID_ARGUMENT') argInvalid('定位器参数非法', '/by');
-          throw new AutomationError(match.error.code, '当前快照无法执行该查询', {
-            details: { reason: match.error.reason },
+          if (rawMatch.error.code === 'INVALID_ARGUMENT') argInvalid('定位器参数非法', '/by');
+          throw new AutomationError(rawMatch.error.code, '当前快照无法执行该查询', {
+            details: { reason: rawMatch.error.reason },
           });
         }
-        if (runtime.gate.currentStatic() !== frame) {
+        // 实时可执行帧只为连续稳定元素签发 ref；新出现/内容变化的元素暂未
+        // 入 ref 表，查询不能返回不可回放的临时 ref，只观察已签发项。
+        const backedMatches = rawMatch.matches.filter(
+          (ctx) => frame.refByNodeId.get(ctx.node.node_id) === ctx.ref,
+        );
+        const match =
+          backedMatches.length === rawMatch.matches.length
+            ? rawMatch
+            : { matches: backedMatches, total: backedMatches.length };
+        if (!runtime.gate.isExecutableFrameCurrent(frame)) {
           if (by.type === 'ref' || req.within !== undefined) {
             throw new AutomationError('STALE_REF', '查询提交前静止帧已失效', {
               details: { reason: 'frame_invalidated_before_commit' },
@@ -722,7 +720,7 @@ export class ObservationService {
         }
         let frame: StaticFrameRecord;
         try {
-          frame = await this.core.waitCurrentStatic(runtime, deadline - now, signal);
+          frame = await this.core.waitExecutableFrame(runtime, deadline - now, signal);
         } catch (error) {
           if (
             isAutomationError(error) &&
@@ -740,7 +738,7 @@ export class ObservationService {
           throw error;
         }
         attempts += 1;
-        if (runtime.gate.currentStatic() !== frame) {
+        if (!runtime.gate.isExecutableFrameCurrent(frame)) {
           if (this.core.clock.mono_now_ms() >= deadline && lastFrame !== null) continue;
           await runtime.gate.waitForChange(
             runtime.gate.version(),
@@ -758,7 +756,11 @@ export class ObservationService {
           ...(req.role !== undefined ? { role: req.role } : {}),
           ...(req.actionable_only === true ? { actionable_only: true } : {}),
           ...(req.include_hidden === true ? { include_hidden: true } : {}),
-          ...(framePath !== undefined && framePath.length > 0 ? { frame_path: framePath } : {}),
+          // 读取始终绑定有效 frame 上下文：显式 frame_path 优先，其次沿用
+          // switch_context 记录的当前 frame。此前仅在显式传入时过滤，切换
+          // 到 iframe 后无参数查找仍会混入外层元素，并使返回的 frame_path
+          // 与实际检索范围不一致。
+          frame_path: selectedFramePath,
         });
         lastFrame = frame;
         lastPath = [...selectedFramePath];
@@ -939,10 +941,12 @@ export class ObservationService {
       const staleFrame: StaticFrameRecord = frame;
       const live = !stale && runtime.gate.currentStatic() === staleFrame;
       const framePath: FramePath = explicitPath && explicitPath.length > 0 ? explicitPath : ['main'];
-      const framePathKey = framePath.join('\u0000');
+      const framePathKey = framePath.length === 1 ? (framePath[0] ?? '') : framePath.join('\u0000');
       const indices: number[] = [];
       for (let i = 0; i < staleFrame.nodes.length; i += 1) {
-        if (staleFrame.nodes[i]!.frame_path.join('\u0000') === framePathKey) indices.push(i);
+        const nodePath = staleFrame.nodes[i]!.frame_path;
+        const nodePathKey = nodePath.length === 1 ? (nodePath[0] ?? '') : nodePath.join('\u0000');
+        if (nodePathKey === framePathKey) indices.push(i);
       }
       // 只在确实需要图片字节时读产物：缩略图缓存命中（同一静止帧高频刷新）
       // 直接复用已编码 thumb，跳过整张安全图的磁盘读取，否则 5 fps 刷新会被
@@ -1040,9 +1044,13 @@ export class ObservationService {
           sensitive: safe.sensitive,
         });
       };
-      const selectedIndices = [...indices]
-        .sort((left, right) => priorityOf(left) - priorityOf(right) || left - right)
-        .slice(0, maxElements);
+      // 预览元素排序与状态摘要同理：为每个候选只计算一次展示优先级，
+      // 避免同一节点的安全树读取和标签归一化在比较器中重复执行。
+      const selectedIndices = indices
+        .map((index) => ({ index, priority: priorityOf(index) }))
+        .sort((left, right) => left.priority - right.priority || left.index - right.index)
+        .slice(0, maxElements)
+        .map((entry) => entry.index);
       const elements = selectedIndices.map((index) => {
         const node = staleFrame.nodes[index]!;
         const safe = staleFrame.safeTree.nodes[index]!;
@@ -1150,7 +1158,7 @@ export class ObservationService {
         attempts += 1;
         let frame: StaticFrameRecord;
         try {
-          frame = await this.core.waitCurrentStatic(runtime, remaining, signal);
+          frame = await this.core.waitExecutableFrame(runtime, remaining, signal);
         } catch (error) {
           if (
             isAutoErr(error) &&
@@ -1167,7 +1175,7 @@ export class ObservationService {
           capabilities: runtime.capabilities,
           resolver: this.core.resolver,
         });
-        if (runtime.gate.currentStatic() !== frame || runtime.gate.phase() !== 'valid') {
+        if (!runtime.gate.isExecutableFrameCurrent(frame)) {
           if (this.core.clock.mono_now_ms() < deadline) continue;
           throw new AutomationError('FRAME_STALE', '断言评估期间静止帧失效', {
             retryable: true,

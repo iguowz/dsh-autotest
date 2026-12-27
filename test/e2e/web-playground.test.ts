@@ -6,6 +6,7 @@ import { validateConfig } from '../../src/config/validate-config.js';
 import { BUILTIN_WEB_TEMPLATES, buildBuiltinWebTemplateDsl } from '../../src/core/builtin-case-templates.js';
 import { createLocalRuntime } from '../../src/startup/local-runtime.js';
 import { createWebPlaygroundServer } from '../../src/transports/cli/web-playground.js';
+import { decodeImage } from '../../src/core/image-codec.js';
 
 const enabled = process.env.DSH_AUTO_E2E === '1';
 
@@ -58,6 +59,122 @@ describe.skipIf(!enabled)('browser DSL cases against the offline playground (rea
         expect(result.evidence.complete).toBe(true);
         expect(result.evidence.artifact_count).toBeGreaterThan(0);
       }
+
+      // Web 目标与 Android 共用同一套证据叠加：操作前截图记录真实点击/滑动
+      // 几何，动作后稳定等待超时仍从实时安全帧补齐 after 截图。
+      const overlayCase = await runtime.engine.cases.run(
+        'e2e',
+        {
+          case: {
+            dsl_version: 1,
+            name: '浏览器证据点击与滑动叠加',
+            target: web!.target_id,
+            timeout_ms: 60_000,
+            evidence: { screenshots: 'each_step', structures: 'each_step', metrics: false },
+            steps: [
+              {
+                id: 'open',
+                action: 'navigate',
+                url: new URL('/catalog', playground.url).toString(),
+                wait: { stable: true, quiet_ms: 200, timeout_ms: 10_000 },
+              },
+              { id: 'ready', action: 'wait_stable', quiet_ms: 200, timeout_ms: 8_000 },
+              {
+                id: 'click-fav',
+                action: 'click',
+                by: { type: 'test_id', value: 'fav-alpha' },
+                wait: { stable: true, quiet_ms: 200, timeout_ms: 8_000 },
+              },
+              {
+                id: 'swipe-left',
+                action: 'swipe',
+                from: { x: 640, y: 360 },
+                to: { x: 320, y: 360 },
+                duration_ms: 200,
+                // 不改变页面且静默窗口远大于超时：动作成功但无新静止帧，
+                // 用于验证浏览器通道同样能从实时帧补齐 after 证据。
+                wait: { stable: true, quiet_ms: 5000, timeout_ms: 800 },
+              },
+            ],
+          },
+        },
+        signal,
+      );
+      expect(
+        overlayCase.status,
+        JSON.stringify({
+          error: overlayCase.error?.message,
+          failed_step: overlayCase.failed_step,
+          steps: overlayCase.steps.map((step) => ({
+            index: step.index,
+            id: step.id,
+            status: step.status,
+            error: step.error,
+            post_wait: step.post_wait,
+          })),
+        }),
+      ).toBe('passed');
+      expect(overlayCase.failed_step).toBeNull();
+      const clickOverlay = overlayCase.steps[2]!.action_overlay;
+      const swipeOverlay = overlayCase.steps[3]!.action_overlay;
+      expect(clickOverlay).toMatchObject({
+        schema_version: 1,
+        action: 'click',
+        coordinate_space: 'image_px',
+      });
+      expect(swipeOverlay).toMatchObject({
+        schema_version: 1,
+        action: 'swipe',
+        coordinate_space: 'image_px',
+        swipe: { duration_ms: 200 },
+      });
+      expect(clickOverlay?.click).toBeDefined();
+      expect(clickOverlay!.click!.x).toBeGreaterThan(0);
+      expect(clickOverlay!.click!.x).toBeLessThan(clickOverlay!.image_width);
+      expect(clickOverlay!.click!.y).toBeGreaterThan(0);
+      expect(clickOverlay!.click!.y).toBeLessThan(clickOverlay!.image_height);
+      // Web 捕获空间为 1280×720；验证滑动几何按比例映射到实际截图（含 DPR 缩放）。
+      expect(swipeOverlay!.swipe!.from.x / swipeOverlay!.image_width).toBeCloseTo(0.5, 2);
+      expect(swipeOverlay!.swipe!.from.y / swipeOverlay!.image_height).toBeCloseTo(0.5, 2);
+      expect(swipeOverlay!.swipe!.to.x / swipeOverlay!.image_width).toBeCloseTo(0.25, 2);
+      expect(swipeOverlay!.swipe!.to.y / swipeOverlay!.image_height).toBeCloseTo(0.5, 2);
+      expect(overlayCase.steps[3]!.status).toBe('passed');
+
+      const overlayEvidence = await runtime.engine.evidence.getEvidence(
+        'e2e',
+        { case_id: overlayCase.case_id, limit: 200 },
+        signal,
+      );
+      const timeline = overlayEvidence.timeline ?? [];
+      const clickBefore = timeline.find(
+        (item) => item.kind === 'image' && item.step === 3 && item.phase === 'before',
+      );
+      const swipeBefore = timeline.find(
+        (item) => item.kind === 'image' && item.step === 4 && item.phase === 'before',
+      );
+      const swipeAfter = timeline.find(
+        (item) => item.kind === 'image' && item.step === 4 && item.phase === 'after',
+      );
+      expect(clickBefore?.action_overlay).toEqual(clickOverlay);
+      expect(swipeBefore?.action_overlay).toEqual(swipeOverlay);
+      expect(swipeAfter).toBeDefined();
+      expect(swipeAfter?.action_overlay).toBeUndefined();
+      const read = await runtime.engine.core.artifacts.readCase(overlayCase.case_id);
+      const manifestPaths = read.manifest.files.map((file) => file.path);
+      expect(manifestPaths).toContain('steps/003_before.jpg');
+      expect(manifestPaths).toContain('steps/003_after.jpg');
+      expect(manifestPaths).toContain('steps/004_before.jpg');
+      expect(manifestPaths).toContain('steps/004_after.jpg');
+      expect(manifestPaths).toContain('trees/004.after.safe.json');
+      const clickArtifact = overlayEvidence.artifacts.items.find(
+        (item) => item.path === clickBefore!.artifact_path,
+      );
+      const jpeg = await runtime.engine.core.artifacts.read(clickArtifact!.uri, {
+        max_bytes: 16 * 1024 * 1024,
+      });
+      const decoded = decodeImage(jpeg.bytes, { maxPixels: 4_000_000 });
+      expect(decoded.width).toBe(clickOverlay!.image_width);
+      expect(decoded.height).toBe(clickOverlay!.image_height);
 
       // 输入秘密（Ada / final note / Beta）不得出现在任何证据文件中；文本回显只保留 [REDACTED]。
       const files = await collectFiles(evidenceRoot);

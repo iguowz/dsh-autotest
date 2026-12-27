@@ -439,6 +439,10 @@ const zh: LocaleDict = {
   'auto.reports.timelineStepTitle': '执行步骤 {step} · {action}',
   'auto.reports.timelineStepGroup': '步骤 {step}',
   'auto.reports.timelineStepFlow': '执行前截图 → 执行步骤 → 执行后截图',
+  'auto.reports.overlayClick': '点击位置：({x}, {y})',
+  'auto.reports.overlayCount': ' · ×{count}',
+  'auto.reports.overlaySwipe': '滑动路径：({fromX}, {fromY}) → ({toX}, {toY})',
+  'auto.reports.overlayDuration': ' · {duration} ms',
   'auto.reports.timelineRunFiles': '运行级附件',
   'auto.reports.timelineEmpty': '这次执行没有可展示的时间线记录',
   'auto.reports.timelineShown': '显示 {shown} / {total} 条',
@@ -1358,6 +1362,10 @@ const en: LocaleDict = {
   'auto.reports.timelineStepTitle': 'Execution step {step} · {action}',
   'auto.reports.timelineStepGroup': 'Step {step}',
   'auto.reports.timelineStepFlow': 'Before screenshot → Execute step → After screenshot',
+  'auto.reports.overlayClick': 'Tap position: ({x}, {y})',
+  'auto.reports.overlayCount': ' · ×{count}',
+  'auto.reports.overlaySwipe': 'Swipe path: ({fromX}, {fromY}) → ({toX}, {toY})',
+  'auto.reports.overlayDuration': ' · {duration} ms',
   'auto.reports.timelineRunFiles': 'Run-level attachments',
   'auto.reports.timelineEmpty': 'No timeline entries for this run',
   'auto.reports.timelineShown': 'Showing {shown} / {total}',
@@ -2274,6 +2282,26 @@ interface EvidenceArtifactItem {
   stale?: boolean;
   step?: number;
   phase?: string;
+  action_overlay?: ActionOverlay;
+}
+
+interface ActionOverlayPoint {
+  x: number;
+  y: number;
+}
+
+interface ActionOverlay {
+  schema_version: 1;
+  action: 'click' | 'swipe';
+  coordinate_space: 'image_px';
+  image_width: number;
+  image_height: number;
+  click?: ActionOverlayPoint & { count?: number };
+  swipe?: {
+    from: ActionOverlayPoint;
+    to: ActionOverlayPoint;
+    duration_ms?: number;
+  };
 }
 
 interface EvidenceTimelineItem {
@@ -2288,6 +2316,7 @@ interface EvidenceTimelineItem {
   artifact_path: string | null;
   media_type: string | null;
   bytes: number | null;
+  action_overlay?: ActionOverlay;
 }
 
 interface EvidenceView {
@@ -2325,6 +2354,7 @@ interface EvidenceView {
     metrics?: unknown;
     post_wait?: Record<string, unknown>;
     memory?: Record<string, unknown>;
+    action_overlay?: ActionOverlay;
   }>;
   finish_reason?: string;
   duration_ms?: number;
@@ -3705,7 +3735,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [evidenceError, setEvidenceError] = useState<SafeError | null>(null);
   const [artifactView, setArtifactView] = useState<ArtifactViewState | null>(null);
   const [artifactLoading, setArtifactLoading] = useState(false);
-  const [zoomed, setZoomed] = useState<{ src: string; alt: string } | null>(null);
+  const [zoomed, setZoomed] = useState<{
+    src: string;
+    alt: string;
+    overlay?: ActionOverlay;
+  } | null>(null);
   const [concurrency, setConcurrency] = useState<number>(4);
   // 工作台持久化数据 UI 状态：元素记忆、用例库、远程连接与调试检查。
   const [memoryTargetId, setMemoryTargetId] = useState('');
@@ -10561,6 +10595,170 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     void openArtifactPath(path, mime);
   };
 
+  /**
+   * 在操作前截图上按图片像素空间绘制点击标记或滑动箭头。坐标已由服务端
+   * 从 capture_px 映射到截图尺寸，前端只负责绘制，不重新解释设备坐标。
+   */
+  const renderActionOverlay = (overlay: ActionOverlay): unknown => {
+    const width = overlay.image_width;
+    const height = overlay.image_height;
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+      return null;
+    }
+    const unit = Math.min(width, height);
+    const stroke = Math.max(1.5, unit * 0.007);
+    if (overlay.action === 'click' && overlay.click !== undefined) {
+      const radius = Math.max(9, unit * 0.022);
+      const count = overlay.click.count ?? 1;
+      return (
+        <svg
+          className="at-actionOverlay"
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx={overlay.click.x}
+            cy={overlay.click.y}
+            r={radius * (count > 1 ? 2.05 : 1.65)}
+            fill="#f97316"
+            opacity="0.22"
+          />
+          <circle
+            cx={overlay.click.x}
+            cy={overlay.click.y}
+            r={radius}
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={stroke * 2.3}
+            opacity="0.95"
+          />
+          <circle
+            cx={overlay.click.x}
+            cy={overlay.click.y}
+            r={radius}
+            fill="none"
+            stroke="#f97316"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={overlay.click.x}
+            cy={overlay.click.y}
+            r={radius * 0.26}
+            fill="#f97316"
+            stroke="#ffffff"
+            strokeWidth={stroke * 0.8}
+          />
+        </svg>
+      );
+    }
+    if (overlay.action !== 'swipe' || overlay.swipe === undefined) return null;
+    const { from, to } = overlay.swipe;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const startRadius = Math.max(5, unit * 0.012);
+    if (length < 0.001) {
+      // 起点与终点重合时路径退化为一个点，仍绘制起止标记而不是除以零。
+      return (
+        <svg
+          className="at-actionOverlay"
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx={from.x}
+            cy={from.y}
+            r={startRadius}
+            fill="#f97316"
+            stroke="#ffffff"
+            strokeWidth={stroke * 0.8}
+          />
+        </svg>
+      );
+    }
+    const ux = dx / length;
+    const uy = dy / length;
+    const arrow = Math.min(Math.max(14, unit * 0.04), length * 0.55);
+    const shaftEndX = to.x - ux * arrow * 0.72;
+    const shaftEndY = to.y - uy * arrow * 0.72;
+    const baseX = to.x - ux * arrow;
+    const baseY = to.y - uy * arrow;
+    const halfWidth = arrow * 0.52;
+    const arrowPoints = [
+      `${to.x},${to.y}`,
+      `${baseX - uy * halfWidth},${baseY + ux * halfWidth}`,
+      `${baseX + uy * halfWidth},${baseY - ux * halfWidth}`,
+    ].join(' ');
+    return (
+      <svg
+        className="at-actionOverlay"
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <line
+          x1={from.x}
+          y1={from.y}
+          x2={shaftEndX}
+          y2={shaftEndY}
+          stroke="#ffffff"
+          strokeWidth={stroke * 2.5}
+          strokeLinecap="round"
+          opacity="0.88"
+        />
+        <line
+          x1={from.x}
+          y1={from.y}
+          x2={shaftEndX}
+          y2={shaftEndY}
+          stroke="#f97316"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+        />
+        <circle
+          cx={from.x}
+          cy={from.y}
+          r={startRadius}
+          fill="#f97316"
+          stroke="#ffffff"
+          strokeWidth={stroke * 0.8}
+        />
+        <polygon
+          points={arrowPoints}
+          fill="#f97316"
+          stroke="#ffffff"
+          strokeWidth={stroke * 0.75}
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  };
+
+  const actionOverlayCaption = (overlay: ActionOverlay): string => {
+    if (overlay.action === 'click' && overlay.click !== undefined) {
+      const count = overlay.click.count ?? 1;
+      const base = t('auto.reports.overlayClick', {
+        x: Math.round(overlay.click.x),
+        y: Math.round(overlay.click.y),
+      });
+      return count > 1 ? base + t('auto.reports.overlayCount', { count }) : base;
+    }
+    if (overlay.action === 'swipe' && overlay.swipe !== undefined) {
+      const base = t('auto.reports.overlaySwipe', {
+        fromX: Math.round(overlay.swipe.from.x),
+        fromY: Math.round(overlay.swipe.from.y),
+        toX: Math.round(overlay.swipe.to.x),
+        toY: Math.round(overlay.swipe.to.y),
+      });
+      return typeof overlay.swipe.duration_ms === 'number'
+        ? base + t('auto.reports.overlayDuration', { duration: overlay.swipe.duration_ms })
+        : base;
+    }
+    return '';
+  };
+
   const renderEvidenceTimeline = (view: EvidenceView): unknown => {
     const timeline = view.timeline ?? [];
     const imageCount = timeline.filter((item) => item.kind === 'image').length;
@@ -10571,6 +10769,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const selectedStep =
       selectedEntry?.step !== null && selectedEntry?.step !== undefined
         ? view.steps?.find((step) => step.index === selectedEntry.step)
+        : undefined;
+    // 只有当前时间线选中的正是已加载的操作前截图时才叠加，避免异步读取
+    // 尚未完成时把上一张截图的点击/滑动坐标画到新截图上。
+    const selectedOverlay =
+      selectedEntry !== null &&
+      selectedEntry.kind === 'image' &&
+      selectedEntry.phase === 'before' &&
+      selectedEntry.artifact_path !== null &&
+      selectedEntry.artifact_path === artifactView?.path
+        ? selectedEntry.action_overlay
         : undefined;
     const timelineTitle = (item: EvidenceTimelineItem): string => {
       if (item.kind === 'image') {
@@ -10757,18 +10965,29 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     )}
                   </div>
                   {artifactView.kind === 'image' && artifactView.data && (
-                    <img
-                      className="at-artifactImage"
-                      src={`data:${artifactView.mime};base64,${artifactView.data}`}
-                      alt={artifactView.path}
-                      decoding="async"
-                      onClick={() =>
-                        setZoomed({
-                          src: `data:${artifactView.mime};base64,${artifactView.data ?? ''}`,
-                          alt: artifactView.path,
-                        })
-                      }
-                    />
+                    <>
+                      <div className="at-evidenceImageStage">
+                        <img
+                          className="at-artifactImage"
+                          src={`data:${artifactView.mime};base64,${artifactView.data}`}
+                          alt={artifactView.path}
+                          decoding="async"
+                          onClick={() =>
+                            setZoomed({
+                              src: `data:${artifactView.mime};base64,${artifactView.data ?? ''}`,
+                              alt: artifactView.path,
+                              ...(selectedOverlay !== undefined ? { overlay: selectedOverlay } : {}),
+                            })
+                          }
+                        />
+                        {selectedOverlay !== undefined && renderActionOverlay(selectedOverlay)}
+                      </div>
+                      {selectedOverlay !== undefined && (
+                        <div className="at-actionOverlayLegend" data-testid="autotest-action-overlay">
+                          {actionOverlayCaption(selectedOverlay)}
+                        </div>
+                      )}
+                    </>
                   )}
                   {artifactView.kind === 'text' && (
                     <>
@@ -13585,7 +13804,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             className="at-lightboxScroll"
             onClick={(event: { stopPropagation: () => void }) => event.stopPropagation()}
           >
-            <img className="at-lightboxImg" src={zoomed.src} alt={zoomed.alt} decoding="async" />
+            <div className="at-lightboxStage">
+              <img className="at-lightboxImg" src={zoomed.src} alt={zoomed.alt} decoding="async" />
+              {zoomed.overlay !== undefined && renderActionOverlay(zoomed.overlay)}
+            </div>
           </div>
         </div>
       )}
@@ -13920,6 +14142,10 @@ const AUTOTEST_CSS = `
 .at-artifactView.at-artifactLoading { display:flex; align-items:center; gap:7px; color:var(--dsw-alias-label-secondary); font-size:12px; }
 .at-artifactHead { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:6px; }
 .at-artifactImage { display:block; max-width:100%; height:auto; border-radius:6px; cursor:zoom-in; }
+.at-evidenceImageStage { position:relative; display:block; width:fit-content; max-width:100%; margin:0 auto; line-height:0; }
+.at-evidenceImageStage .at-artifactImage { display:block; max-width:100%; height:auto; margin:0; }
+.at-actionOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+.at-actionOverlayLegend { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:6px; font-size:11px; color:var(--dsw-alias-label-secondary); text-align:center; }
 .at-pre { margin:6px 0 0; padding:8px; border-radius:7px; background:var(--dsw-alias-bg-base); border:1px solid var(--at-border); max-height:300px; overflow:auto; font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .at-body.isFocus { grid-template-columns:188px minmax(0,1fr); }
 .at-right.isDrawer { position:fixed; z-index:1500; top:84px; right:16px; bottom:16px; width:min(352px,92vw); overflow:auto; padding:10px; border:1px solid var(--at-border-strong); border-radius:14px; background:var(--dsw-alias-bg-base); box-shadow:0 24px 64px rgba(2,6,23,.32); }
@@ -13976,6 +14202,7 @@ const AUTOTEST_CSS = `
 .at-timelinePath { font-family:ui-monospace,monospace; font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
 .at-timelineViewer { position:sticky; top:10px; display:flex; flex-direction:column; gap:8px; min-height:300px; min-width:0; }
 .at-evidenceArtifactView { margin-top:0; max-height:72vh; overflow:auto; }
+.at-evidenceArtifactView .at-evidenceImageStage { max-width:100%; }
 .at-evidenceArtifactView .at-artifactImage { max-height:66vh; width:auto; max-width:100%; margin:0 auto; }
 .at-evidenceStepDetail { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .at-evidenceOverview { display:flex; flex-direction:column; gap:4px; }
@@ -14042,6 +14269,7 @@ const AUTOTEST_CSS = `
 .at-lightbox { position:fixed; inset:0; z-index:2100; background:rgba(2,6,23,.82); display:flex; align-items:center; justify-content:center; padding:28px; }
 .at-lightboxClose { position:absolute; top:16px; right:18px; width:36px; height:36px; border-radius:50%; border:1px solid rgba(255,255,255,.4); background:rgba(0,0,0,.45); color:#fff; font-size:22px; cursor:pointer; z-index:1; }
 .at-lightboxScroll { max-width:94vw; max-height:92vh; overflow:auto; border-radius:8px; background:#0b1220; }
+.at-lightboxStage { position:relative; display:inline-block; line-height:0; max-width:none; }
 .at-lightboxImg { display:block; max-width:none; max-height:none; }
 .at-toast { position:fixed; right:20px; bottom:20px; z-index:2200; display:flex; align-items:center; gap:10px; max-width:min(480px,90vw); border:1px solid color-mix(in srgb, var(--at-blue) 30%, var(--at-border)); background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); border-radius:10px; padding:9px 12px; box-shadow:0 12px 30px rgba(15,23,42,.18); font-size:12px; line-height:1.45; }
 .at-toastError { border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--at-border)); }

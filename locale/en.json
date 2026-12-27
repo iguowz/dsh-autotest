@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "DSH AutoTest",
-    "description": "Host-driven UI automation across Android ADB, Playwright web, and Android WebView CDP with controlled writes, deterministic assertions, case execution, and verifiable redacted evidence."
+    "description": "Multi-channel UI automation for DSH 0.4, uniting Android (ADB / uiautodev / uiautomator2), iOS (Appium / WDA / uiautodev), HarmonyOS, Playwright web, and WebView CDP with live previews, element lookup and memory, controlled writes, linear DSL cases, and verifiable redacted evidence. After enabling, open AutoTest in the left sidebar (or switch to the AutoTest view in a conversation) to use the workbench; DSH agents call native auto_* tools directly, and external clients connect via MCP or CLI. Writes require a lease and follow safety policy; external dependencies such as ADB, browsers, and Appium/WDA are only inspected by auto_doctor and are installed or started after explicit user authorization.",
+    "detail": "plugin-detail/DETAIL.md"
   }
 }

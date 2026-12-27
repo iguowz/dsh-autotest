@@ -406,4 +406,30 @@ describe('evidence timeline projection', () => {
       'artifact:report.json',
     ]);
   });
+
+  it('projects a before-shot action overlay without copying it to other entries', () => {
+    const overlay = {
+      schema_version: 1 as const,
+      action: 'swipe' as const,
+      coordinate_space: 'image_px' as const,
+      image_width: 64,
+      image_height: 96,
+      swipe: { from: { x: 1, y: 2 }, to: { x: 9, y: 10 }, duration_ms: 100 },
+    };
+    const timeline = buildEvidenceTimeline({
+      started_at_ms: 1_000,
+      finished_at_ms: 2_000,
+      steps: [stepResult(1, { action: 'swipe', started_at_ms: 1_000, finished_at_ms: 1_500 })],
+      files: [
+        { ...imageFile('steps/001_before.jpg', 1, 'before'), action_overlay: overlay },
+        imageFile('steps/001_after.jpg', 1, 'after'),
+      ],
+    });
+    expect(timeline.find((item) => item.id === 'artifact:steps/001_before.jpg')?.action_overlay).toEqual(
+      overlay,
+    );
+    expect(timeline.find((item) => item.id === 'artifact:steps/001_after.jpg')).not.toHaveProperty(
+      'action_overlay',
+    );
+  });
 });

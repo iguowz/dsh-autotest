@@ -87,7 +87,60 @@ function bindingFor(frame: StaticFrameRecord, ref: string): RefBinding {
 }
 
 function pathKey(path: FramePath): string {
-  return path.join('\u0000');
+  // 顶层路径占绝大多数，避免为单元素路径分配数组 join 结果。
+  return path.length === 1 ? (path[0] ?? '') : path.join('\u0000');
+}
+
+/**
+ * 精确定位器的惰性倒排索引。元素记忆提示、显式 by 与步骤重试会反复按
+ * resource/dom id、test_id、accessibility_id 查询同一静止帧；此前每次都
+ * 扫描整棵树，50 条记忆 × 2000 节点会产生十万次无关比较。索引以帧对象为
+ * 弱引用键，随静止帧回收，不持有历史页面；同一字段重复命中时保持原始顺序。
+ */
+interface ExactLocatorIndex {
+  id: Map<string, number[]>;
+  test_id: Map<string, number[]>;
+  accessibility_id: Map<string, number[]>;
+}
+
+const exactLocatorIndexes = new WeakMap<StaticFrameRecord, ExactLocatorIndex>();
+
+function pushIndex(map: Map<string, number[]>, value: string | undefined, index: number): void {
+  if (typeof value !== 'string' || value.length === 0) return;
+  const indices = map.get(value);
+  if (indices === undefined) map.set(value, [index]);
+  else indices.push(index);
+}
+
+function exactLocatorIndexFor(frame: StaticFrameRecord): ExactLocatorIndex {
+  const cached = exactLocatorIndexes.get(frame);
+  if (cached !== undefined) return cached;
+  const index: ExactLocatorIndex = {
+    id: new Map(),
+    test_id: new Map(),
+    accessibility_id: new Map(),
+  };
+  for (let position = 0; position < frame.nodes.length; position += 1) {
+    const node = frame.nodes[position]!;
+    pushIndex(index.id, node.resource_id, position);
+    // resource_id 与 dom_id 相同只需记录一次，避免 id 查询返回重复匹配。
+    if (node.dom_id !== node.resource_id) pushIndex(index.id, node.dom_id, position);
+    pushIndex(index.test_id, node.test_id, position);
+    pushIndex(index.accessibility_id, node.accessibility_id, position);
+  }
+  exactLocatorIndexes.set(frame, index);
+  return index;
+}
+
+/**
+ * 通过已有的 ref 映射定位节点下标，避免在记忆解析与提示标注中线性查找
+ * 整棵元素树；手工构造的测试帧若缺索引则回退到 findIndex，保持兼容。
+ */
+export function nodeIndexInFrame(frame: StaticFrameRecord, nodeId: string): number {
+  const ref = frame.refByNodeId.get(nodeId);
+  const index = ref === undefined ? undefined : frame.indexByRef.get(ref);
+  if (index !== undefined && frame.nodes[index]?.node_id === nodeId) return index;
+  return frame.nodes.findIndex((node) => node.node_id === nodeId);
 }
 
 function matchesSimpleCss(node: SnapshotNode, selector: string): boolean {
@@ -208,13 +261,21 @@ export class ElementResolver {
       return { matches: [ctx], total: 1 };
     }
     const matches: MatchContext[] = [];
-    for (let index = 0; index < frame.nodes.length; index += 1) {
+    const expectedPath = pathKey(framePath);
+    const consider = (index: number): void => {
       const node = frame.nodes[index]!;
-      if (pathKey(node.frame_path) !== pathKey(framePath)) continue;
-      if (withinNode && !this.isDescendant(frame, index, withinNode.index)) continue;
+      if (!node || pathKey(node.frame_path) !== expectedPath) return;
+      if (withinNode && !this.isDescendant(frame, index, withinNode.index)) return;
       const ctx = this.contextAt(frame, index);
       if (this.nodeMatches(ctx, by)) matches.push(ctx);
+    };
+    if (by.type === 'id' || by.type === 'test_id' || by.type === 'accessibility_id') {
+      const indexed = exactLocatorIndexFor(frame)[by.type];
+      const indices = indexed.get(by.value);
+      if (indices !== undefined) for (const index of indices) consider(index);
+      return { matches, total: matches.length };
     }
+    for (let index = 0; index < frame.nodes.length; index += 1) consider(index);
     return { matches, total: matches.length };
   }
 

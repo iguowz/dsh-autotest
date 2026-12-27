@@ -1,6 +1,6 @@
 import type { ResolvedConfig } from '../../contracts/config.js';
 import { AutomationError } from '../../contracts/errors.js';
-import type { LocalAIProviderStatus, SafeFrameView } from '../../contracts/types.js';
+import type { LocalAIProviderStatus } from '../../contracts/types.js';
 import type { HostPorts } from '../../ports/core.js';
 import type {
   LocalAIPort,

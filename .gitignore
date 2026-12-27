@@ -26,7 +26,7 @@ desktop.ini
 .idea/
 .vscode/
 
-# Copyleft 或外部工具的源码/二进制/缓存绝不提交；仅审计声明与自有接口代码入库
+# Copyleft
 /copyleft/
 /third_party/
 /vendor/
@@ -67,6 +67,11 @@ Podfile.lock
 # 本地文档按用户要求不纳入版本控制
 *.md
 /docs/
+
+# 随包发布的 DSH 插件详情页资源（运行时 Markdown 与插图）
+!plugin-detail/
+!plugin-detail/DETAIL.md
+!plugin-detail/DETAIL.zh.md
 
 # 许可证审计声明仅本地保留，不纳入版本控制或 npm 包
 /LICENSE_AUDIT.md

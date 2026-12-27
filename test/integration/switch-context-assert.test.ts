@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestHarness, settle, type Harness } from '../support/engine-harness.js';
+import { createTestHarness, settle, waitUntil, type Harness } from '../support/engine-harness.js';
 import type { RawNode } from '../../src/contracts/raw.js';
 import type { CaseResult } from '../../src/contracts/types.js';
 
@@ -150,6 +150,73 @@ describe('switch_context assertion frame coherence', () => {
         'passed',
         'passed',
         'passed',
+      ]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('keeps deterministic element lookup inside the switched frame and honors an explicit override', async () => {
+    const h = await createTestHarness({
+      adapter: {
+        kind: 'web',
+        transport: 'playwright',
+        capabilities: [
+          'screenshot',
+          'ui_tree',
+          'input',
+          'gesture',
+          'text_input',
+          'set_text',
+          'key_events',
+          'frame_tree',
+          'url',
+          'with_origin',
+          'coordinate_transform',
+        ],
+        screen: { url: 'https://example.com/page', nodes: NODES },
+      },
+    });
+    try {
+      const signal = new AbortController().signal;
+      const targetId = 'web-fake-1';
+      await h.engine.sessions.attach('p1', { target_id: targetId }, signal);
+      const runtime = h.engine.core.runtimes.get(targetId)!;
+      await waitUntil(() => runtime.gate.currentStatic() !== null, h.clock, 100, 80);
+      const lease = await h.engine.leases.lease(
+        'p1',
+        { action: 'acquire', target_id: targetId, ttl_ms: 600_000 },
+        signal,
+      );
+      await h.engine.interaction.act(
+        'p1',
+        {
+          target_id: targetId,
+          lease_id: String(lease.lease_id),
+          cmd_id: 'ctx-switch-001',
+          action: 'switch_context',
+          params: { frame_path: ['main', 'iframe-0'] },
+          wait: { stable: false },
+        },
+        signal,
+      );
+
+      const inner = await h.engine.observation.findElements('p1', { target_id: targetId }, signal);
+      expect(inner.frame_path).toEqual(['main', 'iframe-0']);
+      expect(inner.total).toBe(1);
+      expect(inner.elements).toEqual([
+        expect.objectContaining({ name: '内层按钮', selector: { type: 'id', value: 'inner-btn' } }),
+      ]);
+
+      const outer = await h.engine.observation.findElements(
+        'p1',
+        { target_id: targetId, frame_path: ['main'] },
+        signal,
+      );
+      expect(outer.frame_path).toEqual(['main']);
+      expect(outer.total).toBe(1);
+      expect(outer.elements).toEqual([
+        expect.objectContaining({ name: '外层按钮', selector: { type: 'id', value: 'outer-btn' } }),
       ]);
     } finally {
       await h.close();

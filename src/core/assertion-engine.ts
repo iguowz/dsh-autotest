@@ -34,13 +34,6 @@ function normalizeValue(value: string): string {
   return normalizeText(value);
 }
 
-function compareText(left: string, right: string, caseSensitive: boolean): string {
-  const a = normalizeValue(left);
-  const b = normalizeValue(right);
-  if (caseSensitive) return a === b ? 'eq' : 'neq';
-  return a.toLocaleLowerCase('und') === b.toLocaleLowerCase('und') ? 'eq' : 'neq';
-}
-
 function expectedDigest(expected: string | number, caseSensitive: boolean): string {
   const normalized = typeof expected === 'string' ? normalizeValue(expected) : String(expected);
   return sha256(caseSensitive ? normalized : normalized.toLocaleLowerCase('und'));

@@ -276,6 +276,14 @@ class CompiledRuntimeSafety {
   allowedAndroidPackages(): string[] {
     return [...this.android.whitelist].filter((pkg) => !this.android.blacklist.has(pkg));
   }
+
+  /**
+   * Whitelisted iOS bundle identifiers that are not shadowed by the blacklist。
+   * Appium 发现阶段可能拿不到前台 bundle，无显式选择器时用唯一允许项做默认绑定。
+   */
+  allowedIosPackages(): string[] {
+    return [...this.ios.whitelist].filter((pkg) => !this.ios.blacklist.has(pkg));
+  }
 }
 
 const REGISTRY = new WeakMap<ResolvedConfig, CompiledRuntimeSafety>();

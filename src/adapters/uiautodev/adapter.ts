@@ -60,6 +60,12 @@ const UIAUTODEV_CAPABILITIES: readonly CapabilityName[] = [
 
 const SUPPORTED_KEY_NAMES = new Set(['enter', 'delete', 'tab', 'escape', 'volume_up', 'volume_down']);
 const VALID_PACKAGE = /^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$/;
+/** uiautodev 1.26+ 占用设备前必须设置的匿名会话昵称。 */
+const UIAUTODEV_NICKNAME = 'dsh-autotest';
+/** presence 会话到期前预留的续期窗口，避免长用例在采集/动作中途失效。 */
+const PRESENCE_RENEW_MARGIN_MS = 30_000;
+/** 服务端表示 presence 会话已失效/需要重新建立的业务错误消息。 */
+const PRESENCE_EXPIRED_MESSAGES = new Set(['session_required', 'session_forbidden', 'session_not_found']);
 
 interface Geometry {
   width: number;
@@ -104,6 +110,14 @@ interface SessionState {
   /** 当前会话使用的 Android 树后端；auto 首选 yadb，失败后固定回退 a11y。 */
   treeBackend: TreeBackend;
   closed: boolean;
+  /** uiautodev 1.26+ presence 返回的 session_id；设备读写接口用它代替真实 deviceId 寻址。 */
+  remoteSessionId: string | null;
+  /** 当前持有的 presence 模式；null 表示尚未建立或已失效。 */
+  presenceMode: 'readonly' | 'control' | null;
+  /** presence 到期时间（单调时钟毫秒）；服务端未返回 expires_at 时为 null。 */
+  presenceExpiresAtMonoMs: number | null;
+  /** 服务端是否要求 presence 会话寻址（1.26+）；旧版保持真实 deviceId 直连。 */
+  sessionAddressed: boolean;
 }
 
 function endpointLabel(endpoint: string): string {
@@ -133,7 +147,10 @@ export class UIAutodevAdapter {
   private readonly closedSessionIds = new Set<string>();
   private disposed = false;
   private tokenPromise: Promise<string | null> | null = null;
-  private cookie: string | null = null;
+  /** 保存 uiautodev 颁发的匿名会话 cookie（ua_sid/ua_nickname），跨请求复用同一身份。 */
+  private readonly cookies = new Map<string, string>();
+  /** 匿名会话昵称只需设置一次；旧版服务端无该接口时缓存空操作。 */
+  private nicknamePromise: Promise<void> | null = null;
   private readonly presence = new Map<string, boolean>();
 
   constructor(options: { config: ResolvedConfig; host: HostPorts }) {
@@ -145,7 +162,8 @@ export class UIAutodevAdapter {
   /** 环境配置热更新：切换 endpoint 并清理旧 cookie/占用缓存，下一次探测重新校验目标。 */
   updateEndpointSettings(settings: { uiautodev_endpoint: string }): void {
     this.baseUrl = `${settings.uiautodev_endpoint.replace(/\/+$/, '')}/api/v1`;
-    this.cookie = null;
+    this.cookies.clear();
+    this.nicknamePromise = null;
     this.presence.clear();
     this.tokenPromise = null;
   }
@@ -171,6 +189,11 @@ export class UIAutodevAdapter {
       .catch(() => null);
     const token = await this.tokenPromise;
     return token !== null ? { authorization: `Bearer ${token}` } : {};
+  }
+
+  private cookieHeader(): string | undefined {
+    if (this.cookies.size === 0) return undefined;
+    return [...this.cookies.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
   }
 
   private async requestData<T = unknown>(
@@ -201,7 +224,7 @@ export class UIAutodevAdapter {
           accept: 'application/json',
           ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
           ...(await this.authHeaders()),
-          ...(this.cookie !== null ? { cookie: this.cookie } : {}),
+          ...(this.cookieHeader() !== undefined ? { cookie: this.cookieHeader()! } : {}),
         },
         ...(body !== undefined ? { body: UTF8_ENCODER.encode(JSON.stringify(body)) } : {}),
         signal: ctx.signal,
@@ -222,19 +245,37 @@ export class UIAutodevAdapter {
         cause_code: name,
       });
     }
-    // uiautodev uses an anonymous `ua_sid` cookie to tie presence/session
-    // ownership to the caller when no API token is configured. Keep the first
-    // cookie and send it on every later request; otherwise each request would
-    // look like a different anonymous user and could not hold control.
+    // uiautodev 用匿名 cookie（ua_sid 与昵称 ua_nickname）把 presence 会话
+    // 归属绑定到同一调用方；必须合并保存全部 Set-Cookie 并在后续请求回传，
+    // 否则每次请求都会变成不同匿名用户而无法持有会话。
     for (const [key, value] of Object.entries(response.headers)) {
       if (key.toLowerCase() !== 'set-cookie') continue;
-      const match = /ua_sid=[^;,\s]+/.exec(value);
-      if (match) this.cookie = match[0];
+      // 宿主 httpFetch 以换行保留多个 Set-Cookie（兼容逗号合并形式），逐个
+      // 提取 name=value；只保留 uiautodev 自身的匿名会话 cookie。
+      for (const match of value.matchAll(/(?:^|,\s*|\n)\s*(ua_sid|ua_nickname)=([^;,\s]+)/g)) {
+        this.cookies.set(match[1]!, match[2]!);
+      }
     }
     if (response.status < 200 || response.status >= 300) {
+      // 保留服务端错误消息（如 session_required / nickname required），
+      // 供上层识别契约差异并触发会话建立/续期，而不只是报 HTTP 状态。
+      let remoteMessage = '';
+      try {
+        const parsed = JSON.parse(UTF8_DECODER.decode(response.body)) as unknown;
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const message = (parsed as Record<string, unknown>).message;
+          if (typeof message === 'string') remoteMessage = message.slice(0, 200);
+        }
+      } catch {
+        // 非 JSON 错误体保持空消息，按普通 HTTP 错误处理。
+      }
       throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 请求失败', {
         retryable: true,
-        details: { reason: 'uiautodev_http_status', status: response.status },
+        details: {
+          reason: 'uiautodev_http_status',
+          status: response.status,
+          ...(remoteMessage.length > 0 ? { message: remoteMessage } : {}),
+        },
         cause_code: `http_${response.status}`,
       });
     }
@@ -255,12 +296,220 @@ export class UIAutodevAdapter {
     }
     const record = envelope as Record<string, unknown>;
     if (typeof record.code === 'number' && record.code !== 0) {
+      const remoteMessage = typeof record.message === 'string' ? record.message.slice(0, 200) : '';
       throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 返回错误状态', {
         retryable: true,
-        details: { reason: 'uiautodev_error', code: record.code },
+        details: {
+          reason: 'uiautodev_error',
+          code: record.code,
+          ...(remoteMessage.length > 0 ? { message: remoteMessage } : {}),
+        },
       });
     }
     return record.data as T;
+  }
+
+  /**
+   * 设备读写接口的路径标识：1.26+ 必须使用 presence 返回的 session_id，
+   * 旧版没有 remoteSessionId 时继续用真实 deviceId，保持向后兼容。
+   */
+  private apiDeviceId(state: SessionState): string {
+    return state.remoteSessionId ?? state.deviceId;
+  }
+
+  private remoteErrorMessage(error: unknown): string {
+    if (!isAutomationError(error)) return '';
+    const message = error.safe.details?.message;
+    return typeof message === 'string' ? message : '';
+  }
+
+  /** 服务端返回 presence 会话失效（400/403 session_required 等）时可重取一次。 */
+  private isSessionInvalid(error: unknown): boolean {
+    const message = this.remoteErrorMessage(error).toLowerCase();
+    return PRESENCE_EXPIRED_MESSAGES.has(message) || message.includes('session not found');
+  }
+
+  private presenceDue(state: SessionState): boolean {
+    if (state.presenceMode === null) return true;
+    if (state.presenceExpiresAtMonoMs === null) return false;
+    return state.presenceExpiresAtMonoMs - this.clock.mono_now_ms() < PRESENCE_RENEW_MARGIN_MS;
+  }
+
+  /**
+   * 占用设备（control）前匿名会话必须先有昵称（1.26+ 返回 403
+   * "nickname required to occupy devices"）。只设置一次并缓存；旧版本
+   * 没有该接口时忽略失败，不影响既有 deviceId 直连行为。
+   */
+  private async ensureNickname(ctx: OperationContext): Promise<void> {
+    this.nicknamePromise ??= (async () => {
+      try {
+        await this.requestData('PUT', '/me/nickname', { nickname: UIAUTODEV_NICKNAME }, ctx);
+      } catch {
+        // 旧版无昵称接口；后续 presence 若因昵称被拒会按原错误上报。
+      }
+    })();
+    await this.nicknamePromise;
+  }
+
+  private async putPresence(
+    deviceId: string,
+    mode: 'readonly' | 'control',
+    ctx: OperationContext,
+  ): Promise<{
+    sessionId: string | null;
+    mode: 'readonly' | 'control';
+    expiresAtMonoMs: number | null;
+    occupancy: Record<string, unknown>;
+  }> {
+    if (mode === 'control') await this.ensureNickname(ctx);
+    const body = mode === 'control' ? { mode: 'control', takeover: true } : { mode: 'readonly' };
+    const path = `/devices/${encodeURIComponent(deviceId)}/presence`;
+    let data: Record<string, unknown>;
+    try {
+      data = await this.requestData<Record<string, unknown>>('PUT', path, body, ctx);
+    } catch (error) {
+      // 昵称 cookie 可能因服务端重启/匿名会话过期丢失；仅对昵称缺失重试一次，
+      // 其它 403/409 仍按原逻辑映射为权限拒绝。
+      if (mode === 'control' && this.remoteErrorMessage(error).toLowerCase().includes('nickname')) {
+        this.nicknamePromise = null;
+        await this.ensureNickname(ctx);
+        data = await this.requestData<Record<string, unknown>>('PUT', path, body, ctx);
+      } else {
+        throw error;
+      }
+    }
+    const occupancy = data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    const sessionId =
+      typeof occupancy.session_id === 'string' && occupancy.session_id.length > 0
+        ? occupancy.session_id
+        : null;
+    let expiresAtMonoMs: number | null = null;
+    if (typeof occupancy.expires_at === 'string') {
+      const expiresMs = Date.parse(occupancy.expires_at);
+      if (Number.isFinite(expiresMs)) {
+        // expires_at 是服务端墙钟时间；换算为单调时钟避免系统时间跳变影响续期。
+        expiresAtMonoMs = this.clock.mono_now_ms() + (expiresMs - this.clock.wall_now_ms());
+      }
+    }
+    return {
+      sessionId,
+      mode: occupancy.mode === 'control' || mode === 'control' ? 'control' : 'readonly',
+      expiresAtMonoMs,
+      occupancy,
+    };
+  }
+
+  private applyPresence(
+    state: SessionState,
+    presence: { sessionId: string | null; mode: 'readonly' | 'control'; expiresAtMonoMs: number | null },
+  ): void {
+    if (presence.sessionId !== null) {
+      state.remoteSessionId = presence.sessionId;
+      state.sessionAddressed = true;
+    }
+    state.presenceMode = presence.mode;
+    state.presenceExpiresAtMonoMs = presence.expiresAtMonoMs;
+    this.presence.set(state.session.session_id, true);
+  }
+
+  /** 建立/续期会话 presence，并返回 occupancy 供调用方确认确实取得控制权。 */
+  private async ensurePresence(
+    state: SessionState,
+    mode: 'readonly' | 'control',
+    ctx: OperationContext,
+  ): Promise<Record<string, unknown>> {
+    const presence = await this.putPresence(state.deviceId, mode, ctx);
+    if (state.sessionAddressed && presence.sessionId === null) {
+      // 已确认是会话寻址契约却拿不到 session_id 时不能退回真实 deviceId，
+      // 否则后续读取会继续返回 session_required，显式报错更易定位。
+      throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 未返回 presence 会话标识', {
+        retryable: true,
+        details: { reason: 'uiautodev_session_missing' },
+      });
+    }
+    this.applyPresence(state, presence);
+    return presence.occupancy;
+  }
+
+  /**
+   * 读取前确保会话有效：旧版直连无需 presence；1.26+ 在未建立或临近过期
+   * （或 force）时按当前模式续期，避免长用例中途 session_required。
+   */
+  private async ensureReadPresence(state: SessionState, ctx: OperationContext, force = false): Promise<void> {
+    if (!state.sessionAddressed) return;
+    if (!force && !this.presenceDue(state)) return;
+    await this.ensurePresence(state, state.presenceMode === 'control' ? 'control' : 'readonly', ctx);
+  }
+
+  private async releasePresence(state: SessionState, ctx: OperationContext): Promise<void> {
+    try {
+      await this.requestData(
+        'DELETE',
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/presence`,
+        undefined,
+        ctx,
+      );
+    } catch {
+      // 释放是 best effort：服务端也会按空闲过期回收。
+    }
+  }
+
+  /**
+   * 发现阶段读取当前前台应用。1.26+ 前台接口要求 presence 会话：
+   * 优先复用已有会话，否则建立临时只读会话读取后立即释放；不把临时
+   * 会话写入适配器长期状态，避免影响后续 attach 的会话生命周期。
+   */
+  private async readForegroundTemporarily(
+    deviceId: string,
+    ctx: OperationContext,
+  ): Promise<Record<string, unknown> | null> {
+    for (const state of this.sessions.values()) {
+      if (state.closed || state.deviceId !== deviceId || state.remoteSessionId === null) continue;
+      try {
+        return await this.requestData<Record<string, unknown>>(
+          'GET',
+          `/devices/${encodeURIComponent(state.remoteSessionId)}/apps/current`,
+          undefined,
+          ctx,
+        );
+      } catch {
+        // 活动会话可能已失效，降级走临时只读会话，不在这里改动原会话状态。
+        break;
+      }
+    }
+    let sessionId: string | null = null;
+    try {
+      let presence;
+      try {
+        presence = await this.putPresence(deviceId, 'readonly', ctx);
+      } catch {
+        // 少数服务端只允许 control 观察：退回 control（需要昵称）再试一次。
+        presence = await this.putPresence(deviceId, 'control', ctx);
+      }
+      sessionId = presence.sessionId;
+      if (sessionId === null) return null;
+      return await this.requestData<Record<string, unknown>>(
+        'GET',
+        `/devices/${encodeURIComponent(sessionId)}/apps/current`,
+        undefined,
+        ctx,
+      );
+    } catch {
+      return null;
+    } finally {
+      if (sessionId !== null && !ctx.signal.aborted) {
+        try {
+          await this.requestData(
+            'DELETE',
+            `/devices/${encodeURIComponent(sessionId)}/presence`,
+            undefined,
+            ctx,
+          );
+        } catch {
+          // 临时会话释放失败由服务端空闲过期兜底。
+        }
+      }
+    }
   }
 
   private unavailableProbe(reason: string, probedAt: number, cause?: string): AdapterProbe {
@@ -406,15 +655,21 @@ export class UIAutodevAdapter {
                 ).catch(() => null)
               : Promise.resolve(null);
           try {
-            const [current, detail] = await Promise.all([
-              this.requestData<Record<string, unknown>>(
+            // 旧版前台接口可直接用真实 deviceId 读取；1.26+ 会返回
+            // session_required，此时改用临时只读 presence 会话读取当前应用。
+            let current: Record<string, unknown> | null = null;
+            try {
+              current = await this.requestData<Record<string, unknown>>(
                 'GET',
                 `/devices/${encodeURIComponent(deviceId)}/apps/current`,
                 undefined,
                 ctx,
-              ),
-              detailPromise,
-            ]);
+              );
+            } catch (error) {
+              if (ctx.signal.aborted) throw error;
+              current = await this.readForegroundTemporarily(deviceId, ctx);
+            }
+            const detail = await detailPromise;
             const appId = typeof current?.app_id === 'string' ? current.app_id : '';
             const metadata: NonNullable<TargetDescriptor['metadata']> = {
               ...(descriptor.metadata ?? {}),
@@ -526,50 +781,8 @@ export class UIAutodevAdapter {
         details: { reason: 'invalid_target_id' },
       });
     }
-    // 设备元数据校验与几何/前台读取是三个互不依赖的只读 GET：提前并行
-    // 启动后两者，减少 openSession 一次服务端 HTTP 往返（真机约 45ms）。
-    const geometryResultPromise = this.fetchGeometry(deviceId, ctx).then(
-      (value) => ({ ok: true as const, value }),
-      (error: unknown) => ({ ok: false as const, error }),
-    );
-    const currentPromise = this.requestData<Record<string, unknown>>(
-      'GET',
-      `/devices/${encodeURIComponent(deviceId)}/apps/current`,
-      undefined,
-      ctx,
-    ).catch(() => null);
-    let device: UiautodevDevice;
-    try {
-      device = await this.requestData<UiautodevDevice>(
-        'GET',
-        `/devices/${encodeURIComponent(deviceId)}`,
-        undefined,
-        ctx,
-      );
-    } catch (error) {
-      throw error instanceof AutomationError
-        ? error
-        : new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 设备不可用', {
-            retryable: true,
-            details: { reason: 'uiautodev_device_unavailable' },
-          });
-    }
-    if (device.disabled === true) {
-      throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 设备已被禁用', {
-        retryable: false,
-        details: { reason: 'uiautodev_device_disabled' },
-      });
-    }
     const platform: UiautodevPlatform =
       req.target.kind === 'ios' ? 'ios' : req.target.kind === 'harmony' ? 'harmony' : 'android';
-    // 几何失败仍向上抛出（与原 try/catch 一致）；前台失败已在启动时降级为 null。
-    const [geometryResult, current] = await Promise.all([geometryResultPromise, currentPromise]);
-    if (!geometryResult.ok) throw geometryResult.error;
-    const geometry = geometryResult.value;
-    let foregroundPackage: string | null = null;
-    if (typeof current?.app_id === 'string' && current.app_id.length > 0) {
-      foregroundPackage = current.app_id;
-    }
     const session: AdapterSession = {
       adapter_id: UIAUTODEV_ADAPTER_ID,
       target_id: req.target.target_id,
@@ -577,7 +790,7 @@ export class UIAutodevAdapter {
       kind: req.target.kind,
       opaque: { device_id: deviceId, platform },
     };
-    this.sessions.set(req.session_id, {
+    const state: SessionState = {
       session,
       deviceId,
       platform,
@@ -586,14 +799,79 @@ export class UIAutodevAdapter {
           ? req.target.scope.serial
           : deviceId,
       targetId: req.target.target_id,
-      geometry,
-      foregroundPackage,
+      geometry: { width: 0, height: 0 },
+      foregroundPackage: null,
       lastEpoch: null,
       treeBackend:
         this.config.targets.uiautodev.backend === 'auto' ? 'yadb' : this.config.targets.uiautodev.backend,
       closed: false,
-    });
-    return session;
+      remoteSessionId: null,
+      presenceMode: null,
+      presenceExpiresAtMonoMs: null,
+      sessionAddressed: false,
+    };
+    try {
+      // 设备详情在旧版与 1.26 都可用真实 deviceId 读取；提前并行启动。
+      const detailPromise = this.requestData<UiautodevDevice>(
+        'GET',
+        `/devices/${encodeURIComponent(deviceId)}`,
+        undefined,
+        ctx,
+      ).then(
+        (device) => ({ ok: true as const, device }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
+      let geometry: Geometry;
+      try {
+        // 先按旧契约（真实 deviceId）读取几何；1.26+ 返回 session_required，
+        // 据此识别为会话寻址契约并建立只读 presence 会话（读取无需昵称）。
+        geometry = await this.fetchGeometry(deviceId, ctx);
+      } catch (error) {
+        if (!this.isSessionInvalid(error)) throw error;
+        state.sessionAddressed = true;
+        await this.ensurePresence(state, 'readonly', ctx);
+        geometry = await this.fetchGeometry(this.apiDeviceId(state), ctx);
+      }
+      const currentPromise = this.requestData<Record<string, unknown>>(
+        'GET',
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/apps/current`,
+        undefined,
+        ctx,
+      ).catch(() => null);
+      const [current, detailResult] = await Promise.all([currentPromise, detailPromise]);
+      if (!detailResult.ok) {
+        throw detailResult.error instanceof AutomationError
+          ? detailResult.error
+          : new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 设备不可用', {
+              retryable: true,
+              details: { reason: 'uiautodev_device_unavailable' },
+            });
+      }
+      const device = detailResult.device;
+      if (device.disabled === true) {
+        throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 设备已被禁用', {
+          retryable: false,
+          details: { reason: 'uiautodev_device_disabled' },
+        });
+      }
+      state.geometry = geometry;
+      if (typeof current?.app_id === 'string' && current.app_id.length > 0) {
+        state.foregroundPackage = current.app_id;
+      }
+      this.sessions.set(req.session_id, state);
+      return session;
+    } catch (error) {
+      // 打开会话中途失败时释放刚建立的 presence，避免设备残留占用。
+      if (this.presence.get(req.session_id) === true) {
+        this.presence.delete(req.session_id);
+        if (!ctx.signal.aborted) await this.releasePresence(state, ctx);
+      }
+      if (error instanceof AutomationError) throw error;
+      throw new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 设备不可用', {
+        retryable: true,
+        details: { reason: 'uiautodev_device_unavailable' },
+      });
+    }
   }
 
   async closeSession(
@@ -612,7 +890,7 @@ export class UIAutodevAdapter {
         try {
           await this.requestData(
             'DELETE',
-            `/devices/${encodeURIComponent(state.deviceId)}/presence`,
+            `/devices/${encodeURIComponent(this.apiDeviceId(state))}/presence`,
             undefined,
             ctx,
           );
@@ -620,6 +898,28 @@ export class UIAutodevAdapter {
           // Best effort: the server also reaps stale presence after idle_timeout.
         }
       }
+    }
+  }
+
+  /**
+   * 运行时进入 idle（detach 后保留 5 分钟可恢复会话）时释放 presence，
+   * 避免 uiautodev 设备在无人操作期间仍显示 busy/control；保留会话状态，
+   * 下一次读取/动作会由 ensureReadPresence/ensureControl 自动重新建立。
+   */
+  async suspend(session: AdapterSession, ctx: OperationContext): Promise<void> {
+    const state = this.sessions.get(session.session_id);
+    if (!state || state.closed || !state.sessionAddressed) return;
+    if (this.presence.get(session.session_id) !== true) return;
+    const address = this.apiDeviceId(state);
+    this.presence.delete(session.session_id);
+    state.remoteSessionId = null;
+    state.presenceMode = null;
+    state.presenceExpiresAtMonoMs = null;
+    if (ctx.signal.aborted) return;
+    try {
+      await this.requestData('DELETE', `/devices/${encodeURIComponent(address)}/presence`, undefined, ctx);
+    } catch {
+      // 释放是 best effort：服务端也会按空闲过期回收。
     }
   }
 
@@ -701,7 +1001,8 @@ export class UIAutodevAdapter {
       });
     }
     try {
-      state.geometry = await this.fetchGeometry(state.deviceId, ctx);
+      await this.ensureReadPresence(state, ctx);
+      state.geometry = await this.fetchGeometry(this.apiDeviceId(state), ctx);
     } catch (error) {
       if (ctx.signal.aborted || isAutomationError(error)) {
         if (isAutomationError(error) && error.safe.code === 'CANCELLED') throw error;
@@ -720,7 +1021,7 @@ export class UIAutodevAdapter {
     const fetchWith = async (backend: TreeBackend | null): Promise<unknown> =>
       this.requestData<unknown>(
         'GET',
-        `/devices/${encodeURIComponent(state.deviceId)}/uitree${backend !== null ? `?backend=${encodeURIComponent(backend)}` : ''}`,
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/uitree${backend !== null ? `?backend=${encodeURIComponent(backend)}` : ''}`,
         undefined,
         ctx,
       );
@@ -764,20 +1065,53 @@ export class UIAutodevAdapter {
     });
   }
 
-  private async foregroundApp(state: SessionState, ctx: OperationContext): Promise<string> {
-    try {
-      const current = await this.requestData<Record<string, unknown>>(
+  /**
+   * 读取当前前台应用；会话过期（1.26+）时重取 presence 并重试一次，
+   * 其它失败返回 null 由调用方按不可用/拒绝处理，不伪造旧前台包。
+   */
+  private async readCurrentApp(
+    state: SessionState,
+    ctx: OperationContext,
+  ): Promise<Record<string, unknown> | null> {
+    const read = (): Promise<Record<string, unknown>> =>
+      this.requestData<Record<string, unknown>>(
         'GET',
-        `/devices/${encodeURIComponent(state.deviceId)}/apps/current`,
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/apps/current`,
         undefined,
         ctx,
       );
-      if (typeof current?.app_id === 'string' && current.app_id.length > 0) {
-        state.foregroundPackage = current.app_id;
-        return current.app_id;
+    try {
+      return await read();
+    } catch (error) {
+      if (!state.sessionAddressed || !this.isSessionInvalid(error)) return null;
+      try {
+        await this.ensureReadPresence(state, ctx, true);
+        return await read();
+      } catch {
+        return null;
       }
-    } catch {
-      // Fall through to a fail-closed sentinel; never reuse a stale package.
+    }
+  }
+
+  /** 读取几何；会话过期时重取 presence 后重试一次，旧版保持原行为。 */
+  private async fetchGeometryForState(state: SessionState, ctx: OperationContext): Promise<Geometry> {
+    if (state.sessionAddressed) {
+      await this.ensureReadPresence(state, ctx);
+    }
+    try {
+      return await this.fetchGeometry(this.apiDeviceId(state), ctx);
+    } catch (error) {
+      if (!state.sessionAddressed || !this.isSessionInvalid(error)) throw error;
+      await this.ensureReadPresence(state, ctx, true);
+      return await this.fetchGeometry(this.apiDeviceId(state), ctx);
+    }
+  }
+
+  private async foregroundApp(state: SessionState, ctx: OperationContext): Promise<string> {
+    const current = await this.readCurrentApp(state, ctx);
+    if (typeof current?.app_id === 'string' && current.app_id.length > 0) {
+      state.foregroundPackage = current.app_id;
+      return current.app_id;
     }
     return 'unknown:uiautodev_foreground_unavailable';
   }
@@ -796,45 +1130,40 @@ export class UIAutodevAdapter {
         details: { reason: 'pair_requires_both_media' },
       });
     }
+    if (state.sessionAddressed) {
+      // 读取前确保 presence 会话有效（临近过期按当前模式续期）。
+      await this.ensureReadPresence(state, ctx);
+      try {
+        return await this.captureOnce(req, state, ctx);
+      } catch (error) {
+        // 采集过程中服务端回收了会话：重取只读/当前模式会话后用新 session_id
+        // 重试一次；其它错误保持原样抛出，避免掩盖真实采集故障。
+        if (!this.isSessionInvalid(error)) throw error;
+        await this.ensureReadPresence(state, ctx, true);
+        return await this.captureOnce(req, state, ctx);
+      }
+    }
+    return this.captureOnce(req, state, ctx);
+  }
+
+  private async captureOnce(
+    req: CaptureRequest,
+    state: SessionState,
+    ctx: OperationContext,
+  ): Promise<RawCapture> {
     state.lastEpoch = req.epoch;
     const startedMono = this.clock.mono_now_ms();
-    // 屏幕元数据、前台应用与第一份树互不依赖，并行请求可减少慢速 a11y
-    // 设备上的固定串行延迟（真机实测单个接口 0.15~2.5s）。
-    const geometryPromise = (async () => {
-      try {
-        state.geometry = await this.fetchGeometry(state.deviceId, ctx);
-      } catch (error) {
-        if (state.geometry.width <= 0 || state.geometry.height <= 0) {
-          throw error instanceof AutomationError
-            ? error
-            : new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 屏幕几何不可用', {
-                retryable: true,
-                details: { reason: 'geometry_unavailable' },
-              });
-        }
-      }
-      return state.geometry;
-    })();
-    const foregroundPromise = this.foregroundApp(state, ctx);
-    const preTreePromise: Promise<{ tree: unknown; token: string } | null> = req.need.structure
-      ? this.fetchTree(state, ctx)
-      : Promise.resolve(null);
-    const [geometry, preTree, foreground] = await Promise.all([
-      geometryPromise,
-      preTreePromise,
-      foregroundPromise,
-    ]);
-    let preFp: string | null = null;
-    let structure: RawStructure | null = null;
-    if (preTree !== null) {
-      structure = this.buildStructure(state, preTree.tree, req.seq, geometry, foreground);
-      preFp = this.redactor.rawFingerprint(structure);
-    }
-
-    const takeImage = async (): Promise<RawCapture['image']> => {
+    type ScreenshotBitmap = {
+      bytes: Uint8Array;
+      mime: 'image/png' | 'image/jpeg';
+      width: number;
+      height: number;
+      capturedAtMonoMs: number;
+    };
+    const fetchScreenshotBitmap = async (): Promise<ScreenshotBitmap> => {
       const base64 = await this.requestData<string>(
         'GET',
-        `/devices/${encodeURIComponent(state.deviceId)}/screenshot`,
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/screenshot`,
         undefined,
         ctx,
       );
@@ -864,11 +1193,61 @@ export class UIAutodevAdapter {
         mime: dims.mime === 'image/jpeg' ? 'image/jpeg' : 'image/png',
         width: dims.width,
         height: dims.height,
-        capture_seq: req.seq,
-        captured_at_mono_ms: this.clock.mono_now_ms(),
-        space: this.buildCoordinateModel(req.epoch, ['main'], geometry).capture_space,
-        sha256: sha256(bytes),
+        capturedAtMonoMs: this.clock.mono_now_ms(),
       };
+    };
+    // 非配对快速采样（智能等待/实时预览）没有前后两棵树夹取截图的要求：
+    // 截图与几何、前台、UI 树互不依赖，全部并行发起可把服务端关键路径从
+    // “树 + 截图”串行约 2.2s 压缩到两者取较大值约 1.2s（真机实测）。
+    const rawShotPromise: Promise<ScreenshotBitmap | null> =
+      !req.need.pair && req.need.image ? fetchScreenshotBitmap() : Promise.resolve(null);
+    // 屏幕元数据、前台应用与第一份树互不依赖，并行请求可减少慢速 a11y
+    // 设备上的固定串行延迟（真机实测单个接口 0.15~2.5s）。
+    const geometryPromise = (async () => {
+      try {
+        state.geometry = await this.fetchGeometryForState(state, ctx);
+      } catch (error) {
+        if (state.geometry.width <= 0 || state.geometry.height <= 0) {
+          throw error instanceof AutomationError
+            ? error
+            : new AutomationError('ADAPTER_UNAVAILABLE', 'uiautodev 屏幕几何不可用', {
+                retryable: true,
+                details: { reason: 'geometry_unavailable' },
+              });
+        }
+      }
+      return state.geometry;
+    })();
+    const foregroundPromise = this.foregroundApp(state, ctx);
+    const preTreePromise: Promise<{ tree: unknown; token: string } | null> = req.need.structure
+      ? this.fetchTree(state, ctx)
+      : Promise.resolve(null);
+    const [geometry, preTree, foreground, rawShot] = await Promise.all([
+      geometryPromise,
+      preTreePromise,
+      foregroundPromise,
+      rawShotPromise,
+    ]);
+    let preFp: string | null = null;
+    let structure: RawStructure | null = null;
+    if (preTree !== null) {
+      structure = this.buildStructure(state, preTree.tree, req.seq, geometry, foreground);
+      preFp = this.redactor.rawFingerprint(structure);
+    }
+
+    const toRawImage = (bitmap: ScreenshotBitmap, geometry: Geometry): NonNullable<RawCapture['image']> => ({
+      bytes: bitmap.bytes,
+      mime: bitmap.mime,
+      width: bitmap.width,
+      height: bitmap.height,
+      capture_seq: req.seq,
+      captured_at_mono_ms: bitmap.capturedAtMonoMs,
+      space: this.buildCoordinateModel(req.epoch, ['main'], geometry).capture_space,
+      sha256: sha256(bitmap.bytes),
+    });
+    const takeImage = async (): Promise<RawCapture['image']> => {
+      const bitmap = await fetchScreenshotBitmap();
+      return toRawImage(bitmap, geometry);
     };
 
     let image = null as RawCapture['image'];
@@ -883,6 +1262,9 @@ export class UIAutodevAdapter {
       ]);
       image = shot;
       post = postResult;
+    } else if (rawShot !== null) {
+      // 非配对快速路径：截图已与树并行完成，直接构造 RawImage。
+      image = toRawImage(rawShot, geometry);
     } else if (req.need.image) {
       image = await takeImage();
     }
@@ -1023,7 +1405,7 @@ export class UIAutodevAdapter {
     for (let index = 0; index < count; index += 1) {
       const outcome = await this.performAction(
         'click',
-        `/devices/${encodeURIComponent(state.deviceId)}/actions/tap`,
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}/actions/tap`,
         { x: point.x, y: point.y, screenWidth: geometry.width, screenHeight: geometry.height },
         ctx,
         index > 0,
@@ -1038,12 +1420,9 @@ export class UIAutodevAdapter {
       return this.notApplied('CANCELLED', '动作在派发前已取消', { reason: 'cancelled_before_dispatch' });
     }
     try {
-      const occupancy = await this.requestData<Record<string, unknown>>(
-        'PUT',
-        `/devices/${encodeURIComponent(state.deviceId)}/presence`,
-        { mode: 'control', takeover: true },
-        ctx,
-      );
+      // presence 占用始终用真实 deviceId 获取；返回的 session_id 用于
+      // 后续设备接口寻址，并在每次动作前续期/升级为 control。
+      const occupancy = await this.ensurePresence(state, 'control', ctx);
       if (
         occupancy !== null &&
         typeof occupancy === 'object' &&
@@ -1053,7 +1432,6 @@ export class UIAutodevAdapter {
           reason: 'uiautodev_presence_denied',
         });
       }
-      this.presence.set(state.session.session_id, true);
       return null;
     } catch (error) {
       const auto = isAutomationError(error) ? error : null;
@@ -1194,24 +1572,46 @@ export class UIAutodevAdapter {
 
     // 几何与前台可用性是动作派发前两项独立只读校验，先并行启动；
     // 几何失败/摘要失配/取消仍按原错误返回，不派发任何写请求。
-    const foregroundPromise = this.requestData<Record<string, unknown>>(
-      'GET',
-      `/devices/${encodeURIComponent(state.deviceId)}/apps/current`,
-      undefined,
-      ctx,
-    ).catch(() => null);
+    if (state.sessionAddressed) {
+      try {
+        // 会话即将过期或尚未建立时先续期；失败不在这里中断，下面的实时
+        // 前台/几何读取会按原错误映射，且绝不会派发写操作。
+        await this.ensureReadPresence(state, ctx);
+      } catch {
+        // 交由后续只读校验返回结构化失败。
+      }
+    }
+    const foregroundPromise = this.readCurrentApp(state, ctx);
     let geometry: Geometry;
     try {
-      geometry = await this.fetchGeometry(state.deviceId, ctx);
+      geometry = await this.fetchGeometry(this.apiDeviceId(state), ctx);
       state.geometry = geometry;
-    } catch (error) {
-      await foregroundPromise;
-      return this.notApplied(
-        'ADAPTER_UNAVAILABLE',
-        'uiautodev 屏幕几何不可用',
-        { reason: 'geometry_unavailable' },
-        true,
-      );
+    } catch {
+      if (state.sessionAddressed) {
+        try {
+          await this.ensureReadPresence(state, ctx, true);
+          geometry = await this.fetchGeometry(this.apiDeviceId(state), ctx);
+          state.geometry = geometry;
+        } catch {
+          await foregroundPromise;
+          return this.notApplied(
+            'ADAPTER_UNAVAILABLE',
+            'uiautodev 屏幕几何不可用',
+            {
+              reason: 'geometry_unavailable',
+            },
+            true,
+          );
+        }
+      } else {
+        await foregroundPromise;
+        return this.notApplied(
+          'ADAPTER_UNAVAILABLE',
+          'uiautodev 屏幕几何不可用',
+          { reason: 'geometry_unavailable' },
+          true,
+        );
+      }
     }
     const expected = this.buildCoordinateModel(cmd.epoch, ['main'], geometry);
     // 帧绑定动作仍要求与发布帧几何一致；租约绑定的手动控制只依赖上面的
@@ -1288,7 +1688,7 @@ export class UIAutodevAdapter {
         }
         const error = await this.performAction(
           'swipe',
-          `/devices/${encodeURIComponent(state.deviceId)}/actions/swipe`,
+          `/devices/${encodeURIComponent(this.apiDeviceId(state))}/actions/swipe`,
           {
             x1: p1.x,
             y1: p1.y,
@@ -1309,7 +1709,7 @@ export class UIAutodevAdapter {
         const key = action === 'home' ? 'home' : action === 'back' ? 'back' : String(cmd.params.key);
         const error = await this.performAction(
           action,
-          `/devices/${encodeURIComponent(state.deviceId)}/actions/press_key`,
+          `/devices/${encodeURIComponent(this.apiDeviceId(state))}/actions/press_key`,
           { key },
           ctx,
           false,
@@ -1327,7 +1727,7 @@ export class UIAutodevAdapter {
             : rawActivity;
         const error = await this.performAction(
           'launch',
-          `/devices/${encodeURIComponent(state.deviceId)}/apps/${encodeURIComponent(pkg)}/start`,
+          `/devices/${encodeURIComponent(this.apiDeviceId(state))}/apps/${encodeURIComponent(pkg)}/start`,
           activity !== undefined ? { activity } : {},
           ctx,
           false,
@@ -1353,7 +1753,7 @@ export class UIAutodevAdapter {
         if (action === 'set_text') {
           const clearError = await this.performAction(
             action,
-            `/devices/${encodeURIComponent(state.deviceId)}/actions/clear_text`,
+            `/devices/${encodeURIComponent(this.apiDeviceId(state))}/actions/clear_text`,
             undefined,
             ctx,
             hadSideEffect,
@@ -1364,7 +1764,7 @@ export class UIAutodevAdapter {
         if (action === 'input' || text.length > 0) {
           const error = await this.performAction(
             action,
-            `/devices/${encodeURIComponent(state.deviceId)}/actions/input_text`,
+            `/devices/${encodeURIComponent(this.apiDeviceId(state))}/actions/input_text`,
             { text },
             ctx,
             hadSideEffect,
@@ -1389,12 +1789,7 @@ export class UIAutodevAdapter {
     let foreground = state.foregroundPackage;
     if (foreground === null) {
       // 不额外发起设备写操作；只读当前前台应用包，用于 meminfo/cpuinfo 采样定位。
-      const current = await this.requestData<Record<string, unknown>>(
-        'GET',
-        `/devices/${encodeURIComponent(state.deviceId)}/apps/current`,
-        undefined,
-        ctx,
-      ).catch(() => null);
+      const current = await this.readCurrentApp(state, ctx);
       if (typeof current?.app_id === 'string' && VALID_PACKAGE.test(current.app_id)) {
         foreground = current.app_id;
         state.foregroundPackage = foreground;
@@ -1421,7 +1816,7 @@ export class UIAutodevAdapter {
     try {
       const device = await this.requestData<UiautodevDevice>(
         'GET',
-        `/devices/${encodeURIComponent(state.deviceId)}`,
+        `/devices/${encodeURIComponent(this.apiDeviceId(state))}`,
         undefined,
         ctx,
       );
@@ -1450,7 +1845,7 @@ export class UIAutodevAdapter {
     const devicesToRelease = new Set<string>();
     for (const state of this.sessions.values()) {
       if (this.presence.get(state.session.session_id) === true) {
-        devicesToRelease.add(state.deviceId);
+        devicesToRelease.add(this.apiDeviceId(state));
       }
     }
     if (devicesToRelease.size > 0) {

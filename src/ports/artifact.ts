@@ -1,9 +1,9 @@
 import type {
+  ActionOverlay,
   ArtifactUri,
   CaseId,
   CaseStepResult,
   Epoch,
-  EvidenceArtifactRecord,
   EvidenceManifest,
   EvidencePolicy,
   EvidenceReport,
@@ -49,7 +49,13 @@ export interface PutSafeRequest {
   target_key?: string;
   epoch?: Epoch;
   seq?: number;
-  meta?: { stale?: boolean; step?: number; phase?: 'before' | 'after' | 'failure'; tree_hash?: string };
+  meta?: {
+    stale?: boolean;
+    step?: number;
+    phase?: 'before' | 'after' | 'failure';
+    tree_hash?: string;
+    action_overlay?: ActionOverlay;
+  };
   retention_expires_at_ms?: number;
   /** Evidence scope only: preserve exact relative path in the case directory. */
   kind?: ArtifactMeta['kind'];

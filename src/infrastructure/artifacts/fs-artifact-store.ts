@@ -7,6 +7,7 @@ import { asUint8ArrayView } from '../../core/byte-view.js';
 import { AutomationError, isAutomationError } from '../../contracts/errors.js';
 import type { ErrorCode, SafeDetail } from '../../contracts/errors.js';
 import type {
+  ActionOverlay,
   ArtifactUri,
   CaseId,
   EvidenceArtifactRecord,
@@ -27,6 +28,7 @@ import type {
   StoredArtifact,
 } from '../../ports/artifact.js';
 import type { Clock, LogFields, LoggerPort } from '../../ports/core.js';
+import { parseActionOverlay } from '../../core/action-overlay.js';
 
 /* -------------------------------------------------------------------------- */
 /* Constants and pure validation helpers                                      */
@@ -66,7 +68,6 @@ interface Mismatch {
 
 type Phase = 'before' | 'after' | 'failure';
 type StepStatus = 'passed' | 'failed' | 'not_run' | 'cancelled';
-type CaseStatus = 'passed' | 'failed' | 'cancelled';
 
 type ParsedUri =
   | {
@@ -699,6 +700,7 @@ interface AttachmentRecord {
   step?: number;
   phase?: Phase;
   tree_hash?: string;
+  action_overlay?: ActionOverlay;
 }
 
 interface EvidenceCaseState {
@@ -1626,6 +1628,18 @@ export class FsArtifactStore implements ArtifactPort {
         : existing?.tree_hash;
     const stale = typeof meta['stale'] === 'boolean' ? meta['stale'] : (existing?.stale ?? false);
     const kind = recordKindForAttachment(relPath, mediaType, req.kind);
+    const overlayRaw = meta['action_overlay'];
+    let actionOverlay = existing?.action_overlay;
+    if (overlayRaw !== undefined) {
+      const parsed = parseActionOverlay(overlayRaw);
+      if (parsed === null) throw this.invalidArgument('action_overlay 无效', 'invalid_action_overlay');
+      // 叠加层只属于操作前截图；拒绝把它写入日志、结构或操作后截图，防止
+      // 前端在错误文件上按旧坐标绘制。
+      if (phase !== 'before' || !mediaType.startsWith('image/')) {
+        throw this.invalidArgument('action_overlay 仅适用于操作前截图', 'invalid_action_overlay_target');
+      }
+      actionOverlay = parsed;
+    }
     const record = this.makeAttachmentRecord(
       state,
       relPath,
@@ -1638,6 +1652,7 @@ export class FsArtifactStore implements ArtifactPort {
         ...(step !== undefined ? { step } : {}),
         ...(phase !== undefined ? { phase } : {}),
         ...(treeHash !== undefined ? { tree_hash: treeHash } : {}),
+        ...(actionOverlay !== undefined ? { action_overlay: actionOverlay } : {}),
         created_at_ms: this.wallNow(),
       },
     );
@@ -2144,7 +2159,14 @@ export class FsArtifactStore implements ArtifactPort {
     mime: string,
     bytes: number,
     sha256: string,
-    extra: { stale?: boolean; step?: number; phase?: Phase; tree_hash?: string; created_at_ms?: number },
+    extra: {
+      stale?: boolean;
+      step?: number;
+      phase?: Phase;
+      tree_hash?: string;
+      action_overlay?: ActionOverlay;
+      created_at_ms?: number;
+    },
   ): AttachmentRecord {
     const record: AttachmentRecord = {
       path: relPath,
@@ -2160,6 +2182,7 @@ export class FsArtifactStore implements ArtifactPort {
     if (extra.step !== undefined) record.step = extra.step;
     if (extra.phase !== undefined) record.phase = extra.phase;
     if (extra.tree_hash !== undefined) record.tree_hash = extra.tree_hash;
+    if (extra.action_overlay !== undefined) record.action_overlay = extra.action_overlay;
     return record;
   }
 
@@ -2189,7 +2212,7 @@ export class FsArtifactStore implements ArtifactPort {
     bytes: Uint8Array,
     recordKind: string,
     mediaType: string,
-    extra: { stale?: boolean; step?: number; phase?: Phase; tree_hash?: string },
+    extra: { stale?: boolean; step?: number; phase?: Phase; tree_hash?: string; action_overlay?: ActionOverlay },
   ): Promise<AttachmentRecord> {
     const segments = validateRelativePath(relPath);
     if (segments === null) throw this.invalidArgument('证据路径不合法', 'invalid_path');
@@ -2225,6 +2248,7 @@ export class FsArtifactStore implements ArtifactPort {
         ...(extra.step !== undefined ? { step: extra.step } : {}),
         ...(extra.phase !== undefined ? { phase: extra.phase } : {}),
         ...(extra.tree_hash !== undefined ? { tree_hash: extra.tree_hash } : {}),
+        ...(extra.action_overlay !== undefined ? { action_overlay: extra.action_overlay } : {}),
         created_at_ms: now,
       },
     );
@@ -3314,6 +3338,16 @@ function validateManifestStructure(manifest: unknown, caseId: string, reportStat
     )
       entryOk = false;
     if (rawEntry['tree_hash'] !== undefined && typeof rawEntry['tree_hash'] !== 'string') entryOk = false;
+    if (rawEntry['action_overlay'] !== undefined) {
+      if (
+        parseActionOverlay(rawEntry['action_overlay']) === null ||
+        rawEntry['phase'] !== 'before' ||
+        typeof rawEntry['mime'] !== 'string' ||
+        !rawEntry['mime'].startsWith('image/')
+      ) {
+        entryOk = false;
+      }
+    }
     if (rawEntry['uri'] !== evidenceFileUri(caseId, entryPath)) entryOk = false;
     if (!entryOk) mismatches.push({ path: entryPath, reason: 'section_mismatch' });
   }
@@ -3407,6 +3441,7 @@ function artifactRecordFromAttachment(caseId: string, record: AttachmentRecord):
   if (record.step !== undefined) out.step = record.step;
   if (record.phase !== undefined) out.phase = record.phase;
   if (record.tree_hash !== undefined) out.tree_hash = record.tree_hash;
+  if (record.action_overlay !== undefined) out.action_overlay = record.action_overlay;
   return out;
 }
 
@@ -3425,6 +3460,10 @@ function attachmentRecordFromManifest(record: EvidenceArtifactRecord, generatedA
   if (record.step !== undefined) out.step = record.step;
   if (record.phase !== undefined) out.phase = record.phase;
   if (record.tree_hash !== undefined) out.tree_hash = record.tree_hash;
+  if (record.action_overlay !== undefined) {
+    const overlay = parseActionOverlay(record.action_overlay);
+    if (overlay !== null) out.action_overlay = overlay;
+  }
   return out;
 }
 

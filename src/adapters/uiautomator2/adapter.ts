@@ -768,12 +768,19 @@ export class UIAutomator2Adapter {
     // unreachable；此时只重建一次转发并重试整对只读请求（act 不重试）。
     let info: DeviceInfo;
     let xml: string | null;
+    let parallelShot: RawCapture['image'];
     for (let attempt = 0; ; attempt += 1) {
       try {
-        [info, xml] = await Promise.all([
+        // 非配对快速采样（智能等待/预览）没有截图被前后树夹取的约束：
+        // 截图与 deviceInfo、UI 树互不依赖，三路并行可省去截图串行耗时。
+        const [nextInfo, nextXml, nextShot] = await Promise.all([
           this.deviceInfo(state.port, ctx),
           req.need.structure ? this.dumpHierarchy(state.port, ctx) : Promise.resolve(null),
+          !req.need.pair && req.need.image ? this.screenshot(state.port, ctx) : Promise.resolve(null),
         ]);
+        info = nextInfo;
+        xml = nextXml;
+        parallelShot = nextShot;
         break;
       } catch (error) {
         const reason =
@@ -837,7 +844,17 @@ export class UIAutomator2Adapter {
       image = shot;
       xmlPost = postResult;
     } else if (req.need.image) {
-      image = await takeImage();
+      if (parallelShot !== null) {
+        // 截图已在采样开始时并行取回；几何确定后再写入捕获空间与序号。
+        image = {
+          ...parallelShot,
+          capture_seq: req.seq,
+          captured_at_mono_ms: this.clock.mono_now_ms(),
+          space: this.buildCoordinateModel(req.epoch, ['main'], geometry).capture_space,
+        };
+      } else {
+        image = await takeImage();
+      }
     }
     let pair: CapturePairProof = { kind: 'unverified', reason: 'unsupported' };
     if (req.need.pair && preTree !== null && preFp !== null && xmlPost !== null) {

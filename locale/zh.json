@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "DSH 自动化",
-    "description": "宿主侧直驱的 Android ADB、Playwright Web 与 Android WebView CDP 界面自动化：受控写入、确定性断言、用例执行与可校验的脱敏证据。"
+    "description": "DSH 0.4 的多通道 UI 自动化插件与工作台：统一驱动 Android（ADB / uiautodev / uiautomator2）、iOS（Appium / WDA / uiautodev）、HarmonyOS、Playwright Web 与 WebView CDP，提供实时预览、元素查找与记忆、受控写入、线性 DSL 用例和可校验的脱敏证据。启用后在左侧栏打开 AutoTest（或在会话的视图标签中切到 AutoTest）即可使用工作台；DSH Agent 可直接调用 auto_* 原生工具，外部客户端可通过 MCP 或 CLI 接入。写入受租约与安全策略约束；ADB、浏览器、Appium/WDA 等外部依赖仅由 auto_doctor 只读检查，需用户明确授权后才会安装或启动。",
+    "detail": "plugin-detail/DETAIL.zh.md"
   }
 }

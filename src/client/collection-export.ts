@@ -55,7 +55,7 @@ function xml(value: unknown): string {
 /** Excel 2003 SpreadsheetML（.xls，UTF-8），无需第三方压缩库即可被 Excel/WPS 打开。 */
 export function buildExcelExport(doc: ExportDocument): string {
   const worksheet = doc.tables
-    .map((table, index) => {
+    .map((table) => {
       const rows = [
         `<Row><Cell ss:StyleID="title"><Data ss:Type="String">${xml(table.title)}</Data></Cell></Row>`,
         `<Row>${table.columns.map((column) => `<Cell ss:StyleID="header"><Data ss:Type="String">${xml(column.label)}</Data></Cell>`).join('')}</Row>`,

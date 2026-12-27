@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import os from 'node:os';
+import path from 'node:path';
 import { validateConfig } from '../../src/config/validate-config.js';
 import { collectDependencyReport, nodeVersionAtLeast } from '../../src/core/dependency-doctor.js';
 import { runtimeSafetyFor } from '../../src/core/runtime-safety.js';
@@ -94,6 +96,21 @@ describe('dependency doctor', () => {
     expect(check?.summary).toContain('Web 来源 未设白名单（黑名单 1 项优先）');
     expect(check?.summary).toContain('系统键 允许');
     expect(check?.summary).not.toContain('来源 1 个');
+  });
+
+  it('reports the effective profile-scoped data directory and its source', () => {
+    const profileDir = path.join(os.tmpdir(), 'dsh-autotest-doctor-profile');
+    const report = collectDependencyReport({
+      config,
+      nodeVersion: '26.13.1',
+      probe: false,
+      resolveModule: resolveAll,
+      env: { DSH_PROFILE_DIR: profileDir },
+    });
+    const check = report.checks.find((item) => item.id === 'config.data_dir');
+    expect(check).toMatchObject({ status: 'pass', required: true });
+    expect(check?.summary).toContain(path.join(path.resolve(profileDir), 'data', 'dsh-autotest'));
+    expect(check?.summary).toContain('DSH_PROFILE_DIR');
   });
 
   it('emits token-friendly CLI JSON with exit code reflecting required checks only', async () => {

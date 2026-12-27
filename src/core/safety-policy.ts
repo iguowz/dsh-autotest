@@ -112,15 +112,21 @@ export class SafetyPolicy {
     }
     // iOS bundle identifiers use the same package allow-list semantics.
     const pkg = target.scope.package ?? target.scope.app ?? target.metadata?.package;
-    if (!pkg || !this.safety.isPackageAllowed('ios', pkg)) {
+    if (!pkg) {
+      // Appium 等 iOS 通道在发现阶段可能无法得知前台 bundle；终端完全未
+      // 配置黑白名单时视同无限制（launch 等显式包操作仍会在 checkAction 校验），
+      // 一旦配置了任一列表就必须由 selector 显式绑定后才能判定授权。
+      if (this.safety.isTerminalUnrestricted('ios')) return { allow: true };
+      return deny(
+        'package_not_allowed',
+        '应用标识未知；请使用 selector 绑定允许的 iOS Bundle ID（如 {"kind":"ios","app":"com.example.app"}）',
+      );
+    }
+    if (!this.safety.isPackageAllowed('ios', pkg)) {
       if (pkg && this.safety.isPackageBlacklisted('ios', pkg)) {
         return deny('package_blacklisted', `应用标识 ${pkg} 在黑名单中`, { package: pkg });
       }
-      return deny(
-        'package_not_allowed',
-        pkg ? `应用标识 ${pkg} 不在 allowed_packages 白名单内` : '应用标识不在 allowed_packages 白名单内',
-        pkg ? { package: pkg } : undefined,
-      );
+      return deny('package_not_allowed', `应用标识 ${pkg} 不在 allowed_packages 白名单内`, { package: pkg });
     }
     return { allow: true };
   }

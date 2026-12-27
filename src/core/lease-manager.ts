@@ -572,7 +572,7 @@ export class LeaseManager {
     return count;
   }
 
-  private terminate(lease: InternalLease, reason: LeaseEndReason, now: number): boolean {
+  private terminate(lease: InternalLease, reason: LeaseEndReason, _now: number): boolean {
     if (lease.state !== 'active') return false;
     lease.state = 'revoked';
     lease.ended_at = this.clock.wall_now_ms();

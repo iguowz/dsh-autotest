@@ -808,9 +808,35 @@ export interface CaseStepResult {
   assertions?: AssertionResult[];
   post_wait?: Record<string, unknown>;
   memory?: ElementMemoryOutcome;
+  /** 成功派发的点击/滑动在操作前截图上的几何叠加信息（图片像素坐标）。 */
+  action_overlay?: ActionOverlay;
   artifacts?: string[];
   metrics?: unknown;
   tree_truncated?: boolean;
+}
+
+/**
+ * Evidence overlay for a confirmed click/swipe step. Coordinates are already
+ * mapped into the stored safe screenshot's pixel space, so the browser can
+ * paint the marker without knowing capture-space transforms or device DPR.
+ */
+export interface ActionOverlayPoint {
+  x: number;
+  y: number;
+}
+
+export interface ActionOverlay {
+  schema_version: 1;
+  action: 'click' | 'swipe';
+  coordinate_space: 'image_px';
+  image_width: number;
+  image_height: number;
+  click?: ActionOverlayPoint & { count?: number };
+  swipe?: {
+    from: ActionOverlayPoint;
+    to: ActionOverlayPoint;
+    duration_ms?: number;
+  };
 }
 
 export interface CaseResult {
@@ -871,6 +897,8 @@ export interface EvidenceArtifactRecord {
   source_seq?: number;
   artifact_seq?: number;
   tree_hash?: string;
+  /** 仅操作前截图会携带：已确认点击点或滑动路径，按 image_px 存储。 */
+  action_overlay?: ActionOverlay;
 }
 
 export interface EvidenceFileDigest {
@@ -884,6 +912,7 @@ export interface EvidenceFileDigest {
   step?: number;
   phase?: 'before' | 'after' | 'failure';
   tree_hash?: string;
+  action_overlay?: ActionOverlay;
 }
 
 export interface EvidenceManifest {
@@ -981,6 +1010,8 @@ export interface EvidenceTimelineItem {
   artifact_path: string | null;
   media_type: string | null;
   bytes: number | null;
+  /** 操作前截图上的点击位置/滑动路径；旧证据或无几何动作时省略。 */
+  action_overlay?: ActionOverlay;
 }
 
 export interface EvidenceView {
@@ -1031,6 +1062,7 @@ export interface EvidenceView {
       stale?: boolean;
       step?: number;
       phase?: 'before' | 'after' | 'failure';
+      action_overlay?: ActionOverlay;
     }>;
     total: number;
     returned: number;

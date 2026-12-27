@@ -338,6 +338,32 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
     );
     assert.equal(caseResult.status, 'passed');
 
+    // 第二个用例专门验证操作前截图上的点击落点/滑动路径叠加；使用真实
+    // CaseService 执行并写入真实证据，UI 只读取服务端投影的 image_px 几何。
+    const overlayCaseResult = await h.engine.cases.run(
+      'parent-user',
+      {
+        case: {
+          dsl_version: 1,
+          name: 'Explorer 叠加证据用例',
+          target: 'android-fake-1',
+          evidence: { screenshots: 'each_step', structures: 'on_failure' },
+          steps: [
+            { action: 'wait_stable', quiet_ms: 0 },
+            { action: 'click', by: { type: 'id', value: 'btn_login' } },
+            {
+              action: 'swipe',
+              from: { x: 10, y: 20 },
+              to: { x: 50, y: 70 },
+              duration_ms: 200,
+            },
+          ],
+        },
+      },
+      new AbortController().signal,
+    );
+    assert.equal(overlayCaseResult.status, 'passed');
+
     const vendor = readFileSync(path.resolve('.client-build', 'harness', 'vendor.js'));
     const client = readFileSync(path.resolve('dist', 'client.js'));
     // 模拟用户当前停留在未授权应用：首次自动租约申请被真实 HTTP 403 拒绝，
@@ -1901,6 +1927,85 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForSelector('.at-casePanel', { timeout: 10_000 });
       const kpisAfterCase = await page.locator('.at-kpis').innerText();
       assert.ok(kpisAfterCase.includes('100%'));
+
+      // 叠加证据：打开含点击/滑动的用例，操作前截图应绘制服务端给出的落点/路径。
+      await page.locator('.at-caseItem').filter({ hasText: 'Explorer 叠加证据用例' }).click();
+      await page.waitForSelector('[data-testid="autotest-evidence-page"]', { timeout: 15_000 });
+      await page.waitForSelector('[data-testid="autotest-evidence-timeline"]', { timeout: 15_000 });
+      await page.locator('.at-timelineItem[data-timeline-step="2"][data-timeline-phase="before"]').click();
+      await page.waitForSelector('[data-testid="autotest-action-overlay"]', { timeout: 10_000 });
+      const clickLegend = await page.locator('[data-testid="autotest-action-overlay"]').innerText();
+      assert.ok(clickLegend.includes('点击位置：(28, 18)'), `click legend=${clickLegend}`);
+      assert.equal(await page.locator('.at-evidenceImageStage .at-actionOverlay').count(), 1);
+      const clickGeometry = await page.locator('.at-evidenceImageStage').evaluate((stage) => {
+        const svg = stage.querySelector('svg.at-actionOverlay');
+        const img = stage.querySelector('img.at-artifactImage');
+        if (!svg || !img) return null;
+        const sr = svg.getBoundingClientRect();
+        const ir = img.getBoundingClientRect();
+        return {
+          viewBox: svg.getAttribute('viewBox'),
+          circles: [...svg.querySelectorAll('circle')].map((circle) => ({
+            cx: Number(circle.getAttribute('cx')),
+            cy: Number(circle.getAttribute('cy')),
+          })),
+          svgRect: { x: sr.x, y: sr.y, width: sr.width, height: sr.height },
+          imgRect: { x: ir.x, y: ir.y, width: ir.width, height: ir.height },
+        };
+      });
+      assert.ok(clickGeometry !== null);
+      assert.equal(clickGeometry.viewBox, '0 0 64 96');
+      assert.ok(clickGeometry.circles.some((circle) => circle.cx === 28 && circle.cy === 18));
+      // 叠加 SVG 必须与截图的展示边界完全重合，否则标记会偏离真实点击点。
+      for (const key of ['x', 'y', 'width', 'height'] as const) {
+        assert.ok(
+          Math.abs(clickGeometry.svgRect[key] - clickGeometry.imgRect[key]) < 0.5,
+          `overlay rect ${key}: svg=${clickGeometry.svgRect[key]} img=${clickGeometry.imgRect[key]}`,
+        );
+      }
+      await page.locator('.at-evidenceArtifactView img.at-artifactImage').click();
+      await page.waitForSelector('.at-lightbox');
+      assert.equal(await page.locator('.at-lightbox .at-actionOverlay').count(), 1);
+      await page.locator('.at-lightboxClose').click();
+      await page.waitForSelector('.at-lightbox', { state: 'detached' });
+      // 滑动步骤：显示起点、终点与时长，并绘制线段和箭头。
+      await page.locator('.at-timelineItem[data-timeline-step="3"][data-timeline-phase="before"]').click();
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-testid="autotest-action-overlay"]')
+            ?.textContent?.includes('滑动路径') === true,
+        null,
+        { timeout: 10_000 },
+      );
+      const swipeLegend = await page.locator('[data-testid="autotest-action-overlay"]').innerText();
+      assert.ok(
+        swipeLegend.includes('滑动路径：(10, 20) → (50, 70) · 200 ms'),
+        `swipe legend=${swipeLegend}`,
+      );
+      const swipeGeometry = await page
+        .locator('.at-evidenceImageStage .at-actionOverlay')
+        .evaluate((svg) => ({
+          line: [...svg.querySelectorAll('line')].map((line) => ({
+            x1: Number(line.getAttribute('x1')),
+            y1: Number(line.getAttribute('y1')),
+          })),
+          arrow: svg.querySelector('polygon')?.getAttribute('points') ?? '',
+        }));
+      assert.ok(swipeGeometry.line.some((line) => line.x1 === 10 && line.y1 === 20));
+      assert.ok(swipeGeometry.arrow.startsWith('50,70'));
+      // 操作后截图不得显示上一动作的叠加层。
+      await page.locator('.at-timelineItem[data-timeline-step="3"][data-timeline-phase="after"]').click();
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.at-evidenceArtifactView img.at-artifactImage') !== null &&
+          document.querySelector('[data-testid="autotest-action-overlay"]') === null &&
+          document.querySelector('.at-evidenceImageStage .at-actionOverlay') === null,
+        null,
+        { timeout: 10_000 },
+      );
+      await page.getByRole('button', { name: /返回报告中心/ }).click();
+      await page.waitForSelector('.at-casePanel', { timeout: 10_000 });
 
       // Schedules: no mock/seed records. Create -> edit -> enable -> run -> delete
       // all go through the Host-persisted API and survive navigation.

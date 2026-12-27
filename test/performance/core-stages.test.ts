@@ -13,7 +13,11 @@ import { buildPerformanceSeries } from '../../src/core/performance-series.js';
 import type { AdapterMetricEntry, FrameMetricEntry } from '../../src/core/metrics-ring.js';
 import { mapPreviewClientPoint } from '../../src/client/preview-geometry.js';
 import { buildTreeRows, nodeCopyFields, visibleTreeRows } from '../../src/client/inspector-model.js';
-import { projectSafeTree, searchFrameElements } from '../../src/core/element-lookup.js';
+import {
+  projectSafeTree,
+  searchFrameElements,
+  selectStateElementIndices,
+} from '../../src/core/element-lookup.js';
 import { ElementResolver, type StaticFrameRecord } from '../../src/core/element-resolver.js';
 import { ElementMemoryService } from '../../src/core/element-memory.js';
 import type { SnapshotNode } from '../../src/contracts/raw.js';
@@ -296,12 +300,33 @@ describe.skipIf(!enabled)('performance gates: core stages (DSH_AUTO_PERF=1)', ()
       indexByRef: new Map(raw.map((_, index) => [`e1-${index + 1}`, index])),
     } as unknown as StaticFrameRecord;
 
-    const search = await bench('ai_find_element_2000_nodes', 80, 8, 25, () => {
+    const search = await bench('ai_find_element_2000_nodes', 80, 8, 12, () => {
       const result = searchFrameElements(frame, { query: '行1999', actionable_only: false });
       expect(result.total).toBeGreaterThan(0);
       expect(result.hits[0]?.summary.name).toBe('行1999');
     });
     results.push(search);
+    // 无关键词/角色过滤是状态摘要与列表页的常见入口：全部候选同分，最容易
+    // 放大排序比较器内重复读取安全树的问题，因此单独设门禁防止性能回退。
+    const unranked = await bench('ai_find_element_2000_nodes_no_query', 80, 8, 25, () => {
+      const result = searchFrameElements(frame, {});
+      expect(result.total).toBe(2_000);
+    });
+    results.push(unranked);
+    const stateSelection = await bench('state_element_selection_2000_nodes', 80, 8, 15, () => {
+      expect(selectStateElementIndices(frame, 20)).toHaveLength(20);
+    });
+    results.push(stateSelection);
+    const resolver = new ElementResolver();
+    // 强定位器走倒排索引：每次精确 id 查询不应再扫描 2000 个节点。
+    const exactLookup = await bench('element_resolver_exact_id_2000_nodes', 80, 8, 10, () => {
+      const result = resolver.match(frame, {
+        by: { type: 'id', value: 'perf_row_1999' },
+        frame_path: ['main'],
+      });
+      expect(result.total).toBe(1);
+    });
+    results.push(exactLookup);
     const tree = await bench('compact_safe_tree_2000_nodes', 80, 8, 25, () => {
       const projected = projectSafeTree(safeTree, {
         filter: 'actionable',
@@ -377,7 +402,7 @@ describe.skipIf(!enabled)('performance gates: core stages (DSH_AUTO_PERF=1)', ()
       transport: 'adb',
       scope: { serial: 'perf', package: 'com.example.perf' },
     } as never;
-    const hint = await bench('memory_hint_annotation_50_records_2000_nodes', 40, 4, 50, async () => {
+    const hint = await bench('memory_hint_annotation_50_records_2000_nodes', 40, 4, 8, async () => {
       const map = await memory.hintsForFrame(target, frame, ['main'], new Set(['perf-0']));
       expect(map.get('perf-0')).toHaveLength(50);
     });

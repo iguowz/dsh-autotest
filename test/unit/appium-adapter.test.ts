@@ -3401,3 +3401,56 @@ describe('appium adapter metrics and health', () => {
     );
   });
 });
+
+describe('appium non-paired capture concurrency', () => {
+  it('issues window, orientation, screenshot and source requests in parallel', async () => {
+    // 屏障：四个请求全部到达后才放行；若适配器仍串行请求，第一个请求会
+    // 一直等到超时，arrived 永远不会齐全，测试会明确失败。
+    const gate = { arrived: new Set<string>(), release: () => {} };
+    const barrier = new Promise<void>((resolve) => {
+      gate.release = resolve;
+    });
+    const mark = (key: string): void => {
+      gate.arrived.add(key);
+      if (gate.arrived.size >= 4) gate.release();
+    };
+    const env = setup({
+      appium: (device) => {
+        device.http.route('GET', /\/session\/[^/]+\/window\/rect$/, async () => {
+          mark('window');
+          await barrier;
+          return { json: { value: device.windowRect } };
+        });
+        device.http.route('GET', /\/session\/[^/]+\/orientation$/, async () => {
+          mark('orientation');
+          await barrier;
+          return { json: { value: device.orientation } };
+        });
+        device.http.route('GET', /\/session\/[^/]+\/screenshot$/, async () => {
+          mark('screenshot');
+          await barrier;
+          return { json: { value: Buffer.from(device.pngBytes).toString('base64') } };
+        });
+        device.http.route('GET', /\/session\/[^/]+\/source$/, async () => {
+          mark('source');
+          await barrier;
+          return { json: { value: device.source } };
+        });
+      },
+    });
+    await openIos(env);
+    const pending = env.adapter.capture(captureReq(), makeCtx(env.clock));
+    try {
+      for (let i = 0; i < 100 && gate.arrived.size < 4; i += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      }
+      expect([...gate.arrived].sort()).toEqual(['orientation', 'screenshot', 'source', 'window']);
+    } finally {
+      gate.release();
+    }
+    const capture = await pending;
+    expect(capture.image).not.toBeNull();
+    expect(capture.structure).not.toBeNull();
+    expect(capture.pair.kind).toBe('unverified');
+  });
+});

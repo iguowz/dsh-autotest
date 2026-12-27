@@ -9,8 +9,6 @@ import {
 import type { ResolvedConfig } from '../../contracts/config.js';
 import type {
   ActionName,
-  EvidencePolicy,
-  Locator,
   MetricsScope,
   TargetKind,
   TargetSelector,
@@ -108,11 +106,6 @@ function optInt(value: unknown, pointer: string, min: number, max: number): numb
   return value;
 }
 
-function reqInt(value: unknown, pointer: string, min: number, max: number): number {
-  if (value === undefined) invalid('缺少必填字段', pointer);
-  return optInt(value, pointer, min, max)!;
-}
-
 function optBool(value: unknown, pointer: string): boolean | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== 'boolean') invalid('必须是布尔值', pointer);
@@ -128,12 +121,6 @@ function enumValue<T extends string>(value: unknown, pointer: string, allowed: r
 function optObject(value: unknown, pointer: string): Record<string, unknown> | undefined {
   if (value === undefined) return undefined;
   return asObject(value, pointer);
-}
-
-function optStringArray(value: unknown, pointer: string): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value)) invalid('必须是字符串数组', pointer);
-  return value as string[];
 }
 
 function validateSelector(raw: unknown): TargetSelector {
@@ -256,8 +243,18 @@ async function askDshApproval(
     const answer = await service.ask({ questions: [question], agent, signal: exec.signal });
     const item = answer.answers?.[0];
     const selected = Array.isArray(item?.selected) ? item.selected : [];
-    if (selected.includes('允许')) return 'approved';
-    if (selected.includes('拒绝')) return 'denied';
+    // DSH 0.4 的 approval UI 以选项 label 回传（固定卡片也可能提交本地化
+    // display.approve 文本）。同时接受问题声明的 approve/reject 与中文选项，
+    // 但忽略 custom 文本，只有明确选中的授权标签才算同意。
+    const approveLabels = new Set([
+      question.intent.approve,
+      question.intent.display.approve.zh,
+      question.intent.display.approve.en,
+      '允许',
+    ]);
+    const rejectLabels = new Set([question.intent.reject, '拒绝']);
+    if (selected.some((label) => approveLabels.has(label))) return 'approved';
+    if (selected.some((label) => rejectLabels.has(label))) return 'denied';
     // 跳过、空选择或自定义未选择“允许”都视为未取得明确同意。
     return 'unavailable';
   } catch {
@@ -478,7 +475,7 @@ tool({
 tool({
   name: 'doctor',
   description:
-    '只读检查运行依赖：Node 版本、内置 SQLite、MCP SDK、可选 peer（dsh-tools/playwright）、ADB 可执行文件、已启用/禁用的可选功能与安全配置摘要。probe=false 跳过外部命令；不安装、不改配置、不访问设备。输出紧凑 pass/warn/fail 检查表，ok=false 表示存在必需依赖失败。',
+    '只读检查运行依赖：Node 版本、内置 SQLite、MCP SDK、可选 peer（dsh-tools/playwright）、ADB 可执行文件、已启用/禁用的可选功能、生效安全策略与实际数据目录可写性（含 DSH profile/环境变量来源）。probe=false 跳过外部命令；不安装、不改配置、不访问设备。输出紧凑 pass/warn/fail 检查表，ok=false 表示存在必需依赖失败。',
   parameters: {
     probe: b('是否探测外部命令（ADB，默认 true）；false 仅做本地静态检查'),
   },
@@ -965,7 +962,7 @@ tool({
 tool({
   name: 'find_element',
   description:
-    '在完整脱敏安全树中按自然语言/关键词查找可操作元素，优先于全树 auto_state。支持多词、中文模糊、role/actionable_only/include_hidden；默认排除隐藏和零面积节点，返回至多 limit 个紧凑候选（ref、角色/文案、边界、交互标记、短 selector、score、why），无 xpath/css。当前可复用记忆会附加只读 memory_keys（不计 hits/misses）；教学用 auto_memory(remember)。ref 仅当前帧有效；持久化用 selector 并先 auto_query 验证唯一。无结果可用 auto_summarize 作语义兜底后复核；超时有界等待。',
+    '在完整脱敏安全树中按自然语言/关键词查找可操作元素，优先于全树 auto_state。支持多词、中文模糊、role/actionable_only/include_hidden；默认排除隐藏和零面积节点，返回至多 limit 个紧凑候选（ref、角色/文案、边界、交互标记、短 selector、score、why），无 xpath/css。默认沿用 switch_context 后的当前 frame 上下文，显式 frame_path 可覆盖。当前可复用记忆会附加只读 memory_keys（不计 hits/misses）；教学用 auto_memory(remember)。ref 仅当前帧有效；持久化用 selector 并先 auto_query 验证唯一。无结果可用 auto_summarize 作语义兜底后复核；超时有界等待。',
   parameters: {
     target_id: s('目标 ID', { required: true }),
     query: s('要找的元素描述或关键词，例如“搜索按钮”“登录”“Python 视频标题”；支持多词与中文模糊匹配'),
@@ -1488,7 +1485,7 @@ tool({
     params: o(
       '动作专属参数；未知键拒绝。例如 click {button,count}、swipe {from:{x,y},to:{x,y},duration_ms}、input/set_text {text}、key {key}、launch {package,activity?}、install {package,apk_path}、uninstall {package,keep_data?}、navigate {url}、switch_context {frame_path}',
     ),
-    wait: o('动作后等待 {stable?,quiet_ms?,timeout_ms?}，默认等待稳定'),
+    wait: o('动作步骤内智能等待 {stable?,quiet_ms?,timeout_ms?}：默认快速采样并在变化后静默收敛'),
     timeout_ms: i('整命令截止毫秒（1000..600000，默认 30000）'),
   },
   output: output({
@@ -1827,7 +1824,7 @@ tool({
 tool({
   name: 'preview',
   description:
-    '只读脱敏预览（thumb 长边 ≤512px 或 full 安全全图），不签发可执行 ref，无需附件/租约。可恢复 Idle 或开启预览会话；预览 holder 在返回时释放。超时但存在 last_static 时返回 valid=false、stale=true 的旧脱敏帧；两者都无返回 STABILITY_TIMEOUT。',
+    '脱敏预览（thumb 长边 ≤512px 或 full 安全全图），无需附件/租约。当前有效静止帧仍为 live 时，元素可携带该帧的 frame-scoped ref（之后仍须 auto_attach、auto_lease 与策略校验才能执行）；超时或降级旧帧时返回 valid=false、stale=true，元素标记 read_only 且绝不签发 ref。可恢复 Idle 或开启预览会话，预览 holder 在返回时释放；无可用帧时返回 STABILITY_TIMEOUT。',
   parameters: {
     target_id: s('目标 ID', { required: true }),
     mode: e('预览模式，默认 thumb', ['thumb', 'full']),

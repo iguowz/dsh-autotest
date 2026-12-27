@@ -275,10 +275,17 @@ function priorityOf(frame: StaticFrameRecord, index: number): number {
  * 这样 AI 在小 max_elements 预算下不会只看到最外层容器。
  */
 export function selectStateElementIndices(frame: StaticFrameRecord, maxElements: number): number[] {
-  return frame.nodes
-    .map((_, index) => index)
-    .sort((left, right) => priorityOf(frame, left) - priorityOf(frame, right) || left - right)
-    .slice(0, maxElements);
+  // 先一次性计算每节点的展示优先级再排序；此前在比较器里重复计算，2000 节点
+  // 状态下会做数万次相同的文本归一化与哈希访问，属于纯重复工作。
+  const count = frame.nodes.length;
+  const priorities = new Int32Array(count);
+  const indices = new Array<number>(count);
+  for (let index = 0; index < count; index += 1) {
+    priorities[index] = priorityOf(frame, index);
+    indices[index] = index;
+  }
+  indices.sort((left, right) => priorities[left]! - priorities[right]! || left - right);
+  return indices.slice(0, maxElements);
 }
 
 const QUERY_NOISE_WORDS = [
@@ -529,10 +536,15 @@ export function searchFrameElements(
     if (safe.test_id !== undefined) summary.test_id = safe.test_id;
     candidates.push({ index, score: Math.round(bestScore * 100) / 100, why, summary });
   }
-  candidates.sort((left, right) => {
-    if (right.score !== left.score) return right.score - left.score;
-    const priorityDelta = priorityOf(frame, left.index) - priorityOf(frame, right.index);
-    return priorityDelta !== 0 ? priorityDelta : left.index - right.index;
+  // 分数相同是常态（无关键词时所有候选分数一致）；先为每个候选计算一次
+  // 展示优先级，再排序，避免比较器反复对同一候选读取安全树并归一化标签。
+  const ranked = candidates.map((hit) => ({ hit, priority: priorityOf(frame, hit.index) }));
+  ranked.sort((left, right) => {
+    const leftHit = left.hit;
+    const rightHit = right.hit;
+    if (rightHit.score !== leftHit.score) return rightHit.score - leftHit.score;
+    const priorityDelta = left.priority - right.priority;
+    return priorityDelta !== 0 ? priorityDelta : leftHit.index - rightHit.index;
   });
-  return { hits: candidates, total: candidates.length, eligible };
+  return { hits: ranked.map((entry) => entry.hit), total: candidates.length, eligible };
 }

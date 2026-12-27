@@ -3,7 +3,6 @@ import {
   CASE_LEASE_TTL_MS,
   DISPOSE_GRACE_MS,
   MAX_ACTION_CHAIN,
-  MAX_CASE_STEPS,
   MAX_SAFE_TREE_FILE_BYTES,
   PLUGIN_VERSION,
   VALID_CASE_ID,
@@ -27,18 +26,14 @@ import type {
   CaseRun,
   CaseStep,
   CaseStepResult,
-  EvidenceArtifactRecord,
   EvidenceManifest,
   EvidencePolicy,
   EvidenceReport,
   EvidenceView,
   ElementMemoryOutcome,
-  Locator,
   NormalizedCaseDefinition,
   RedactionMeta,
   SafeTree,
-  TargetDescriptor,
-  WaitSpec,
 } from '../contracts/types.js';
 import type { RuntimeCore, TargetRuntime } from './runtime-core.js';
 import { NEED } from './runtime-core.js';
@@ -47,6 +42,7 @@ import type { ActionService, ActRequest } from './action-service.js';
 import type { ObservabilityService } from './observability-service.js';
 import type { StaticFrameRecord } from './element-resolver.js';
 import { buildEvidenceTimeline } from '../optional/explorer/evidence-timeline.js';
+import { parseActionOverlay } from './action-overlay.js';
 
 /** 可选的用例进度观测回调：只报告真实已开始/已落定步骤，不参与控制与证据裁决。 */
 export interface CaseProgressEvent {
@@ -58,20 +54,26 @@ export interface CaseProgressEvent {
 }
 
 export type CaseProgressListener = (event: CaseProgressEvent) => void;
-import {
-  normalizeEvidencePolicy,
-  validateCaseDefinition,
-  validateEvidenceRuntimeOverride,
-} from './case-dsl.js';
-import { isAbortErrorLike, linkSignals, remainingMs, sleep, throwIfAborted } from './async.js';
+import { validateCaseDefinition, validateEvidenceRuntimeOverride } from './case-dsl.js';
+import { linkSignals, sleep, throwIfAborted } from './async.js';
 import { truncateText } from './canonical.js';
 
 type Phase = 'before' | 'after';
 
+/** 动作后未达到静止条件时，用最近一次完整脱敏样本补齐 after 证据。 */
+interface LiveEvidenceSnapshot {
+  imageBytes: Uint8Array;
+  imageSha256: string;
+  safeTree: SafeTree;
+  treeHash: string;
+}
+
 interface StagedFrame {
   step: number;
   phase: Phase;
-  frame: StaticFrameRecord;
+  frame: StaticFrameRecord | null;
+  /** 仅当 frame 为 null：来自实时安全帧的 after 快照，不伪造静止帧序号。 */
+  live?: LiveEvidenceSnapshot;
 }
 
 interface RunningCase {
@@ -251,7 +253,9 @@ export class CaseService {
   }
 
   private stepStartFrame(runtime: TargetRuntime | undefined): StaticFrameRecord | null {
-    return runtime?.gate.currentStatic() ?? null;
+    // 智能等待可先于配对静止帧收敛；无 static 时复用当前可执行实时帧，
+    // 保证下一步骤仍有 before 证据/叠加，而不是缺失操作前截图。
+    return runtime?.gate.currentStatic() ?? runtime?.gate.currentExecutableFrame() ?? null;
   }
 
   private frameBySeq(runtime: TargetRuntime, seq: number | null | undefined): StaticFrameRecord | null {
@@ -268,6 +272,46 @@ export class CaseService {
     frame: StaticFrameRecord | null,
   ): void {
     if (frame) candidates.push({ step, phase, frame });
+  }
+
+  private liveEvidenceSnapshot(runtime: TargetRuntime, stepStartMono: number): LiveEvidenceSnapshot | null {
+    const live = runtime.gate.latestLive();
+    // 只接受本步骤开始后采集到的完整脱敏样本，避免把动作前的旧画面
+    // 当作操作后截图；实时帧不进入静态序号，仅补齐 after 图像/安全树。
+    if (live === null || live.observedAtMonoMs < stepStartMono) return null;
+    return this.toLiveEvidenceSnapshot(live);
+  }
+
+  private toLiveEvidenceSnapshot(
+    live: NonNullable<ReturnType<TargetRuntime['gate']['latestLive']>>,
+  ): LiveEvidenceSnapshot | null {
+    if (live.image.byteLength <= 0 || live.image.data.byteLength !== live.image.byteLength) return null;
+    return {
+      imageBytes: live.image.data,
+      imageSha256: live.image.sha256,
+      safeTree: live.safeTree,
+      treeHash: live.treeHash ?? live.safeTree.tree_hash,
+    };
+  }
+
+  private liveSnapshotForFrame(
+    runtime: TargetRuntime,
+    frame: StaticFrameRecord | null,
+  ): LiveEvidenceSnapshot | null {
+    if (frame === null || frame.imageArtifact !== '') return null;
+    const live = runtime.gate.latestLive();
+    // 只有同内容实时安全帧可替换实时可执行快照的缺省图片产物。
+    if (live === null || live.treeHash !== frame.treeHash) return null;
+    return this.toLiveEvidenceSnapshot(live);
+  }
+
+  private async captureLiveEvidence(
+    runtime: TargetRuntime,
+    timeoutMs: number,
+    signal: AbortSignal,
+  ): Promise<LiveEvidenceSnapshot | null> {
+    const live = await this.core.captureLiveNow(runtime, signal, timeoutMs);
+    return live === null ? null : this.toLiveEvidenceSnapshot(live);
   }
 
   private safeCaseName(name: string): string {
@@ -666,7 +710,6 @@ export class CaseService {
           void heartbeat();
         }, CASE_LEASE_HEARTBEAT_MS);
 
-        let cancelled = false;
         for (let i = 0; i < definition.steps.length; i += 1) {
           const step = definition.steps[i]!;
           const stepResult = stepResults[i]!;
@@ -688,7 +731,6 @@ export class CaseService {
               stepResult.status = 'cancelled';
               stepResult.error_code = 'CASE_CANCELLED';
               stepResult.error = finalError;
-              cancelled = true;
             }
             notifyProgress(i + 1, lostAtStart ? 'failed' : 'cancelled');
             break;
@@ -742,15 +784,15 @@ export class CaseService {
             break;
           }
           let beforeFrame: StaticFrameRecord | null = this.stepStartFrame(runtime);
+          let beforeLive: LiveEvidenceSnapshot | null = this.liveSnapshotForFrame(runtime, beforeFrame);
           let afterFrame: StaticFrameRecord | null = null;
+          let afterLive: LiveEvidenceSnapshot | null = null;
           let stepPassed = false;
           let stepError: AutomationError | null = null;
           let stepFinishReason: CaseResult['finish_reason'] | null = null;
           let stepCancelled = false;
           let stepCmdId: string | null = null;
-          let assertionResults: CaseStepResult['assertions'] | undefined;
           let postWait: Record<string, unknown> | undefined;
-          let metricsResult: unknown;
           let preparedActionRequest: ActRequest | null = null;
           let stepTimedOut = false;
           let stepLeaseLost = false;
@@ -800,6 +842,7 @@ export class CaseService {
               }, remainingStep);
               try {
                 beforeFrame = this.stepStartFrame(runtime) ?? beforeFrame;
+                beforeLive = this.liveSnapshotForFrame(runtime, beforeFrame);
                 if (isAction) {
                   if (stepCmdId === null) {
                     const built = this.buildActionRequest(
@@ -839,6 +882,13 @@ export class CaseService {
                   if (result.memory !== undefined && result.memory !== null) {
                     stepResult.memory = result.memory as ElementMemoryOutcome;
                   }
+                  const overlay = parseActionOverlay(result.action_overlay);
+                  const actionBefore = result.before as { seq?: unknown } | null | undefined;
+                  // 只有动作实际使用的静止帧就是本步骤记录的操作前帧时，叠加
+                  // 几何才与写入证据的截图同帧；否则宁可不标注，避免坐标错位。
+                  if (overlay !== null && beforeFrame !== null && actionBefore?.seq === beforeFrame.seq) {
+                    stepResult.action_overlay = overlay;
+                  }
                   postWait = (result.post_wait as Record<string, unknown> | undefined) ?? undefined;
                   if (postWait && (postWait.timed_out === true || postWait.stable === false)) {
                     warnings.push('STABILITY_TIMEOUT');
@@ -847,6 +897,19 @@ export class CaseService {
                   stepResult.frame_seq_before = beforeFrame?.seq ?? null;
                   stepResult.frame_seq_after = typeof afterMark?.seq === 'number' ? afterMark.seq : null;
                   afterFrame = this.frameBySeq(runtime, stepResult.frame_seq_after);
+                  if (afterFrame === null) {
+                    // 智能等待成功或超时但尚无静止帧时，优先复用动作后刚采集的
+                    // 安全实时帧；过期/缺失时再立即补采一帧快速非配对样本。
+                    afterLive = this.liveEvidenceSnapshot(runtime, stepStartMono);
+                    const remainingForShot = stepDeadline - this.core.clock.mono_now_ms();
+                    if (afterLive === null && remainingForShot >= 250) {
+                      afterLive = await this.captureLiveEvidence(
+                        runtime,
+                        Math.min(3000, remainingForShot - 100),
+                        attemptLink.signal,
+                      );
+                    }
+                  }
                   if (step.action === 'input' || step.action === 'set_text') {
                     stepResult.input_summary = {
                       text_length: [...(step.text ?? '')].length,
@@ -900,7 +963,6 @@ export class CaseService {
                     attemptLink.signal,
                   );
                   const assertionList = result.results as NonNullable<CaseStepResult['assertions']>;
-                  assertionResults = assertionList;
                   stepResult.assertions = assertionList;
                   const frameInfo = result.frame as { seq: number };
                   stepResult.frame_seq_before = frameInfo.seq;
@@ -913,6 +975,7 @@ export class CaseService {
                     beforeFrame = used ?? beforeFrame;
                     afterFrame = null;
                   }
+                  beforeLive = this.liveSnapshotForFrame(runtime, beforeFrame);
                   if (result.passed === true) {
                     stepPassed = true;
                     stepResult.status = 'passed';
@@ -949,7 +1012,6 @@ export class CaseService {
                     },
                     attemptLink.signal,
                   );
-                  metricsResult = result;
                   stepResult.metrics = result;
                   if (effectivePolicy.metrics) {
                     metricsLines.push({
@@ -1055,8 +1117,20 @@ export class CaseService {
             )
               afterFrame = validAfter;
             else afterFrame = null;
-            this.stageFrame(staged, i + 1, 'before', beforeFrame);
+            // wait.stable 超时或实时界面仍在动画时没有 afterFrame；用动作期间
+            // 已采集的最新脱敏实时帧补齐操作后截图，避免成功动作缺少 after 证据。
+            if (afterFrame === null && isAction) {
+              if (afterLive === null) afterLive = this.liveEvidenceSnapshot(runtime, stepStartMono);
+            }
+            if (beforeLive !== null) {
+              staged.push({ step: i + 1, phase: 'before', frame: null, live: beforeLive });
+            } else if (beforeFrame !== null && beforeFrame.imageArtifact !== '') {
+              this.stageFrame(staged, i + 1, 'before', beforeFrame);
+            }
             this.stageFrame(staged, i + 1, 'after', afterFrame);
+            if (afterFrame === null && afterLive !== null) {
+              staged.push({ step: i + 1, phase: 'after', frame: null, live: afterLive });
+            }
             notifyProgress(null, 'passed');
             continue;
           }
@@ -1069,7 +1143,6 @@ export class CaseService {
             stepResult.status = 'cancelled';
             stepResult.error_code = 'CASE_CANCELLED';
             stepResult.error = finalError;
-            cancelled = true;
           } else {
             status = 'failed';
             const err = stepError ?? errorFor('CASE_FAILED', '步骤失败');
@@ -1093,7 +1166,11 @@ export class CaseService {
             error_code: finalError.code,
             at: this.core.clock.wall_now_ms(),
           });
-          this.stageFrame(staged, i + 1, 'before', beforeFrame);
+          if (beforeLive !== null) {
+            staged.push({ step: i + 1, phase: 'before', frame: null, live: beforeLive });
+          } else if (beforeFrame !== null && beforeFrame.imageArtifact !== '') {
+            this.stageFrame(staged, i + 1, 'before', beforeFrame);
+          }
           const currentNow = runtime.gate.currentStatic();
           if (currentNow && afterFrame && currentNow.seq === afterFrame.seq)
             this.stageFrame(staged, i + 1, 'after', currentNow);
@@ -1312,6 +1389,11 @@ export class CaseService {
           const nnn = String(item.step).padStart(3, '0');
           const imagePath = `steps/${nnn}_${item.phase}.jpg`;
           const treePath = `trees/${nnn}${item.phase === 'after' ? '.after' : ''}.safe.json`;
+          const safeTree = item.frame?.safeTree ?? item.live?.safeTree;
+          const treeHash = item.frame?.treeHash ?? item.live?.treeHash;
+          if (safeTree === undefined || treeHash === undefined) continue;
+          const beforeOverlay =
+            item.phase === 'before' ? stepResults[item.step - 1]?.action_overlay : undefined;
           // Select attachment kinds according to policy. For each_step each kind
           // is written; for on_failure only when the run did not pass.
           for (const kind of ['image', 'tree'] as const) {
@@ -1326,10 +1408,11 @@ export class CaseService {
             let bytes: Uint8Array;
             let truncatedTree = false;
             if (kind === 'image') {
-              const cachedImage = evidenceImageCache.get(item.frame.imageArtifact);
+              const imageKey = item.frame ? item.frame.imageArtifact : `live:${item.live!.imageSha256}`;
+              const cachedImage = evidenceImageCache.get(imageKey);
               if (cachedImage !== undefined) {
                 bytes = cachedImage;
-              } else {
+              } else if (item.frame) {
                 const read = await this.core.artifacts.read(item.frame.imageArtifact, {
                   max_bytes: Math.max(16 * 1024 * 1024, this.core.config.frame.max_image_bytes * 2),
                 });
@@ -1341,21 +1424,30 @@ export class CaseService {
                   evidenceImageCache.set(item.frame.imageArtifact, bytes);
                   evidenceImageCacheBytes += bytes.length;
                 }
+              } else {
+                bytes = item.live!.imageBytes;
+                if (
+                  bytes.length <= EVIDENCE_CACHE_ITEM_MAX_BYTES &&
+                  evidenceImageCacheBytes + bytes.length <= EVIDENCE_CACHE_MAX_BYTES
+                ) {
+                  evidenceImageCache.set(imageKey, bytes);
+                  evidenceImageCacheBytes += bytes.length;
+                }
               }
             } else {
-              const cachedTree = evidenceTreeCache.get(item.frame.treeHash);
+              const cachedTree = evidenceTreeCache.get(treeHash);
               if (cachedTree !== undefined) {
                 bytes = cachedTree.bytes;
                 truncatedTree = cachedTree.truncated;
               } else {
-                const treeBytes = safeTreeBytes(item.frame.safeTree);
+                const treeBytes = safeTreeBytes(safeTree);
                 bytes = treeBytes.bytes;
                 truncatedTree = treeBytes.truncated;
                 if (
                   bytes.length <= EVIDENCE_CACHE_ITEM_MAX_BYTES &&
                   evidenceTreeCacheBytes + bytes.length <= EVIDENCE_CACHE_MAX_BYTES
                 ) {
-                  evidenceTreeCache.set(item.frame.treeHash, { bytes, truncated: truncatedTree });
+                  evidenceTreeCache.set(treeHash, { bytes, truncated: truncatedTree });
                   evidenceTreeCacheBytes += bytes.length;
                 }
               }
@@ -1381,14 +1473,15 @@ export class CaseService {
                 step: item.step,
                 phase: item.phase,
                 stale: false,
-                tree_hash: item.frame.treeHash,
+                tree_hash: treeHash,
+                ...(kind === 'image' && beforeOverlay !== undefined ? { action_overlay: beforeOverlay } : {}),
               },
             });
             writtenPaths.push(targetPath);
             addStepArtifact(item.step, targetPath);
             usedBytesRef.value += bytes.length;
-            redaction.text_masks += item.frame.safeTree.redaction.text_masks;
-            redaction.image_masks += item.frame.safeTree.redaction.image_masks;
+            redaction.text_masks += safeTree.redaction.text_masks;
+            redaction.image_masks += safeTree.redaction.image_masks;
             if (truncatedTree) truncatedRecords.push({ path: targetPath, reason: 'safe_tree_limit' });
             void isImage;
           }
@@ -1937,6 +2030,7 @@ export class CaseService {
       ...(file.stale ? { stale: true } : {}),
       ...(file.step !== undefined ? { step: file.step } : {}),
       ...(file.phase !== undefined ? { phase: file.phase } : {}),
+      ...(file.action_overlay !== undefined ? { action_overlay: file.action_overlay } : {}),
     }));
     // 时间线只投影脱敏元数据；单张截图/日志内容由浏览器按选中项再读取，
     // 避免证据详情首屏把所有大附件一次性塞入内存。

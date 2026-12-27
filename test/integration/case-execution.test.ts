@@ -186,6 +186,19 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       expect(result.failed_step).toBeNull();
       expect(result.steps[3]!.input_summary).toEqual({ text_length: 6, redacted: true });
       expect(result.steps[4]!.input_summary).toEqual({ text_length: 3, redacted: true });
+      // 点击/滑动步骤保存与操作前帧同坐标空间的叠加几何：元素点击取 bounds 中心，
+      // 滑动保留起止点与时长；非几何步骤不应凭空生成 overlay。
+      expect(result.steps[0]!.action_overlay).toBeUndefined();
+      expect(result.steps[1]!.action_overlay).toMatchObject({
+        action: 'click',
+        coordinate_space: 'image_px',
+        click: { x: 28, y: 18 },
+      });
+      expect(result.steps[2]!.action_overlay).toMatchObject({
+        action: 'swipe',
+        coordinate_space: 'image_px',
+        swipe: { from: { x: 1, y: 2 }, to: { x: 9, y: 10 }, duration_ms: 100 },
+      });
       expect(result.steps[13]!.assertions?.[0]!.passed).toBe(true);
       expect(result.steps[14]!.assertions?.every((item) => item.passed)).toBe(true);
       expect(result.steps[15]!.metrics).toBeTruthy();
@@ -197,6 +210,23 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       const paths = read.manifest.files.map((file) => file.path);
       expect(paths).toContain('steps/001_after.jpg');
       expect(paths).toContain('steps/002_before.jpg');
+      const beforeFiles = read.manifest.files.filter(
+        (file) => file.kind === 'frame' && file.phase === 'before',
+      );
+      expect(beforeFiles.every((file) => file.mime === 'image/jpeg')).toBe(true);
+      expect(
+        read.manifest.files.find((file) => file.path === 'steps/002_before.jpg')?.action_overlay,
+      ).toEqual(result.steps[1]!.action_overlay);
+      expect(
+        read.manifest.files.find((file) => file.path === 'steps/003_before.jpg')?.action_overlay,
+      ).toEqual(result.steps[2]!.action_overlay);
+      // 操作后截图和未执行几何动作的步骤前截图不得携带叠加坐标。
+      expect(
+        read.manifest.files.find((file) => file.path === 'steps/002_after.jpg')?.action_overlay,
+      ).toBeUndefined();
+      expect(
+        read.manifest.files.find((file) => file.path === 'steps/001_before.jpg')?.action_overlay,
+      ).toBeUndefined();
       const treePath = paths.find((p) => p.startsWith('trees/') && p.endsWith('.safe.json'));
       expect(treePath).toBeTruthy();
       expect(paths).toContain('metrics.jsonl');
@@ -223,6 +253,23 @@ describe('CaseRunner DSL execution and evidence modes', () => {
         new AbortController().signal,
       );
       expect(evidence.integrity.verified).toBe(true);
+      const timeline = evidence.timeline ?? [];
+      const clickBefore = timeline.find(
+        (item) => item.kind === 'image' && item.step === 2 && item.phase === 'before',
+      );
+      const swipeBefore = timeline.find(
+        (item) => item.kind === 'image' && item.step === 3 && item.phase === 'before',
+      );
+      const clickAfter = timeline.find(
+        (item) => item.kind === 'image' && item.step === 2 && item.phase === 'after',
+      );
+      expect(clickBefore?.action_overlay).toEqual(result.steps[1]!.action_overlay);
+      expect(swipeBefore?.action_overlay).toEqual(result.steps[2]!.action_overlay);
+      expect(clickAfter).toBeDefined();
+      expect(clickAfter?.action_overlay).toBeUndefined();
+      expect(
+        evidence.artifacts.items.find((item) => item.path === clickBefore?.artifact_path)?.action_overlay,
+      ).toEqual(result.steps[1]!.action_overlay);
       // The default listing cap is 50; this run has more artifacts because of each_step evidence.
       expect(evidence.artifacts.truncated).toBe(true);
       const all = await h.engine.evidence.getEvidence(
@@ -593,6 +640,167 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       const paths = read.manifest.files.map((file) => file.path);
       expect(paths.filter((filePath) => filePath.startsWith('steps/')).length).toBeGreaterThanOrEqual(2);
       expect(paths.filter((filePath) => filePath.startsWith('trees/')).length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('fills an after screenshot from the live redacted frame when action post-wait times out', async () => {
+    const h = await createTestHarness();
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '动作后实时快照补证',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'each_step' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'click',
+                  action: 'click',
+                  by: { type: 'id', value: 'btn_login' },
+                  // 屏幕不变化且静默窗口远大于超时：动作已 applied，但不会
+                  // 产生新的稳定帧，正是旧实现缺少 after 截图的场景。
+                  wait: { stable: true, quiet_ms: 5000, timeout_ms: 200 },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(result.steps[1]!.status).toBe('passed');
+      expect(result.steps[1]!.post_wait).toMatchObject({ stable: false, timed_out: true });
+      expect(result.steps[1]!.frame_seq_after).toBeNull();
+      expect(result.steps[1]!.action_overlay).toMatchObject({ action: 'click' });
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths).toContain('steps/002_before.jpg');
+      expect(paths).toContain('steps/002_after.jpg');
+      expect(paths).toContain('trees/002.after.safe.json');
+      const after = read.manifest.files.find((file) => file.path === 'steps/002_after.jpg');
+      expect(after).toMatchObject({ step: 2, phase: 'after', mime: 'image/jpeg' });
+      expect(after?.action_overlay).toBeUndefined();
+      const bytes = (await h.artifacts.read(after!.uri)).bytes;
+      expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+      const before = read.manifest.files.find((file) => file.path === 'steps/002_before.jpg');
+      expect(before?.action_overlay).toEqual(result.steps[1]!.action_overlay);
+      const report = JSON.parse(
+        new TextDecoder().decode((await h.artifacts.read(result.evidence.report_uri!)).bytes),
+      ) as { steps: Array<{ artifacts?: string[] }> };
+      expect(report.steps[1]!.artifacts).toEqual(
+        expect.arrayContaining(['steps/002_before.jpg', 'steps/002_after.jpg']),
+      );
+      const evidence = await h.engine.evidence.getEvidence(
+        'parent',
+        { case_id: result.case_id, limit: 200 },
+        new AbortController().signal,
+      );
+      const afterItem = evidence.timeline?.find((item) => item.artifact_path === 'steps/002_after.jpg');
+      expect(afterItem).toMatchObject({ step: 2, phase: 'after', kind: 'image' });
+      expect(afterItem?.action_overlay).toBeUndefined();
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('settles smart post-action wait from fast live observations instead of waiting for a static frame', async () => {
+    const h = await createTestHarness({ adapter: { mutateOnAct: true } });
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '动作后智能等待收敛',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'on_failure' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'click',
+                  action: 'click',
+                  by: { type: 'id', value: 'btn_login' },
+                  wait: { stable: true, quiet_ms: 100, timeout_ms: 5000 },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(result.steps[1]!.status).toBe('passed');
+      expect(result.steps[1]!.post_wait).toMatchObject({
+        requested: true,
+        stable: true,
+        timed_out: false,
+        strategy: 'smart',
+        changed: true,
+      });
+      expect(result.steps[1]!.duration_ms).toBeLessThan(2500);
+      expect(result.steps[1]!.action_overlay).toMatchObject({ action: 'click' });
+      const read = await h.artifacts.readCase(result.case_id);
+      const paths = read.manifest.files.map((file) => file.path);
+      expect(paths).toContain('steps/002_after.jpg');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('retries a failed post-action fast capture instead of waiting for the full timeout', async () => {
+    const h = await createTestHarness({ adapter: { mutateOnAct: true } });
+    const originalCapture = h.adapter.capture.bind(h.adapter);
+    let failedFastCapture = false;
+    h.adapter.capture = async (req, ctx) => {
+      if (!failedFastCapture && req.need.pair === false) {
+        failedFastCapture = true;
+        throw new AutomationError('ADAPTER_UNAVAILABLE', 'transient fast capture failure');
+      }
+      return originalCapture(req, ctx);
+    };
+    try {
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '动作后快速采样失败重试',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'on_failure' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'click',
+                  action: 'click',
+                  by: { type: 'id', value: 'btn_login' },
+                  wait: { stable: true, quiet_ms: 50, timeout_ms: 3000 },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(failedFastCapture).toBe(true);
+      expect(result.status).toBe('passed');
+      expect(result.steps[1]!.post_wait).toMatchObject({
+        stable: true,
+        timed_out: false,
+        changed: true,
+        strategy: 'smart',
+      });
+      expect(result.steps[1]!.duration_ms).toBeLessThan(2500);
     } finally {
       await h.close();
     }

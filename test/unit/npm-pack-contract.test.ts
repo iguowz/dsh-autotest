@@ -7,6 +7,10 @@ import { evaluatePackContents, evaluateVendorBanner } from '../../scripts/npm-pa
 const pkg = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8')) as {
   bin: Record<string, string>;
   files: string[];
+  version: string;
+  engines: Record<string, string>;
+  peerDependencies: Record<string, string>;
+  devDependencies: Record<string, string>;
 };
 
 const validFiles = [
@@ -30,6 +34,15 @@ const validFiles = [
 ];
 
 describe('npm pack contract', () => {
+  it('aligns the declared DSH 0.4 host baseline with the development toolchain', () => {
+    // 升级宿主基线时必须同时调整 engines、peer 与 dev 依赖，避免清单放行但
+    // 编译/运行在实际 DSH 版本上使用旧契约。
+    expect(pkg.engines.dsh).toBe('^0.4.0-rc.1');
+    expect(pkg.peerDependencies['@deepseek-ai/dsh-tools']).toBe('^0.4.0-rc.1');
+    expect(pkg.devDependencies['@deepseek-ai/dsh-tools']).toBe('0.4.0-rc.1');
+    expect(pkg.devDependencies['@deepseek-ai/dsh-user-approval']).toBe('0.4.0-rc.1');
+  });
+
   it('requires the embedded React runtime to carry third-party license markers', () => {
     const banner =
       '/*! dsh-autotest standalone browser vendor · Contains React, ReactDOM and scheduler runtime code. ' +

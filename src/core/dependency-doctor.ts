@@ -1,4 +1,4 @@
-import { existsSync, accessSync, constants as fsConstants } from 'node:fs';
+import { existsSync, accessSync, statSync, constants as fsConstants } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -8,6 +8,7 @@ import type { ResolvedConfig } from '../contracts/config.js';
 import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { resolvePlaywrightEntry } from './playwright-loader.js';
 import { runtimeSafetyFor } from './runtime-safety.js';
+import { defaultDataDirSource, resolveDefaultDataDir } from '../config/default-paths.js';
 
 export type DoctorStatus = 'pass' | 'warn' | 'fail';
 
@@ -226,24 +227,36 @@ export function collectDependencyReport(input: DoctorInput): DoctorReport {
       );
     })(),
   });
-  const dataDir = env.DSH_AUTOTEST_DATA_DIR;
-  if (dataDir !== undefined && dataDir.length > 0) {
-    const resolved = path.resolve(dataDir);
-    const parent = existsSync(resolved) ? resolved : path.dirname(resolved);
-    let writable = true;
-    try {
-      accessSync(parent, fsConstants.W_OK);
-    } catch {
-      writable = false;
-    }
-    add({
-      id: 'config.data_dir',
-      category: 'config',
-      status: writable ? 'pass' : 'fail',
-      required: true,
-      summary: `${env.DSH_AUTOTEST_DATA_DIR === undefined ? '默认' : '显式'}数据目录 ${resolved} ${writable ? '可写' : '不可写'}`,
-    });
+  // 始终报告运行时真实会打开的数据目录（含 DSH profile 缺省值）并验证
+  // 目录可写，避免 doctor 在未显式设置环境变量时遗漏最关键的状态存储故障。
+  const resolvedDataDir = resolveDefaultDataDir(env);
+  // 首次运行前数据目录及其子目录通常尚不存在；逐级找到最近的已存在父目录
+  // 检查可写性，才是运行时 mkdir(recursive) 真正需要的条件。此前只检查
+  // 直接父目录，会把全新 profile 误报为“数据目录不可写”并使 doctor 失败。
+  let dataDirAncestor = resolvedDataDir;
+  while (!existsSync(dataDirAncestor)) {
+    const parent = path.dirname(dataDirAncestor);
+    if (parent === dataDirAncestor) break;
+    dataDirAncestor = parent;
   }
+  let dataDirWritable = true;
+  try {
+    accessSync(dataDirAncestor, fsConstants.W_OK);
+    // 数据目录本身若已存在却是一个普通文件，写权限通过也不能代表可当作目录
+    // 打开；提前报告真实故障，避免启动时才以不透明错误失败。
+    if (existsSync(resolvedDataDir) && !statSync(resolvedDataDir).isDirectory()) {
+      dataDirWritable = false;
+    }
+  } catch {
+    dataDirWritable = false;
+  }
+  add({
+    id: 'config.data_dir',
+    category: 'config',
+    status: dataDirWritable ? 'pass' : 'fail',
+    required: true,
+    summary: `数据目录 ${resolvedDataDir}（来源 ${defaultDataDirSource(env)}）${dataDirWritable ? '可写' : '不可写'}`,
+  });
   add({
     id: 'config.home',
     category: 'config',

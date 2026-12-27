@@ -112,7 +112,7 @@ describe('validateConfig defaults and freezing', () => {
       max_image_bytes: 2_097_152,
       static_poll_interval_ms: 1_000,
       dynamic_interval_ms: 500,
-      pair_max_span_ms: 1_500,
+      pair_max_span_ms: 10_000,
       max_inline_image_bytes: 524_288,
       preview_pair_interval_ms: 10_000,
     });

@@ -51,7 +51,10 @@ const DEFAULTS: RawConfig = {
     max_image_bytes: 2_097_152,
     static_poll_interval_ms: 1_000,
     dynamic_interval_ms: 500,
-    pair_max_span_ms: 1_500,
+    // ADB 真机一次截图+前后两次 UI dump 的配对跨度常见 3~4 秒；1500ms
+    // 默认会让默认配置一直 span_exceeded、无法发布静止帧。配对仍强制
+    // token/指纹一致，放宽的是允许的采集耗时上限而非跳过校验。
+    pair_max_span_ms: 10_000,
     max_inline_image_bytes: 524_288,
     preview_pair_interval_ms: 10_000,
   },
@@ -397,20 +400,6 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
     1_000,
     180_000,
   );
-
-  // uiautodev(a11y) 与 uiautomator2 的 screenshot + 前后树采集在真机上常见
-  // 1~3s，全局 1500ms 默认会让启用后一直配对超限、永远出不了静止帧。仅当
-  // 显式启用慢适配器且用户未显式给出 frame.pair_max_span_ms 时，把有效默认
-  // 放宽到 10000ms；显式配置（含更严格的 1500ms）始终原样保留。
-  const rawRecord =
-    typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  const rawFrame =
-    typeof rawRecord.frame === 'object' && rawRecord.frame !== null && !Array.isArray(rawRecord.frame)
-      ? (rawRecord.frame as Record<string, unknown>)
-      : {};
-  if (!Object.prototype.hasOwnProperty.call(rawFrame, 'pair_max_span_ms') && (ud.enabled || u2.enabled)) {
-    cfg.frame.pair_max_span_ms = 10_000;
-  }
 
   const f = cfg.frame;
   f.static_quiet_ms = int(f.static_quiet_ms, ['frame', 'static_quiet_ms'], 0, 5_000);

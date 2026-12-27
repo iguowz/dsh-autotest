@@ -1,5 +1,4 @@
 import {
-  DISCOVERY_CACHE_TTL_MS,
   IDLE_HEALTH_PROBE_INTERVAL_MS,
   MAX_CAPTURE_INTERVAL_MS,
   MIN_CAPTURE_INTERVAL_MS,
@@ -17,7 +16,6 @@ import type {
   AdapterPort,
   AdapterProbe,
   AdapterSession,
-  CoordinateModel,
   OperationContext,
 } from '../contracts/raw.js';
 import type {
@@ -26,10 +24,8 @@ import type {
   LeaseView,
   MetricsRequest,
   MetricsScope,
-  PrincipalId,
   TargetDescriptor,
   TargetHealth,
-  TargetId,
   TargetKind,
   TargetSelector,
   TargetSummary,
@@ -41,11 +37,12 @@ import type { Clock, HostPorts, IdPort, LoggerPort, TimerHandle } from '../ports
 import type { LocalAIPort } from '../ports/local-ai.js';
 import { clamp } from './canonical.js';
 import { createOperationContext, linkSignals, remainingMs, sleep, throwIfAborted } from './async.js';
-import { FrameGate, type FrameGateStats } from './frame-gate.js';
+import { FrameGate } from './frame-gate.js';
 import { LeaseManager, type LeaseGrant, type LeaseInspectResult } from './lease-manager.js';
 import { InputValueRegistry } from './input-registry.js';
 import { Redactor } from './redactor.js';
 import { SafetyPolicy, assertPolicyAllowed } from './safety-policy.js';
+import { runtimeSafetyFor } from './runtime-safety.js';
 import { SummaryBuilder } from './summary-builder.js';
 import { ElementResolver } from './element-resolver.js';
 import { AssertionEngine } from './assertion-engine.js';
@@ -212,6 +209,18 @@ export interface TargetRuntime {
   captureGeneration: number;
   inFlight?: { generation: number; controller: AbortController } | undefined;
   captureTimer?: TimerHandle | undefined;
+  /** 动作后补证等场景请求的立即采集次数；每次 runCapture 启动时消费一个。 */
+  immediateCaptures?: number | undefined;
+  /** 智能等待/补证请求的快速样本数：跳过配对复核以减少一次 UI dump。 */
+  fastCaptures?: number | undefined;
+  /** 最近一次被 FrameGate 处理的样本对应采集开始时刻（在 bump 前写入）。 */
+  lastObservedCaptureStartedMonoMs?: number | undefined;
+  /** 最近一次结束（成功或失败）的采集开始时刻，用于失败后自动补采重试。 */
+  lastCompletedCaptureStartedMonoMs?: number | undefined;
+  /** 动作排队/派发期间暂停后台配对采集，避免与动作实时 UI dump 争抢通道。 */
+  captureDeferredForAction?: boolean | undefined;
+  /** 当前在途采集是否因动作独占而被主动抢占取消（不记为设备错误）。 */
+  preemptInFlight?: boolean | undefined;
   /** 最近一次完整配对采集的起始时刻；预览模式据此控制校验频率。 */
   lastPairCaptureMonoMs: number;
   metricsRing: MetricsRing;
@@ -723,7 +732,7 @@ export class RuntimeCore {
   ): Promise<TargetDescriptor> {
     if (typeof target_ref === 'string') {
       const known = this.targets.get(target_ref);
-      if (known) return known;
+      if (known) return this.bindUnambiguousIosBundle(known);
       throwIfAborted(signal);
       await this.refreshDiscovery(principal_id, timeout_ms, signal);
       const refreshed = this.targets.get(target_ref);
@@ -732,7 +741,7 @@ export class RuntimeCore {
           details: { reason: 'not_found' },
         });
       }
-      return refreshed;
+      return this.bindUnambiguousIosBundle(refreshed);
     }
     if (typeof target_ref !== 'object' || target_ref === null || Array.isArray(target_ref)) {
       throw new AutomationError('INVALID_ARGUMENT', 'target 选择器非法', { details: { pointer: '/target' } });
@@ -746,9 +755,24 @@ export class RuntimeCore {
     }
     throwIfAborted(signal);
     await this.refreshDiscovery(principal_id, timeout_ms, signal);
+    // selector 的 app/package 可在 iOS Appium 目标缺少 bundle scope 时作为
+    // 显式绑定（后续 checkAttach 仍按 iOS 白/黑名单校验）。
+    const requestedBundle = this.requestedIosBundle(target_ref);
     const matches: TargetDescriptor[] = [];
     for (const target of this.targets.values()) {
-      if (this.matchesTarget(target, target_ref)) matches.push(target);
+      if (this.matchesTarget(target, target_ref)) {
+        matches.push(this.bindUnambiguousIosBundle(target));
+        continue;
+      }
+      // 仅无 bundle 的 iOS 目标接受选择器绑定；已有 bundle 的目标必须精确匹配。
+      if (target.kind === 'ios' && requestedBundle !== null && this.targetBundle(target) === null) {
+        // exactOptionalPropertyTypes 下不能用 undefined 覆盖可选字段，先剔除
+        // app/package 再匹配其它条件（kind/transport/serial/origin）。
+        const { app: _app, package: _package, ...baseSelector } = target_ref;
+        if (this.matchesTarget(target, baseSelector)) {
+          matches.push(this.bindIosBundle(target, requestedBundle));
+        }
+      }
     }
     if (matches.length === 0) {
       throw new AutomationError('TARGET_NOT_FOUND', '没有目标匹配选择器', {
@@ -778,7 +802,62 @@ export class RuntimeCore {
         details: { match_count: resolved.length },
       });
     }
-    return resolved[0]!;
+    const chosen = resolved[0]!;
+    // Appium iOS 会话在 openSession 时把 bundle 写入 WebDriver capabilities，
+    // 同一 target_id 的活跃会话不能被重新绑定到另一个 bundle。
+    if (chosen.kind === 'ios' && chosen.transport === 'appium') {
+      const active = this.runtimes.get(chosen.target_id);
+      if (active && active.state !== 'closed') {
+        const activeBundle = this.targetBundle(active.target);
+        const chosenBundle = this.targetBundle(chosen);
+        if ((activeBundle !== null || chosenBundle !== null) && activeBundle !== chosenBundle) {
+          throw new AutomationError('TARGET_AMBIGUOUS', '该 iOS 目标会话已绑定其它 Bundle ID', {
+            retryable: false,
+            details: { reason: 'bundle_scope_mismatch' },
+          });
+        }
+      }
+    }
+    return chosen;
+  }
+
+  private targetBundle(target: TargetDescriptor): string | null {
+    const bundle = target.scope.package ?? target.scope.app ?? target.metadata?.package;
+    return typeof bundle === 'string' && bundle.length > 0 ? bundle : null;
+  }
+
+  /**
+   * 解析 selector 中显式指定的 iOS Bundle ID：app 与 package 同时给出且
+   * 不一致时视为冲突参数，避免静默选择其中一个造成授权歧义。
+   */
+  private requestedIosBundle(selector: TargetSelector): string | null {
+    const app = typeof selector.app === 'string' ? selector.app.trim() : '';
+    const pkg = typeof selector.package === 'string' ? selector.package.trim() : '';
+    if (app.length > 0 && pkg.length > 0 && app !== pkg) {
+      throw new AutomationError('INVALID_ARGUMENT', 'selector 的 app 与 package 冲突', {
+        retryable: false,
+        details: { pointer: '/selector', reason: 'bundle_conflict' },
+      });
+    }
+    const value = app.length > 0 ? app : pkg;
+    return value.length > 0 ? value : null;
+  }
+
+  private bindIosBundle(target: TargetDescriptor, bundle: string): TargetDescriptor {
+    // 仅生成用于本次解析的绑定副本，不改写全局发现缓存中的原始目标。
+    return {
+      ...target,
+      scope: { ...target.scope, package: bundle, app: bundle },
+      metadata: { ...(target.metadata ?? {}), package: bundle },
+    };
+  }
+
+  private bindUnambiguousIosBundle(target: TargetDescriptor): TargetDescriptor {
+    if (target.kind !== 'ios' || this.targetBundle(target) !== null) return target;
+    const allowed = runtimeSafetyFor(this.config).allowedIosPackages();
+    // 只有白名单唯一且未命中黑名单时才自动绑定；多白名单或无白名单时保留
+    // 未绑定状态，由 attach 策略决定是否要求显式 selector 绑定。
+    return allowed.length === 1 ? this.bindIosBundle(target, allowed[0]!) : target;
   }
 
   private matchesTarget(target: TargetDescriptor, selector: TargetSelector): boolean {
@@ -1309,6 +1388,7 @@ export class RuntimeCore {
     if (runtime.state !== 'active' || this.stopping) return;
     if ((runtime.need & OBSERVATION_MASK) === 0) return;
     if (runtime.inFlight || runtime.captureTimer) return;
+    if (runtime.captureDeferredForAction && (runtime.immediateCaptures ?? 0) === 0) return;
     const generation = runtime.captureGeneration;
     const interval = this.captureIntervalMs(runtime);
     // 预览模式按“开始到开始”的节奏计时，扣除本次抓帧耗时；抓帧比目标
@@ -1356,6 +1436,8 @@ export class RuntimeCore {
 
   private stopCaptureLoop(runtime: TargetRuntime): void {
     runtime.captureGeneration += 1;
+    runtime.immediateCaptures = 0;
+    runtime.fastCaptures = 0;
     if (runtime.captureTimer) {
       runtime.captureTimer.cancel();
       runtime.captureTimer = undefined;
@@ -1371,13 +1453,24 @@ export class RuntimeCore {
     if (runtime.captureGeneration !== generation) return;
     if ((runtime.need & OBSERVATION_MASK) === 0) return;
     if (runtime.inFlight) return;
+    const fastCapture = (runtime.fastCaptures ?? 0) > 0;
+    if (fastCapture) runtime.fastCaptures = (runtime.fastCaptures ?? 0) - 1;
+    if ((runtime.immediateCaptures ?? 0) > 0) {
+      runtime.immediateCaptures = (runtime.immediateCaptures ?? 0) - 1;
+    }
     const controller = new AbortController();
     runtime.inFlight = { generation, controller };
     const captureStartedMono = this.clock.mono_now_ms();
     const seq = runtime.nextSeq;
     runtime.nextSeq += 1;
     const wantsPreview = (runtime.need & NEED.PREVIEW) !== 0;
-    const pair = wantsPreview ? this.shouldPairForPreview(runtime) : (runtime.need & PUBLISH_MASK) !== 0;
+    // 智能等待/动作后补证只消费当前安全样本，不发布 static；跳过配对复核
+    // 可省掉慢速 ADB 设备上第二次约 1.9 秒的 UI dump。
+    const pair = fastCapture
+      ? false
+      : wantsPreview
+        ? this.shouldPairForPreview(runtime)
+        : (runtime.need & PUBLISH_MASK) !== 0;
     if (pair) runtime.lastPairCaptureMonoMs = captureStartedMono;
     const req = {
       session_id: runtime.sessionId,
@@ -1408,6 +1501,9 @@ export class RuntimeCore {
         runtime.lastError = { code: 'ADAPTER_UNAVAILABLE', at_ms: this.clock.wall_now_ms() };
         return;
       }
+      // 先登记“即将被 FrameGate 处理”的样本开始时刻，再调用 onSample；
+      // 这样 onSample 内部 bump 唤醒等待方时能立即识别这是动作后的新样本。
+      runtime.lastObservedCaptureStartedMonoMs = captureStartedMono;
       const result = await runtime.gate.onSample(raw, { pairRequested: pair });
       const statsAfter = runtime.gate.stats();
       const afterMono = this.clock.mono_now_ms();
@@ -1438,6 +1534,12 @@ export class RuntimeCore {
         if (result.droppedReason !== 'redaction_failed') runtime.lastError = undefined;
       }
     } catch (error) {
+      // 动作抢占故意取消后台采集：不累计设备错误，只等 finally 启动动作后的
+      // 快速样本或恢复常规采集。
+      if (runtime.preemptInFlight) {
+        runtime.preemptInFlight = false;
+        return;
+      }
       if (runtime.captureGeneration !== generation || runtime.state !== 'active' || this.stopping) return;
       const safe = isAutomationError(error)
         ? error.safe
@@ -1465,7 +1567,22 @@ export class RuntimeCore {
       if (runtime.inFlight?.generation === generation && runtime.inFlight.controller === controller) {
         runtime.inFlight = undefined;
       }
+      runtime.preemptInFlight = false;
+      runtime.lastCompletedCaptureStartedMonoMs = captureStartedMono;
       if (
+        runtime.state === 'active' &&
+        !this.stopping &&
+        runtime.captureGeneration === generation &&
+        (runtime.need & OBSERVATION_MASK) !== 0 &&
+        (runtime.immediateCaptures ?? 0) > 0 &&
+        !runtime.captureTimer &&
+        !runtime.inFlight
+      ) {
+        // 动作后补证：若请求时已有采集在途，在它结束后立即再采一帧，
+        // 不等待常规轮询间隔，确保 after 证据来自动作之后的新样本。
+        this.ensureCaptureLoop(runtime, true);
+      } else if (
+        !runtime.captureDeferredForAction &&
         runtime.state === 'active' &&
         !this.stopping &&
         runtime.captureGeneration === generation &&
@@ -1476,6 +1593,107 @@ export class RuntimeCore {
         this.scheduleNext(runtime, Math.max(0, this.clock.mono_now_ms() - captureStartedMono));
       }
     }
+  }
+
+  /**
+   * 为已执行的动作立即请求并等待一次完整脱敏采集，返回最新安全实时帧。
+   * 不改变租约/附件，也不把实时帧发布成 static；调用方只用于补写 after
+   * 证据，避免稳定等待超时导致成功动作没有操作后截图。
+   */
+  async captureLiveNow(
+    runtime: TargetRuntime,
+    signal: AbortSignal,
+    timeoutMs: number,
+  ): Promise<import('./frame-gate.js').LivePreviewFrame | null> {
+    if (runtime.state !== 'active' || this.stopping) return null;
+    if ((runtime.need & OBSERVATION_MASK) === 0) return runtime.gate.latestLive();
+    const requestedAt = this.clock.mono_now_ms();
+    const deadline = requestedAt + Math.max(50, Math.min(10_000, Math.floor(timeoutMs)));
+    let lastRequestedCompletion: number | undefined;
+    this.requestLiveObservation(runtime);
+    for (;;) {
+      const live = runtime.gate.latestLive();
+      const dynamic = runtime.gate.latestDynamic();
+      const observedStart = runtime.lastObservedCaptureStartedMonoMs;
+      const completedStart = runtime.lastCompletedCaptureStartedMonoMs;
+      if (
+        live !== null &&
+        dynamic !== null &&
+        observedStart !== undefined &&
+        observedStart >= requestedAt &&
+        dynamic.observedAtMonoMs >= observedStart &&
+        dynamic.imagePresent &&
+        dynamic.structurePresent &&
+        !dynamic.structureTruncated
+      ) {
+        return live;
+      }
+      if (
+        completedStart !== undefined &&
+        completedStart >= requestedAt &&
+        completedStart !== observedStart &&
+        lastRequestedCompletion !== completedStart
+      ) {
+        // 本次快速采集失败/不完整或仍未产出实时帧：继续请求下一次快速样本，
+        // 而不是等待常规配对采集或直接放弃补证。
+        lastRequestedCompletion = completedStart;
+        this.requestLiveObservation(runtime);
+      }
+      if (signal.aborted) return null;
+      const now = this.clock.mono_now_ms();
+      if (now >= deadline) return null;
+      try {
+        await runtime.gate.waitForChange(
+          runtime.gate.version(),
+          { mono_deadline_ms: Math.min(deadline, now + 50) },
+          signal,
+        );
+      } catch {
+        // 取消/超时只放弃补拍 after 截图，不回滚已经 applied 的动作。
+        return null;
+      }
+    }
+  }
+
+  /**
+   * 触发一次立即的非配对快速采集，供动作后智能等待使用。
+   * 不等待静止、不发布 static；只更新安全实时帧与动态观察。
+   */
+  requestLiveObservation(runtime: TargetRuntime): void {
+    if (runtime.state !== 'active' || this.stopping) return;
+    if ((runtime.need & OBSERVATION_MASK) === 0) return;
+    runtime.immediateCaptures = (runtime.immediateCaptures ?? 0) + 1;
+    runtime.fastCaptures = (runtime.fastCaptures ?? 0) + 1;
+    if (runtime.captureTimer) {
+      runtime.captureTimer.cancel();
+      runtime.captureTimer = undefined;
+    }
+    if (!runtime.inFlight) void this.runCapture(runtime, runtime.captureGeneration);
+  }
+
+  /** 动作进入队列/派发前抢占在途采集并暂停后台配对，避免占用慢速 UI dump 通道。 */
+  preemptCaptureForAction(runtime: TargetRuntime): void {
+    if (runtime.state !== 'active' || this.stopping) return;
+    // 尚无可用快照时不能停采集，否则等待可执行帧的动作会无帧可用而死锁。
+    if (runtime.gate.currentExecutableFrame() === null) return;
+    runtime.captureDeferredForAction = true;
+    if (runtime.captureTimer) {
+      runtime.captureTimer.cancel();
+      runtime.captureTimer = undefined;
+    }
+    if (runtime.inFlight) {
+      runtime.preemptInFlight = true;
+      runtime.inFlight.controller.abort(new Error('capture preempted for action'));
+    }
+  }
+
+  /** 动作终态后恢复常规帧采集；已有在途采集会在 finally 自然接续。 */
+  resumeCaptureAfterAction(runtime: TargetRuntime): void {
+    if (!runtime.captureDeferredForAction) return;
+    runtime.captureDeferredForAction = false;
+    if (runtime.state !== 'active' || this.stopping) return;
+    if ((runtime.need & OBSERVATION_MASK) === 0) return;
+    if (!runtime.captureTimer && !runtime.inFlight) this.ensureCaptureLoop(runtime, true);
   }
 
   private syncMetricsLoop(runtime: TargetRuntime): void {
@@ -1600,6 +1818,19 @@ export class RuntimeCore {
     this.stopCaptureLoop(runtime);
     this.stopMetricsLoop(runtime);
     runtime.gate.suspendForIdle();
+    if (typeof runtime.adapter.suspend === 'function') {
+      // 适配器可通过 suspend 释放设备侧独占占用（如 uiautodev presence），
+      // 但不关闭会话；失败不影响进入 idle，后续恢复时按需重新建立。
+      const { ctx, dispose } = this.opCtx('system', 2_000, undefined, {
+        target_id: runtime.target.target_id,
+        session_id: runtime.sessionId,
+        epoch: runtime.epoch,
+      });
+      void runtime.adapter
+        .suspend(runtime.adapterSession, ctx)
+        .catch(() => undefined)
+        .finally(dispose);
+    }
     const generation = runtime.idleGeneration;
     runtime.idleTimer = this.clock.setTimeout(() => {
       runtime.idleTimer = undefined;

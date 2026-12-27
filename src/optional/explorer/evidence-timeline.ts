@@ -9,7 +9,7 @@
  * timestamps are kept only for display.
  */
 
-import type { EvidenceTimelineItem } from '../../contracts/types.js';
+import type { ActionOverlay, EvidenceTimelineItem } from '../../contracts/types.js';
 export type { EvidenceTimelineItem } from '../../contracts/types.js';
 
 export interface TimelineStepSource {
@@ -39,6 +39,7 @@ export interface TimelineFileSource {
   step?: number;
   phase?: 'before' | 'after' | 'failure';
   stale?: boolean;
+  action_overlay?: ActionOverlay;
 }
 
 type TimelinePhase = 'before' | 'after' | 'failure' | null;
@@ -275,6 +276,7 @@ export function buildEvidenceTimeline(input: {
       artifact_path: file.path,
       media_type: file.mime,
       bytes: file.bytes,
+      ...(file.action_overlay !== undefined ? { action_overlay: file.action_overlay } : {}),
     };
     const artifact: ProjectedArtifact = { entry, order };
     // 带有 step 的附件归属对应步骤组。即使该 step 不在 steps 中（或恰好是

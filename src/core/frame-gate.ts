@@ -2,7 +2,7 @@ import { MAX_SAFE_TREE_FILE_BYTES, SCHEMA_VERSION } from '../contracts/constants
 import { AutomationError } from '../contracts/errors.js';
 import type { ResolvedConfig } from '../contracts/config.js';
 import type { FrameDiff, FrameMark, RedactionMeta, SafeTree } from '../contracts/types.js';
-import type { RawCapture, RawStructure, SnapshotNode } from '../contracts/raw.js';
+import type { RawCapture, SnapshotNode } from '../contracts/raw.js';
 import type { Clock, IdPort } from '../ports/core.js';
 import type { ArtifactPort } from '../ports/artifact.js';
 import { computeFrameDiff, zeroDiff, type LumaSnapshot } from './frame-diff.js';

@@ -276,6 +276,11 @@ export interface AdapterPort {
     reason: 'idle_timeout' | 'dispose' | 'gone' | 'error',
     ctx: OperationContext,
   ): Promise<void>;
+  /**
+   * 可选：运行时进入 idle（无附件/租约/用例）时调用，用于释放传输层的
+   * 独占占用（如 uiautodev control presence）同时保留可恢复的适配器会话。
+   */
+  suspend?(session: AdapterSession, ctx: OperationContext): Promise<void>;
   getCapabilities(session: AdapterSession, ctx: OperationContext): Promise<CapabilityName[]>;
   getCoordinateModel(
     session: AdapterSession,

@@ -1,4 +1,3 @@
-import os from 'node:os';
 import path from 'node:path';
 import { AutomationError, toAutomationError } from '../contracts/errors.js';
 import type { ResolvedConfig } from '../contracts/config.js';
@@ -25,6 +24,10 @@ import { OpenAICompatibleLocalAIPort } from '../optional/local-ai/openai-compati
 import { DshLlmLocalAIPort, type DshLlmRuntimeLike } from '../optional/local-ai/dsh-llm-port.js';
 import { DshLocalModelCatalog, type DshSettingsLike } from '../optional/local-ai/dsh-model-catalog.js';
 import { createDshModelSelector } from '../optional/local-ai/model-selection.js';
+import { resolveDefaultDataDir } from '../config/default-paths.js';
+
+// 保留既有导出路径，避免外部调用方因内部拆分而破坏导入。
+export { resolveDefaultDataDir };
 
 export interface LocalRuntimeOptions {
   workspace_root?: string | null;
@@ -52,21 +55,6 @@ export interface LocalRuntime {
   close: () => Promise<void>;
   host: HostPorts;
   data_dir: string;
-}
-
-/** Default persistent data location for CLI and the host plugin. */
-export function resolveDefaultDataDir(env: Record<string, string | undefined> = process.env): string {
-  if (typeof env.DSH_AUTOTEST_DATA_DIR === 'string' && env.DSH_AUTOTEST_DATA_DIR.length > 0) {
-    return path.resolve(env.DSH_AUTOTEST_DATA_DIR);
-  }
-  if (typeof env.DSH_PROFILE_DIR === 'string' && env.DSH_PROFILE_DIR.length > 0) {
-    return path.join(path.resolve(env.DSH_PROFILE_DIR), 'data', 'dsh-autotest');
-  }
-  const home =
-    typeof env.DSH_HOME === 'string' && env.DSH_HOME.length > 0
-      ? path.resolve(env.DSH_HOME)
-      : path.join(os.homedir(), '.dsh');
-  return path.join(home, 'data', 'dsh-autotest');
 }
 
 async function loadOptionalAdapter(

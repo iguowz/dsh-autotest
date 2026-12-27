@@ -7,7 +7,7 @@ import {
 import { AutomationError } from '../contracts/errors.js';
 import type { ResolvedConfig } from '../contracts/config.js';
 import type { ActionName, ElementLocator, JsonObject, Locator, WaitOptions } from '../contracts/types.js';
-import { isFiniteNumber, isInteger, isPlainObject, jsonPointer, sha256, sha256Jcs } from './canonical.js';
+import { isFiniteNumber, isInteger, isPlainObject, sha256, sha256Jcs } from './canonical.js';
 
 export const ACTION_FIELD_ERROR = 'INVALID_ARGUMENT';
 
@@ -30,7 +30,7 @@ function onlyKeys(obj: Record<string, unknown>, allowed: readonly string[], base
   }
 }
 
-function validatePoint(value: unknown, pointer: string, key: string): { x: number; y: number } {
+function validatePoint(value: unknown, pointer: string): { x: number; y: number } {
   if (!isPlainObject(value)) invalid('坐标必须是对象', pointer);
   onlyKeys(value, ['x', 'y'], pointer);
   if (!isFiniteNumber(value.x) || !isFiniteNumber(value.y) || value.x < 0 || value.y < 0) {
@@ -93,8 +93,8 @@ export function normalizeActionParams(action: ActionName, rawParams: unknown): R
     case 'swipe': {
       if (rawParams.from === undefined || rawParams.to === undefined)
         invalid('swipe 需要 from 与 to', '/params');
-      const from = validatePoint(rawParams.from, '/params/from', 'from');
-      const to = validatePoint(rawParams.to, '/params/to', 'to');
+      const from = validatePoint(rawParams.from, '/params/from');
+      const to = validatePoint(rawParams.to, '/params/to');
       const duration = rawParams.duration_ms ?? 300;
       if (!isInteger(duration) || duration < 50 || duration > 5000) {
         invalid('duration_ms 必须为 50..5000', '/params/duration_ms');

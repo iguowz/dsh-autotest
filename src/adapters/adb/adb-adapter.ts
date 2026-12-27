@@ -908,6 +908,80 @@ export class AdbAdapter implements AdapterPort {
     }
     state.lastEpoch = req.epoch;
     const maxImageBytes = this.config.frame.max_image_bytes;
+    type AdbScreenshotResult = {
+      pngBytes: Uint8Array | null;
+      imageDims: { width: number; height: number; mime: 'image/png' | 'image/jpeg' } | null;
+      imageFailure: string | null;
+    };
+    const captureScreenshot = async (): Promise<AdbScreenshotResult> => {
+      try {
+        const shot = await this.runAdbText(state, ['exec-out', 'screencap', '-p'], ctx, {
+          max_stdout: maxImageBytes + 1,
+          binary: true,
+          stdout_text_limit: 4096,
+        });
+        if (
+          shot.truncated ||
+          shot.totalStdoutBytes > maxImageBytes ||
+          shot.stdout.byteLength > maxImageBytes
+        ) {
+          throw new AutomationError('RESOURCE_LIMIT', '截图输出超过 frame.max_image_bytes 上限', {
+            retryable: false,
+            details: { reason: 'image_too_large', limit_bytes: maxImageBytes },
+          });
+        }
+        if (shot.exitCode !== 0 || shot.linkError !== null) {
+          return { pngBytes: null, imageDims: null, imageFailure: 'screenshot_failed' };
+        }
+        const dims = imageDimensions(shot.stdout);
+        if (!dims) {
+          return { pngBytes: null, imageDims: null, imageFailure: 'image_protocol_error' };
+        }
+        if (dims.width * dims.height > MAX_CAPTURE_PIXELS) {
+          throw new AutomationError('RESOURCE_LIMIT', '截图像素数超过上限', {
+            retryable: false,
+            details: { reason: 'image_pixel_limit', max_pixels: MAX_CAPTURE_PIXELS },
+          });
+        }
+        return {
+          pngBytes: shot.stdout,
+          imageDims: {
+            width: dims.width,
+            height: dims.height,
+            mime: dims.mime === 'image/jpeg' ? 'image/jpeg' : 'image/png',
+          },
+          imageFailure: null,
+        };
+      } catch (error) {
+        if (error instanceof AutomationError) throw error;
+        if (isAbortError(error)) throw this.toAutomationError(error, 'capture_cancelled');
+        // 截图命令超时/启动失败：先记为图像失败，仍尝试结构（若两者都失败再整体报错）。
+        return {
+          pngBytes: null,
+          imageDims: null,
+          imageFailure: error instanceof AdbRunFailure ? `screenshot_${error.reason}` : 'screenshot_failed',
+        };
+      }
+    };
+    // 非配对快速采样（智能等待/实时预览）没有截图被前后两次 token 夹取的
+    // 约束：截图与 UI dump 可以和几何、前台查询同时启动，关键路径由
+    // “几何/前台 + max(截图, 树)”变为 max(全部)，真机约省 0.1~0.4s。
+    // 所有提前启动的 Promise 都立即挂上 ok/err 处理器，避免提前抛错时
+    // 留下未处理 rejection。
+    const earlyShotPromise =
+      !req.need.pair && req.need.image
+        ? captureScreenshot().then(
+            (value) => ({ ok: true as const, value }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : null;
+    const earlyStructureFetch =
+      !req.need.pair && req.need.structure
+        ? this.fetchUiXml(state, ctx).then(
+            (xml) => ({ ok: true as const, xml }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : null;
 
     // 显示几何与前台查询是互不依赖的只读 adb 查询：并行启动可减少一次
     // 设备往返延迟，同时保留原先的单路失败/取消语义。
@@ -960,54 +1034,24 @@ export class AdbAdapter implements AdapterPort {
     // 完成时再解析，保证结构仍使用截图确认后的最终坐标模型。Promise 已用
     // then(ok/err) 收敛，截图致命错误提前返回时不会留下未处理 rejection。
     const structureFetch = req.need.structure
-      ? this.fetchUiXml(state, ctx).then(
+      ? (earlyStructureFetch ??
+        this.fetchUiXml(state, ctx).then(
           (xml) => ({ ok: true as const, xml }),
           (error: unknown) => ({ ok: false as const, error }),
-        )
+        ))
       : null;
     if (req.need.image) {
-      try {
-        const shot = await this.runAdbText(state, ['exec-out', 'screencap', '-p'], ctx, {
-          max_stdout: maxImageBytes + 1,
-          binary: true,
-          stdout_text_limit: 4096,
-        });
-        if (
-          shot.truncated ||
-          shot.totalStdoutBytes > maxImageBytes ||
-          shot.stdout.byteLength > maxImageBytes
-        ) {
-          throw new AutomationError('RESOURCE_LIMIT', '截图输出超过 frame.max_image_bytes 上限', {
-            retryable: false,
-            details: { reason: 'image_too_large', limit_bytes: maxImageBytes },
-          });
-        }
-        if (shot.exitCode !== 0 || shot.linkError !== null) {
-          imageFailure = 'screenshot_failed';
-        } else {
-          const dims = imageDimensions(shot.stdout);
-          if (!dims) {
-            imageFailure = 'image_protocol_error';
-          } else if (dims.width * dims.height > MAX_CAPTURE_PIXELS) {
-            throw new AutomationError('RESOURCE_LIMIT', '截图像素数超过上限', {
-              retryable: false,
-              details: { reason: 'image_pixel_limit', max_pixels: MAX_CAPTURE_PIXELS },
-            });
-          } else {
-            pngBytes = shot.stdout;
-            imageDims = {
-              width: dims.width,
-              height: dims.height,
-              mime: dims.mime === 'image/jpeg' ? 'image/jpeg' : 'image/png',
-            };
-          }
-        }
-      } catch (error) {
-        if (error instanceof AutomationError) throw error;
-        if (isAbortError(error)) throw this.toAutomationError(error, 'capture_cancelled');
-        // 截图命令超时/启动失败：先记为图像失败，仍尝试结构（若两者都失败再整体报错）。
-        imageFailure = error instanceof AdbRunFailure ? `screenshot_${error.reason}` : 'screenshot_failed';
-      }
+      const shotResult =
+        earlyShotPromise ??
+        captureScreenshot().then(
+          (value) => ({ ok: true as const, value }),
+          (error: unknown) => ({ ok: false as const, error }),
+        );
+      const settledShot = await shotResult;
+      if (!settledShot.ok) throw settledShot.error;
+      pngBytes = settledShot.value.pngBytes;
+      imageDims = settledShot.value.imageDims;
+      imageFailure = settledShot.value.imageFailure;
     }
 
     // 截图实际像素是捕获空间的最终依据：与显示查询不一致时刷新一次显示；仍不一致则以图像像素更新几何缓存。

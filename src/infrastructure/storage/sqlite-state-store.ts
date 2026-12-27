@@ -1335,7 +1335,7 @@ export class SqliteStateStore implements StateStorePort {
           // PRAGMA 不支持绑定参数；version 来自内置静态表的安全整数。
           db.exec(`PRAGMA user_version = ${String(migration.version)}`);
           db.exec('COMMIT');
-        } catch (error) {
+        } catch {
           if (db.isTransaction) {
             try {
               db.exec('ROLLBACK');

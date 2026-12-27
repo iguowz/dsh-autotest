@@ -49,7 +49,8 @@ export function normalizePlaygroundBaseUrl(baseUrl?: string): string {
 
 /**
  * 生成目标可执行的 Web DSL。每一步只使用真实受控能力（navigate/click/input/
- * set_text/switch_context/assert/wait_stable），不包含脚本、变量或外部网络依赖；
+ * set_text/switch_context/assert/wait_stable），动作步骤自带智能等待，用例中
+ * 显式设置的 wait_stable 仍按原样保留并执行；不包含脚本、变量或外部网络依赖；
  * 目标页面由 `dsh-autotest web-playground` 在本机回环端口提供。
  */
 export function buildBuiltinWebTemplateDsl(

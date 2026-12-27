@@ -193,6 +193,8 @@ export interface FakeAdapterOptions {
   target_ids?: string[];
   /** 可选稳定设备 serial，供远程终端与通道合并测试模拟真实设备标识。 */
   serial?: string;
+  /** 模拟 Appium 等 iOS 通道发现阶段拿不到前台 bundle（scope 无 package/app）。 */
+  omitScopePackage?: boolean;
   capabilities?: CapabilityName[];
   available?: boolean;
   screen?: Partial<FakeScreen>;
@@ -284,6 +286,7 @@ export class FakeAdapter implements AdapterPort {
   readonly transport: Transport;
   private readonly targetIds: string[];
   private readonly serial: string | undefined;
+  private readonly omitScopePackage: boolean;
   private readonly caps: CapabilityName[];
   available: boolean;
   screen: FakeScreen;
@@ -295,6 +298,7 @@ export class FakeAdapter implements AdapterPort {
   readonly sessions = new Map<string, AdapterSession>();
   readonly actCalls: Array<import('../../src/contracts/raw.js').ActionCommandDispatch> = [];
   readonly captureRequests: CaptureRequest[] = [];
+  readonly openSessionRequests: OpenSessionRequest[] = [];
   actOutcomes: AdapterActOutcome[] = [];
   actError: unknown = null;
   captureError: unknown = null;
@@ -312,6 +316,7 @@ export class FakeAdapter implements AdapterPort {
     this.transport = options.transport ?? 'adb';
     this.targetIds = options.target_ids ?? [`${this.kind}-fake-1`];
     this.serial = options.serial;
+    this.omitScopePackage = options.omitScopePackage ?? false;
     this.caps = options.capabilities ?? [
       'screenshot',
       'ui_tree',
@@ -349,22 +354,24 @@ export class FakeAdapter implements AdapterPort {
       status: this.available ? 'ready' : 'unavailable',
       capabilities: [...this.caps],
       scope: {
-        ...(this.kind === 'android' ||
-        this.kind === 'harmony' ||
-        this.kind === 'webview' ||
-        this.kind === 'ios'
+        ...((this.kind === 'android' ||
+          this.kind === 'harmony' ||
+          this.kind === 'webview' ||
+          this.kind === 'ios') &&
+        !this.omitScopePackage
           ? {
               package: this.screen.foreground ?? 'com.example.app',
               app: this.screen.foreground ?? 'com.example.app',
               ...(this.serial !== undefined ? { serial: this.serial } : {}),
             }
           : {}),
+        ...(this.serial !== undefined && this.omitScopePackage ? { serial: this.serial } : {}),
         ...(this.kind === 'web' || this.kind === 'webview'
           ? { origin: this.screen.url ? new URL(this.screen.url).origin : 'about:blank' }
           : {}),
       },
       metadata: {
-        ...(this.screen.foreground ? { package: this.screen.foreground } : {}),
+        ...(this.screen.foreground && !this.omitScopePackage ? { package: this.screen.foreground } : {}),
         ...(this.screen.url ? { url_origin: new URL(this.screen.url).origin } : {}),
       },
     };
@@ -393,6 +400,7 @@ export class FakeAdapter implements AdapterPort {
 
   async openSession(req: OpenSessionRequest, ctx: OperationContext): Promise<AdapterSession> {
     void ctx;
+    this.openSessionRequests.push(req);
     const prior = this.sessions.get(req.session_id);
     if (prior) return prior;
     const adapterSession: AdapterSession = {

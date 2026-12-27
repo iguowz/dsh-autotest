@@ -33,6 +33,74 @@ async function rejection(promise: Promise<unknown>): Promise<AutomationError> {
 }
 
 describe('persistent element memory', () => {
+  it('offers implicit memory hints only while the remembered element stays visible and actionable', async () => {
+    const h = await createTestHarness();
+    try {
+      const targetId = 'android-fake-1';
+      const signal = new AbortController().signal;
+      await h.engine.sessions.attach('p1', { target_id: targetId }, signal);
+      const runtime = h.engine.core.runtimes.get(targetId)!;
+      await waitUntil(() => runtime.gate.currentStatic() !== null, h.clock, 100, 80);
+      await h.engine.memory.rememberForAttachment(
+        'p1',
+        {
+          target_id: targetId,
+          memory_key: 'login.button',
+          by: { type: 'id', value: 'btn_login' },
+        },
+        signal,
+      );
+      const visibleFrame = runtime.gate.currentStatic()!;
+      const before = await h.engine.memory.hintsForFrame(
+        runtime.target,
+        visibleFrame,
+        ['main'],
+        new Set(['n-button']),
+      );
+      expect(before.get('n-button')).toEqual(['login.button']);
+
+      // 同一元素仍在树中但变为隐藏：旧定位器仍可能匹配到它，但提示不得再
+      // 宣称可隐式复用；显式 remember 统计也不应被这次只读查询改动。
+      h.adapter.screen.nodes = h.adapter.screen.nodes.map((node) =>
+        node.node_id === 'n-button' ? { ...node, visible: false } : node,
+      );
+      h.adapter.emitChange({ color: [9, 8, 7] });
+      await waitUntil(
+        () => {
+          const frame = runtime.gate.currentStatic();
+          return (
+            frame !== null &&
+            frame.seq > visibleFrame.seq &&
+            frame.nodes.find((node) => node.node_id === 'n-button')?.visible === false
+          );
+        },
+        h.clock,
+        100,
+        80,
+      );
+      const hiddenFrame = runtime.gate.currentStatic()!;
+      const after = await h.engine.memory.hintsForFrame(
+        runtime.target,
+        hiddenFrame,
+        ['main'],
+        new Set(['n-button']),
+      );
+      expect(after.size).toBe(0);
+      const found = await h.engine.observation.findElements(
+        'p1',
+        { target_id: targetId, query: '登录按钮', include_hidden: true },
+        signal,
+      );
+      const hit = (found.elements as Array<Record<string, unknown>>).find(
+        (element) => element.name === '登录按钮',
+      );
+      expect(hit).toBeDefined();
+      expect(hit).not.toHaveProperty('memory_keys');
+    } finally {
+      await h.close();
+    }
+  });
+
   it('records a successful element, reuses it without locator, and falls back after app change', async () => {
     const h = await createTestHarness({
       config: { safety: { allowed_packages: ['com.example.app', 'com.other.app'] } },

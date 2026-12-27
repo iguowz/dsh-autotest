@@ -691,32 +691,42 @@ export class AppiumAdapter implements AdapterPort {
   /** Tolerant window/orientation read for capture/getCoordinateModel; only cancellation propagates. */
   private async readWindowInfo(state: SessionState, ctx: OperationContext): Promise<WindowInfo> {
     const sessionPath = `/session/${encodePathSegment(state.webdriverSessionId)}`;
-    let window: WdaWindowRect | null = null;
-    let rotation: WdaRotation | null = null;
-    try {
-      const json = await this.http.requestJson(state.baseUrl, 'GET', `${sessionPath}/window/rect`, {
-        ctx,
-        timeout_ms: WINDOW_QUERY_TIMEOUT_MS,
-        max_bytes: MAX_SMALL_RESPONSE_BYTES,
-      });
-      window = parseWindowRectResponse(json);
-      if (window !== null) state.remoteAlive = true;
-    } catch (error) {
-      if (isCancelledError(error)) throw error;
-      // Geometry query failures fall back to the last known geometry in capture/getCoordinateModel.
-    }
-    try {
-      const json = await this.http.requestJson(state.baseUrl, 'GET', `${sessionPath}/orientation`, {
-        ctx,
-        timeout_ms: WINDOW_QUERY_TIMEOUT_MS,
-        max_bytes: 64 * 1024,
-      });
-      rotation = parseOrientationResponse(json);
-      if (rotation !== null) state.remoteAlive = true;
-    } catch (error) {
-      if (isCancelledError(error)) throw error;
-      // Orientation unavailable: caller falls back to the cached rotation or 0.
-    }
+    // window/rect 与 orientation 互不依赖：并行请求把每次采集的几何查询
+    // 从两次串行 HTTP 往返降为一次；取消仍统一向上抛出，其它失败保持
+    // 原有的容错（回退到上次几何/0 方向）。
+    const readWindow = async (): Promise<WdaWindowRect | null> => {
+      try {
+        const json = await this.http.requestJson(state.baseUrl, 'GET', `${sessionPath}/window/rect`, {
+          ctx,
+          timeout_ms: WINDOW_QUERY_TIMEOUT_MS,
+          max_bytes: MAX_SMALL_RESPONSE_BYTES,
+        });
+        const window = parseWindowRectResponse(json);
+        if (window !== null) state.remoteAlive = true;
+        return window;
+      } catch (error) {
+        if (isCancelledError(error)) throw error;
+        // Geometry query failures fall back to the last known geometry in capture/getCoordinateModel.
+        return null;
+      }
+    };
+    const readRotation = async (): Promise<WdaRotation | null> => {
+      try {
+        const json = await this.http.requestJson(state.baseUrl, 'GET', `${sessionPath}/orientation`, {
+          ctx,
+          timeout_ms: WINDOW_QUERY_TIMEOUT_MS,
+          max_bytes: 64 * 1024,
+        });
+        const rotation = parseOrientationResponse(json);
+        if (rotation !== null) state.remoteAlive = true;
+        return rotation;
+      } catch (error) {
+        if (isCancelledError(error)) throw error;
+        // Orientation unavailable: caller falls back to the cached rotation or 0.
+        return null;
+      }
+    };
+    const [window, rotation] = await Promise.all([readWindow(), readRotation()]);
     return { window, rotation };
   }
 
@@ -908,6 +918,79 @@ export class AppiumAdapter implements AdapterPort {
       });
     }
     state.lastEpoch = req.epoch;
+    if (!req.need.pair) {
+      // 非配对快速采样（智能等待/实时预览）：窗口与方向、截图、页面源码
+      // 互不依赖，三路并行发起；原实现按 window → screenshot → source
+      // 串行三次 HTTP 往返，是 iOS 智能等待秒级延迟的主要来源。
+      const [preInfo, shot, xml] = await Promise.all([
+        this.readWindowInfo(state, ctx),
+        req.need.image ? this.fetchScreenshot(state, ctx) : Promise.resolve(null),
+        req.need.structure ? this.fetchSourceXml(state, ctx) : Promise.resolve(null),
+      ]);
+      if (ctx.signal.aborted) {
+        throw new AutomationError('CANCELLED', '采集已取消', {
+          retryable: false,
+          details: { reason: 'cancelled' },
+        });
+      }
+      const pixels = shot !== null ? { width: shot.width, height: shot.height } : null;
+      const geometry = this.geometryFor(state, preInfo, pixels);
+      state.lastGeometry = geometry;
+      state.remoteAlive = true;
+      let structure: RawStructure | null = null;
+      let failureReason: string | null = null;
+      if (req.need.structure) {
+        if (geometry.window === null || geometry.width <= 0 || geometry.height <= 0) {
+          failureReason = 'geometry_unavailable';
+        } else if (xml !== null) {
+          structure = this.buildStructureFromXml(xml, req.seq, geometry, state);
+          if (structure === null) failureReason = 'structure_parse_failed';
+        }
+      }
+      if (req.need.image && shot === null) failureReason = 'screenshot_failed';
+      if (shot === null && structure === null) {
+        const reason = failureReason ?? 'capture_failed';
+        this.logger.log('debug', 'appium.capture_failed', {
+          adapter_id: APPIUM_ADAPTER_ID,
+          target_id: state.targetId,
+          reason,
+        });
+        throw new AutomationError('ADAPTER_UNAVAILABLE', 'iOS 采集失败：图像与结构均不可用', {
+          retryable: true,
+          details: { reason },
+        });
+      }
+      const capturedAt = Math.max(req.started_at_mono_ms ?? 0, this.clock.mono_now_ms());
+      const model = buildWdaCoordinateModel({ epoch: req.epoch, framePath: ['main'], geometry });
+      const image: RawImage | null =
+        shot !== null
+          ? {
+              bytes: shot.bytes,
+              mime: shot.mime,
+              width: shot.width,
+              height: shot.height,
+              capture_seq: req.seq,
+              captured_at_mono_ms: capturedAt,
+              space: model.capture_space,
+              sha256: sha256(shot.bytes),
+            }
+          : null;
+      return {
+        session_id: req.session_id,
+        epoch: req.epoch,
+        seq: req.seq,
+        image,
+        structure,
+        pair: wdaUnverifiedProof('unsupported'),
+        coordinate_model: model,
+        captured_at_mono_ms: capturedAt,
+        diagnostics: {
+          adapter_ms: Math.max(0, this.clock.mono_now_ms() - startedAtMono),
+          attempts: 1,
+          pair_retries: 0,
+        },
+      };
+    }
     const maxSpanMs = this.config.frame.pair_max_span_ms;
     const maxAttempts = maxWdaPairAttempts(req.need.pair);
     let attempts = 0;

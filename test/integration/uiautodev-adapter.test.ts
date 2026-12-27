@@ -562,3 +562,120 @@ describe('UIAutodevAdapter over the uiautodev HTTP API', () => {
     }
   });
 });
+
+describe('UIAutodevAdapter non-paired capture concurrency', () => {
+  it('requests UI tree and screenshot concurrently for fast samples', async () => {
+    // 屏障：树与截图两个请求都到达后才放行；串行实现会让树请求一直等待，
+    // 截图永远不会发出，测试会因 arrived 不齐全而失败。
+    const arrived: string[] = [];
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const server: Server = createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const route = url.pathname;
+      const ok = (data: unknown): void => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ code: 0, message: 'ok', data }));
+      };
+      if (route === '/api/v1/config') return ok({ version: '1.26.0-test' });
+      if (route === '/api/v1/devices') {
+        return ok(
+          url.searchParams.get('platform') === 'android'
+            ? [{ id: 'a-SERIAL', platform: 'android', props: { serial: 'SERIAL' }, disabled: false }]
+            : [],
+        );
+      }
+      if (route === '/api/v1/devices/a-SERIAL') {
+        return ok({
+          id: 'a-SERIAL',
+          platform: 'android',
+          props: { serial: 'SERIAL', model: 'COL-AL10' },
+          disabled: false,
+        });
+      }
+      if (route === '/api/v1/devices/a-SERIAL/window/size') return ok({ width: 200, height: 400 });
+      if (route === '/api/v1/devices/a-SERIAL/apps/current') return ok({ app_id: APP });
+      if (route === '/api/v1/devices/a-SERIAL/uitree' || route === '/api/v1/devices/a-SERIAL/screenshot') {
+        const tree = route.endsWith('uitree');
+        arrived.push(tree ? 'tree' : 'screenshot');
+        if (arrived.includes('tree') && arrived.includes('screenshot')) release();
+        const safety = setTimeout(() => release(), 1500);
+        void barrier.then(() => {
+          clearTimeout(safety);
+          ok(tree ? TREE : pngBase64(200, 400));
+        });
+        return;
+      }
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ code: 404, message: 'not found' }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as AddressInfo).port;
+    const root = await mkdtemp(path.join(tmpdir(), 'dsh-uiautodev-parallel-'));
+    const clock = new SystemClock();
+    const host: HostPorts = {
+      clock,
+      ids: new CryptoIdGenerator(),
+      logger: new BufferedLogger({ maxEntries: 50 }),
+      secrets: new HostCredentialSecrets(null, {}),
+      workspace: new NodeWorkspacePort({
+        workspace_root: root,
+        data_dir: path.join(root, 'data'),
+      }),
+      process: new NodeProcessPort(),
+    };
+    const config = validateConfig({
+      targets: {
+        uiautodev: {
+          enabled: true,
+          endpoint: `http://127.0.0.1:${port}`,
+          backend: 'a11y',
+          default_timeout_ms: 5_000,
+        },
+      },
+      evidence: { root_dir: path.join(root, 'evidence') },
+      safety: { allowed_packages: [APP] },
+    });
+    const adapter = new UIAutodevAdapter({ config, host });
+    const ctx = {
+      signal: new AbortController().signal,
+      deadline: { mono_deadline_ms: clock.mono_now_ms() + 15_000 },
+      trace: { principal_id: 'test', request_id: 'parallel-capture' },
+    } as never;
+    try {
+      const target = (await adapter.listTargets(ctx)).find((entry) => entry.kind === 'android')!;
+      const session = await adapter.openSession(
+        { target, session_id: 's-parallel', expected_scope: {} },
+        ctx,
+      );
+      const pending = adapter.capture(
+        {
+          session_id: session.session_id,
+          epoch: 'ep-parallel',
+          seq: 1,
+          need: { image: true, structure: true, pair: false },
+          quiet_ms: 0,
+        },
+        ctx,
+      );
+      try {
+        for (let i = 0; i < 100 && arrived.length < 2; i += 1) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        }
+        expect([...arrived].sort()).toEqual(['screenshot', 'tree']);
+      } finally {
+        release();
+      }
+      const capture = await pending;
+      expect(capture.image).not.toBeNull();
+      expect(capture.structure).not.toBeNull();
+      expect(capture.pair.kind).toBe('unverified');
+    } finally {
+      await adapter.dispose();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});

@@ -11,6 +11,7 @@ import {
 } from '../contracts/errors.js';
 import type {
   ActionName,
+  ActionOverlay,
   ElementLocator,
   ElementMemoryRecord,
   Locator,
@@ -34,14 +35,14 @@ import {
   validateTargetId,
   validateLocatorRuntime,
 } from './action-params.js';
-import { linkSignals, remainingMs } from './async.js';
-import { sleep } from './async.js';
+import { linkSignals, sleep } from './async.js';
 import {
   ElementMemoryService,
   isMemoryQuarantined,
   validateMemoryKey,
   type ResolvedMemoryContext,
 } from './element-memory.js';
+import { actionOverlayFor } from './action-overlay.js';
 
 type PendingPhase = 'queued' | 'accepted' | 'prepared' | 'dispatching' | 'applied_pending_postwait' | 'done';
 
@@ -212,6 +213,7 @@ function compactResult(result: Record<string, unknown>): string {
       after: candidate.after ?? null,
       diff: null,
       post_wait: candidate.post_wait ?? null,
+      ...(candidate.action_overlay !== undefined ? { action_overlay: candidate.action_overlay } : {}),
       confirmation: 'recorded_compacted',
     };
   }
@@ -226,6 +228,7 @@ function compactResult(result: Record<string, unknown>): string {
       after: null,
       diff: null,
       post_wait: null,
+      ...(candidate.action_overlay !== undefined ? { action_overlay: candidate.action_overlay } : {}),
       confirmation: 'recorded_compacted',
     };
   }
@@ -482,7 +485,11 @@ export class ActionService {
     runtime.queueDepth = queue.length;
     let pendingCount = 0;
     for (const entry of this.pending.values()) if (entry.req.target_id === target_id) pendingCount += 1;
+    const previous = runtime.pendingCommands;
     runtime.pendingCommands = pendingCount;
+    // 动作解析目标期间仍允许后台采集产出新帧；只在真正派发前抢占/暂停
+    // 采集，避免慢速 UI dump 与适配器实时重解析争抢通道。动作终态后恢复。
+    if (pendingCount === 0 && previous > 0) this.core.resumeCaptureAfterAction(runtime);
   }
 
   private waitForEntry(entry: PendingEntry, opts: ActWaiterOptions): Promise<Record<string, unknown>> {
@@ -860,6 +867,7 @@ export class ActionService {
     let memoryHit: boolean;
     let memoryMeta: Record<string, unknown> | null;
     let resolutionMeta: Record<string, unknown>;
+    let actionOverlay: ActionOverlay | undefined;
     try {
       this.checkAbandonedBeforeDispatch(entry);
       runtime = this.core.requireAttachment(req.target_id, principal);
@@ -920,6 +928,13 @@ export class ActionService {
         };
       }
       this.validateActionPolicyAndCapabilities(runtime, frame, req, resolved);
+      // 仅对已解析的点击/滑动保存安全几何；失败或未派发的步骤不会生成叠加层。
+      actionOverlay = actionOverlayFor({
+        action: req.action,
+        params: req.params,
+        resolved,
+        frame,
+      });
       if (req.action === 'install') await this.validateApkPath(req.params, runtime);
       this.checkAbandonedBeforeDispatch(entry);
       // markInFlight + dispatching commit happen in the dispatch decision below.
@@ -933,7 +948,7 @@ export class ActionService {
             request_safe_json: req.request_safe_json,
           });
         });
-      } catch (error) {
+      } catch {
         this.storeBroken = true;
         this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
         throw new AutomationError('INTERNAL_ERROR', '命令 prepared 提交失败，动作未派发', {
@@ -1002,6 +1017,7 @@ export class ActionService {
         }
       }
       // The synchronous section ends here; in-flight blocks new lease grants.
+      this.core.preemptCaptureForAction(entry.runtime!);
       this.core.leaseManager.markInFlight(req.target_id, req.cmd_id);
       entry.runtime!.inFlightWrites += 1;
       entry.phase = 'dispatching';
@@ -1011,7 +1027,7 @@ export class ActionService {
           tx.commands.beginDispatch(scope, { dispatched_at_ms: wallDispatch });
         });
         entry.dispatchingAt = wallDispatch;
-      } catch (error) {
+      } catch {
         this.core.leaseManager.clearInFlight(req.target_id);
         entry.runtime!.inFlightWrites = Math.max(0, entry.runtime!.inFlightWrites - 1);
         this.storeBroken = true;
@@ -1211,6 +1227,7 @@ export class ActionService {
           ...(req.frame_independent ? { frame_independent: true } : {}),
           ...(memoryMeta !== null ? { memory: memoryMeta } : {}),
           ...(resolutionMeta !== null ? { resolution: resolutionMeta } : {}),
+          ...(actionOverlay !== undefined ? { action_overlay: actionOverlay } : {}),
         },
       );
       const appliedSafeJson = compactResult(appliedBase);
@@ -1222,7 +1239,7 @@ export class ActionService {
           result_safe_json: appliedSafeJson,
         });
         committed = true;
-      } catch (error) {
+      } catch {
         this.storeBroken = true;
         this.core.pluginReasons.add('STORAGE_UNAVAILABLE');
       }
@@ -1262,6 +1279,7 @@ export class ActionService {
           ...(req.frame_independent ? { frame_independent: true } : {}),
           ...(memoryMeta !== null ? { memory: memoryMeta } : {}),
           ...(resolutionMeta !== null ? { resolution: resolutionMeta } : {}),
+          ...(actionOverlay !== undefined ? { action_overlay: actionOverlay } : {}),
         },
       );
       let finalResult: Record<string, unknown>;
@@ -2183,18 +2201,29 @@ export class ActionService {
       });
     }
     const deadline = Math.min(overloadDeadline, ackMono + wait.timeout_ms);
+    const quiet = Math.max(0, wait.quiet_ms);
+    // 启动/导航一定会改变界面；其他动作可能无视觉变化，需用静默窗口收敛。
+    const expectsChange = req.action === 'launch' || req.action === 'navigate';
+    // 导航到当前同一页面/锚点可能没有可见变化；给导航/启动保留有界等待，
+    // 超时后按无变化收敛，避免同页 navigate 空等整个 timeout。
+    const noChangeGrace = expectsChange ? Math.max(quiet, req.action === 'launch' ? 2500 : 1000) : quiet;
     const linked = linkSignals(entry.controller.signal, this.disposeController.signal);
     let stable = false;
     let timedOut = false;
     let idleStop = false;
     let cancelled = false;
+    let changed = false;
+    let lastChangeAt = ackMono;
+    let lastLiveKey: string | null = null;
+    let lastRequestedCompletion: number | undefined;
+    let lastCountedSampleStart: number | undefined;
+    let observations = 0;
     let afterFrame: StaticFrameRecord | null = null;
+    // 动作后智能等待使用立即请求的非配对快速样本：不等下一次轮询、不等
+    // 二次 UI dump 配对发布 static，只依据真实安全实时帧检测变化并收敛静默。
+    this.core.requestLiveObservation(runtime);
     try {
       for (;;) {
-        if (this.core.clock.mono_now_ms() >= deadline) {
-          timedOut = true;
-          break;
-        }
         if (linked.signal.aborted) {
           cancelled = true;
           break;
@@ -2203,26 +2232,82 @@ export class ActionService {
           idleStop = true;
           break;
         }
-        const current = runtime.gate.currentStatic();
-        const stats = runtime.gate.stats();
-        if (current && (current.seq !== before.seq || current.publishedAtMonoMs > ackMono)) {
-          stable = true;
-          afterFrame = current;
-          break;
-        }
         const now = this.core.clock.mono_now_ms();
+        const observedStart = runtime.lastObservedCaptureStartedMonoMs;
+        const completedStart = runtime.lastCompletedCaptureStartedMonoMs;
+        const dynamic = runtime.gate.latestDynamic();
+        // 必须确认样本确实由动作后的采集产生且已完整处理，失败/丢弃的采集
+        // 不能拿来判断“无变化”而提前结束等待。
+        const fresh =
+          observedStart !== undefined &&
+          observedStart >= ackMono &&
+          dynamic !== null &&
+          dynamic.observedAtMonoMs >= observedStart &&
+          dynamic.imagePresent &&
+          dynamic.structurePresent &&
+          !dynamic.structureTruncated;
+        const live = runtime.gate.latestLive();
+        if (fresh && live !== null) {
+          // 同一样本在静默等待循环中会被多次轮询看到，只统计一次实际样本。
+          if (lastCountedSampleStart !== observedStart) {
+            lastCountedSampleStart = observedStart;
+            observations += 1;
+          }
+          const liveKey = `${live.treeHash ?? live.safeTree.tree_hash}:${live.image.sha256}`;
+          if (lastLiveKey !== liveKey) {
+            lastLiveKey = liveKey;
+            const baselineKey = `${before.treeHash}:${before.imageSha}`;
+            if (liveKey !== baselineKey) {
+              changed = true;
+              lastChangeAt = now;
+            }
+          }
+          // 已检测到变化：静默窗口内无新变化即可提前结束；无变化动作在一次
+          // 动作后完整样本 + quiet 后收敛，避免无操作点击空等到 timeout。
+          if (changed && now - lastChangeAt >= quiet) {
+            stable = true;
+            break;
+          }
+          if (!changed && fresh && now - ackMono >= noChangeGrace) {
+            stable = true;
+            break;
+          }
+          // 继续请求下一帧快速样本以发现动画/异步加载的后续变化；只有预计
+          // 下一帧能在剩余静默/观察窗口内完成时才触发。慢通道（Android 单帧
+          // 约 1~2s，而 quiet 常为 150~300ms）重复触发无法在窗口内产生结果，
+          // 只会占用设备并与下一步骤/断言争抢采集通道。
+          const sampleDuration = Math.max(0, now - observedStart);
+          const remainingWindow = changed
+            ? Math.max(0, lastChangeAt + quiet - now)
+            : Math.max(0, ackMono + noChangeGrace - now);
+          if (lastRequestedCompletion !== observedStart && remainingWindow > sampleDuration + 20) {
+            lastRequestedCompletion = observedStart;
+            this.core.requestLiveObservation(runtime);
+          }
+        }
         if (
-          current &&
-          current.seq === before.seq &&
-          now - ackMono >= wait.quiet_ms &&
-          stats.lastCompleteSampleMonoMs > ackMono
+          completedStart !== undefined &&
+          completedStart >= ackMono &&
+          completedStart !== observedStart &&
+          lastRequestedCompletion !== completedStart
         ) {
-          stable = true;
-          afterFrame = current;
+          // 动作后采集失败/不完整：继续请求快速样本，避免等到常规配对轮询。
+          lastRequestedCompletion = completedStart;
+          this.core.requestLiveObservation(runtime);
+        }
+        if (now >= deadline) {
+          timedOut = true;
           break;
         }
-        const wakeQuiet = ackMono + wait.quiet_ms;
-        const wake = now < wakeQuiet ? Math.min(deadline, wakeQuiet) : deadline;
+        let wake = deadline;
+        if (fresh) {
+          if (changed) wake = Math.min(deadline, Math.max(now + 1, lastChangeAt + quiet));
+          else wake = Math.min(deadline, Math.max(now + 1, ackMono + noChangeGrace));
+        } else {
+          // 采集失败/被丢弃时不会 bump 帧门；短轮询能及时发现并补采，
+          // 避免浏览器导航瞬间的失败样本让等待拖到完整 timeout。
+          wake = Math.min(deadline, now + 50);
+        }
         try {
           await runtime.gate.waitForChange(runtime.gate.version(), { mono_deadline_ms: wake }, linked.signal);
         } catch (error) {
@@ -2239,13 +2324,39 @@ export class ActionService {
     const elapsed = Math.max(0, this.core.clock.mono_now_ms() - ackMono);
     let afterMark: Record<string, unknown> | null = null;
     let diff: Record<string, unknown> | null = null;
-    if (stable && afterFrame) {
+    if (stable && afterFrame === null) {
+      const current = runtime.gate.currentStatic();
+      if (
+        current !== null &&
+        (!changed || current.seq !== before.seq || current.publishedAtMonoMs > ackMono)
+      ) {
+        afterFrame = current;
+      }
+    }
+    if (stable && afterFrame !== null) {
       afterMark = this.frameMark(afterFrame);
       diff = computeFrameDiff(before.luma, afterFrame.luma, {
         threshold: this.core.config.frame.diff_threshold,
         structural_changed:
           before.rawFingerprint !== afterFrame.rawFingerprint || before.treeHash !== afterFrame.treeHash,
       }) as unknown as Record<string, unknown>;
+    } else if (stable) {
+      // 智能等待可能先于配对静止帧收敛：用已确认的安全实时帧生成 after 标记，
+      // 保持“已稳定”动作结果具备 after 几何/序号语义，但不伪造静态帧。
+      const live = runtime.gate.latestLive();
+      if (live !== null) {
+        const nowMono = this.core.clock.mono_now_ms();
+        const age = Math.max(0, nowMono - live.observedAtMonoMs);
+        afterMark = {
+          epoch: runtime.epoch,
+          seq: live.seq,
+          tree_hash: live.treeHash ?? live.safeTree.tree_hash,
+          capture_seq: live.captureSeq,
+          published_at_ms: this.core.clock.wall_now_ms() - age,
+          stable_since_mono_ms: live.observedAtMonoMs,
+          capture_ts: live.captureTs,
+        };
+      }
     }
     const post: Record<string, unknown> = {
       requested: true,
@@ -2253,6 +2364,20 @@ export class ActionService {
       timed_out: timedOut,
       quiet_ms: wait.quiet_ms,
       elapsed_ms: elapsed,
+      strategy: 'smart',
+      changed,
+      observations,
+      settle_reason: stable
+        ? changed
+          ? 'changed_quiet'
+          : 'no_change_quiet'
+        : timedOut
+          ? 'timeout'
+          : cancelled
+            ? 'cancelled'
+            : idleStop
+              ? 'session_idle'
+              : 'unknown',
     };
     if (cancelled) post.cancelled = true;
     if (idleStop) post.reason = 'session_idle';
