@@ -844,6 +844,28 @@ export class CaseService {
                 beforeFrame = this.stepStartFrame(runtime) ?? beforeFrame;
                 beforeLive = this.liveSnapshotForFrame(runtime, beforeFrame);
                 if (isAction) {
+                  if (remainingStep < 1000) {
+                    stepTimedOut = true;
+                    stepError = errorFor('CASE_TIMEOUT', '动作步骤剩余时限不足 1000ms');
+                    stepFinishReason = 'timeout';
+                    break;
+                  }
+                  // 动作服务在派发前必然等待可执行帧；步骤开始时若首帧尚未发布
+                  // （真机采集慢于 attach/lease），提前在同一剩余时限内等待，
+                  // 让操作前证据与 overlay 对齐动作实际准备使用的帧，而不是
+                  // 因 stepStartFrame 为空丢失 before 截图/标注。
+                  if (beforeFrame === null) {
+                    try {
+                      beforeFrame = await this.core.waitExecutableFrame(
+                        runtime,
+                        Math.max(1, remainingStep - 100),
+                        attemptLink.signal,
+                      );
+                      beforeLive = this.liveSnapshotForFrame(runtime, beforeFrame);
+                    } catch (error) {
+                      throw toAutomationError(error, 'FRAME_STALE');
+                    }
+                  }
                   if (stepCmdId === null) {
                     const built = this.buildActionRequest(
                       definition,
@@ -857,12 +879,6 @@ export class CaseService {
                     // Put target_id into the request after constructing it.
                     (built.req as { target_id: string }).target_id = target.target_id;
                     preparedActionRequest = built.req;
-                  }
-                  if (remainingStep < 1000) {
-                    stepTimedOut = true;
-                    stepError = errorFor('CASE_TIMEOUT', '动作步骤剩余时限不足 1000ms');
-                    stepFinishReason = 'timeout';
-                    break;
                   }
                   // For retried action steps, preflight the static frame before
                   // submitting so transient stability failures do not create commands.

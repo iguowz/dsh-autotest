@@ -293,6 +293,56 @@ describe('CaseRunner DSL execution and evidence modes', () => {
     }
   });
 
+  it('waits for the first action frame before staging before evidence and overlay', async () => {
+    const h = await createTestHarness({ adapter: { mutateOnAct: true } });
+    try {
+      // 闸门让首次采集晚于用例启动：复现真机/慢采集通道里第一个动作步骤开始时
+      // 尚无任何可执行帧的场景，确保修复不是依赖偶然已发布的帧。
+      let releaseCapture: () => void = () => {};
+      h.adapter.captureDelayGate = new Promise<void>((resolve) => {
+        releaseCapture = resolve;
+      });
+      const pending = h.engine.cases.run(
+        'parent',
+        {
+          case: {
+            dsl_version: 1,
+            name: '首步动作操作前证据',
+            target: 'android-fake-1',
+            evidence: { screenshots: 'each_step', structures: 'each_step' },
+            steps: [
+              {
+                id: 'first-click',
+                action: 'click',
+                by: { type: 'id', value: 'btn_login' },
+                wait: { stable: true, quiet_ms: 100, timeout_ms: 5000 },
+              },
+            ],
+          },
+        },
+        new AbortController().signal,
+      );
+      await settle(20);
+      releaseCapture();
+      const result = await driveCase(h, pending);
+      expect(result.status).toBe('passed');
+      const first = result.steps[0]!;
+      expect(first.frame_seq_before).toEqual(expect.any(Number));
+      expect(first.action_overlay).toMatchObject({ action: 'click' });
+      const evidence = await h.engine.evidence.getEvidence(
+        'parent',
+        { case_id: result.case_id, limit: 200 },
+        new AbortController().signal,
+      );
+      const before = evidence.artifacts.items.find((item) => item.path === 'steps/001_before.jpg');
+      expect(before).toBeDefined();
+      expect(before?.action_overlay).toEqual(first.action_overlay);
+      expect(evidence.artifacts.items.some((item) => item.path === 'steps/001_after.jpg')).toBe(true);
+    } finally {
+      await h.close();
+    }
+  });
+
   it('retries retryable read errors with the same step config, but never retries deterministic assertion failures', async () => {
     const h = await createTestHarness();
     try {
