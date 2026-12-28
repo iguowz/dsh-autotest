@@ -361,7 +361,20 @@ export class ElementResolver {
         details: { reason: result.error.reason },
       });
     }
-    const visible = result.matches.filter((ctx) => ctx.node.visible);
+    // 可见性必须同时满足有限且非零面积：后端可能上报 visible=true 但宽/高为 0
+    // 的布局节点，若交给适配器会产生无效点击或不确定动作，与预览/查找语义一致。
+    const visible = result.matches.filter((ctx) => {
+      const bounds = ctx.node.bounds;
+      return (
+        ctx.node.visible &&
+        Number.isFinite(bounds.x) &&
+        Number.isFinite(bounds.y) &&
+        Number.isFinite(bounds.w) &&
+        Number.isFinite(bounds.h) &&
+        bounds.w > 0 &&
+        bounds.h > 0
+      );
+    });
     if (visible.length === 0) {
       if (result.matches.length > 0) {
         throw new AutomationError('ELEMENT_NOT_FOUND', '匹配元素当前不可见', {

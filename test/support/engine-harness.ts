@@ -6,6 +6,7 @@ import { createEngine, type Engine } from '../../src/core/engine.js';
 import { SqliteStateStore } from '../../src/infrastructure/storage/sqlite-state-store.js';
 import { FsArtifactStore } from '../../src/infrastructure/artifacts/fs-artifact-store.js';
 import type { LocalAIPort } from '../../src/ports/local-ai.js';
+import type { DependencyServiceOptions } from '../../src/core/dependency-service.js';
 import type { DshLocalModelCatalog } from '../../src/optional/local-ai/dsh-model-catalog.js';
 import {
   FakeAdapter,
@@ -74,6 +75,7 @@ export async function createTestHarness(
     localAI?: LocalAIPort;
     modelCatalog?: DshLocalModelCatalog;
     adapterInstance?: FakeAdapter;
+    dependencyOptions?: DependencyServiceOptions;
   } = {},
 ): Promise<Harness> {
   const tempRoot = await mkdtemp(path.join(tmpdir(), 'dsh-auto-harness-'));
@@ -110,7 +112,7 @@ export async function createTestHarness(
     adapters: [adapter],
     stateStore,
     artifacts,
-    dependencyOptions: fakeDependencyOptions,
+    dependencyOptions: options.dependencyOptions ?? fakeDependencyOptions,
     ...(options.localAI ? { localAI: options.localAI } : {}),
     ...(options.modelCatalog ? { modelCatalog: options.modelCatalog } : {}),
   });

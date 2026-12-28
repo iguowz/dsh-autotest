@@ -2539,7 +2539,6 @@ export class PlaywrightAdapter implements AdapterPort {
       }
       case 'input_element': {
         // Focus + insertText are one dispatch: insertText uses the focused element at the caret.
-        markDispatched();
         if (typeof prepared.locator.focus === 'function') {
           await prepared.locator.focus({ timeout: this.timeoutMs(ctx) });
         } else {
@@ -2548,6 +2547,9 @@ export class PlaywrightAdapter implements AdapterPort {
             details: { reason: 'focus_unsupported' },
           });
         }
+        // 焦点成功之前尚未输入任何字符；聚焦超时/元素丢失应保持
+        // not_applied 以便安全重试，只有 insertText 真正派发后才记不确定。
+        markDispatched();
         await page.keyboard.insertText(prepared.text);
         return { outcome: 'applied', detail: { text_length: [...prepared.text].length } };
       }
@@ -2557,6 +2559,11 @@ export class PlaywrightAdapter implements AdapterPort {
         return { outcome: 'applied', detail: { text_length: [...prepared.text].length } };
       }
       case 'set_text': {
+        // fill 前先确认元素可见，避免定位/可见性超时被误判为已派发；
+        // 兼容不含 waitFor 的测试替身，真实 Playwright Locator 始终提供。
+        if (typeof prepared.locator.waitFor === 'function') {
+          await prepared.locator.waitFor({ state: 'visible', timeout: this.timeoutMs(ctx) });
+        }
         markDispatched();
         await prepared.locator.fill(prepared.text, { timeout: this.timeoutMs(ctx) });
         return { outcome: 'applied', detail: { text_length: [...prepared.text].length } };

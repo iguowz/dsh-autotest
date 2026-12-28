@@ -595,6 +595,7 @@ const zh: LocaleDict = {
   'auto.memory.channelIos': 'iOS 全部通道',
   'auto.memory.channelAppium': 'iOS · Appium/WDA',
   'auto.memory.channelIosUiautodev': 'iOS · uiautodev',
+  'auto.memory.channelIphoneControl': 'iOS · iphone-control',
   'auto.memory.channelHarmony': 'HarmonyOS 全部通道',
   'auto.memory.channelHarmonyUiautodev': 'HarmonyOS · uiautodev',
   'auto.memory.channelWeb': 'Web 全部通道',
@@ -1520,6 +1521,7 @@ const en: LocaleDict = {
   'auto.memory.channelIos': 'iOS — all transports',
   'auto.memory.channelAppium': 'iOS · Appium/WDA',
   'auto.memory.channelIosUiautodev': 'iOS · uiautodev',
+  'auto.memory.channelIphoneControl': 'iOS · iphone-control',
   'auto.memory.channelHarmony': 'HarmonyOS — all transports',
   'auto.memory.channelHarmonyUiautodev': 'HarmonyOS · uiautodev',
   'auto.memory.channelWeb': 'Web — all transports',
@@ -7414,14 +7416,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       stopped: 'auto.status.stopped',
     };
     const key = map[status] ?? 'auto.status.offline';
-    return { className: `at-status at-status-${status}`, label: t(key) };
+    return { className: `autotest-status autotest-status-${status}`, label: t(key) };
   };
 
   const viewerControls = (
-    <div className="at-viewerControls" role="group" aria-label={t('auto.detail.zoom')}>
+    <div className="autotest-viewerControls" role="group" aria-label={t('auto.detail.zoom')}>
       <button
         type="button"
-        className="at-iconBtn"
+        className="autotest-iconBtn"
         onClick={zoomOut}
         disabled={zoom <= 0.5}
         aria-label={t('auto.detail.zoomOut')}
@@ -7429,12 +7431,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       >
         −
       </button>
-      <span className="at-zoomValue" aria-live="polite">
+      <span className="autotest-zoomValue" aria-live="polite">
         {t('auto.detail.zoom', { n: Math.round(zoom * 100) })}
       </span>
       <button
         type="button"
-        className="at-iconBtn"
+        className="autotest-iconBtn"
         onClick={zoomIn}
         disabled={zoom >= 3}
         aria-label={t('auto.detail.zoomIn')}
@@ -7442,22 +7444,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       >
         ＋
       </button>
-      <span className="at-toolbarDivider" />
+      <span className="autotest-toolbarDivider" />
       <button
         type="button"
-        className="at-iconBtn"
+        className="autotest-iconBtn"
         onClick={() => rotateBy(-90)}
         aria-label={t('auto.detail.rotateLeft')}
         title={t('auto.detail.rotateLeft')}
       >
         ↺
       </button>
-      <span className="at-rotationValue" aria-live="polite">
+      <span className="autotest-rotationValue" aria-live="polite">
         {t('auto.detail.rotation', { n: rotation })}
       </span>
       <button
         type="button"
-        className="at-iconBtn"
+        className="autotest-iconBtn"
         onClick={() => rotateBy(90)}
         aria-label={t('auto.detail.rotateRight')}
         title={t('auto.detail.rotateRight')}
@@ -7466,7 +7468,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       </button>
       <button
         type="button"
-        className="at-btnSmall"
+        className="autotest-btnSmall"
         onClick={resetView}
         disabled={zoom === 1 && rotation === 0}
       >
@@ -7532,25 +7534,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const renderCopyPanel = (scope: string, fields: CopyField[], testId: string | null): unknown => (
-    <div className="at-copyPanel" {...(testId !== null ? { 'data-testid': testId } : {})}>
-      <div className="at-copyTitle">{t('auto.detail.copyFields')}</div>
+    <div className="autotest-copyPanel" {...(testId !== null ? { 'data-testid': testId } : {})}>
+      <div className="autotest-copyTitle">{t('auto.detail.copyFields')}</div>
       {fields.length === 0 ? (
-        <p className="at-hint">{t('auto.detail.copyEmpty')}</p>
+        <p className="autotest-hint">{t('auto.detail.copyEmpty')}</p>
       ) : (
-        <div className="at-copyGrid">
+        <div className="autotest-copyGrid">
           {fields.map((field) => {
             const labelKey = `auto.copy.field.${field.field}`;
             const label = t(labelKey);
             const copied = copiedKey === `${scope}:${field.field}`;
             return (
-              <div className="at-copyField" key={field.field} data-copy-row={field.field}>
-                <span className="at-copyLabel">{label}</span>
-                <code className="at-copyValue" title={field.value}>
+              <div className="autotest-copyField" key={field.field} data-copy-row={field.field}>
+                <span className="autotest-copyLabel">{label}</span>
+                <code className="autotest-copyValue" title={field.value}>
                   {field.value}
                 </code>
                 <button
                   type="button"
-                  className={`at-btnSmall at-copyBtn ${copied ? 'isCopied' : ''}`}
+                  className={`autotest-btnSmall autotest-copyBtn ${copied ? 'isCopied' : ''}`}
                   data-copy-field={field.field}
                   aria-label={`${t('auto.copy.label')} ${label}`}
                   title={`${t('auto.copy.label')} ${label}`}
@@ -7600,14 +7602,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     return (
       <article
         key={target.target_id}
-        className={`at-deviceCard ${checked ? 'isSelected' : ''} ${status === 'running' ? 'isRunning' : ''} ${target.kind === 'web' ? 'is-web' : ''}`}
+        className={`autotest-deviceCard ${checked ? 'isSelected' : ''} ${status === 'running' ? 'isRunning' : ''} ${target.kind === 'web' ? 'is-web' : ''}`}
         data-target-id={target.target_id}
         data-status={status}
         data-transport={target.transport}
         data-kind={target.kind}
       >
-        <div className="at-cardTop">
-          <label className="at-checkbox" title={t('auto.devices.selectAria', { name })}>
+        <div className="autotest-cardTop">
+          <label className="autotest-checkbox" title={t('auto.devices.selectAria', { name })}>
             <input
               type="checkbox"
               checked={checked}
@@ -7617,69 +7619,69 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               }
               aria-label={t('auto.devices.selectAria', { name })}
             />
-            <span className="at-checkboxUi" aria-hidden="true">
+            <span className="autotest-checkboxUi" aria-hidden="true">
               {checked ? '✓' : ''}
             </span>
           </label>
-          <span className="at-kindIcon" data-kind={target.kind} aria-hidden="true">
+          <span className="autotest-kindIcon" data-kind={target.kind} aria-hidden="true">
             <DeviceGlyph kind={target.kind} />
           </span>
-          <span className={`at-badge ${badge.className}`}>
-            <span className="at-statusDot" aria-hidden="true" />
+          <span className={`autotest-badge ${badge.className}`}>
+            <span className="autotest-statusDot" aria-hidden="true" />
             {badge.label}
           </span>
         </div>
         <button
           type="button"
-          className="at-cardBody"
+          className="autotest-cardBody"
           onClick={() => openDetail(target)}
           aria-label={t('auto.devices.openDetail', { name })}
         >
-          <span className="at-deviceName">{name}</span>
-          <span className="at-deviceSub">
+          <span className="autotest-deviceName">{name}</span>
+          <span className="autotest-deviceSub">
             {kindLabel(target.kind)} · {target.target_id}
           </span>
           {target.kind === 'web' ? (
             <span
-              className="at-cardMetaGrid at-webCardOverview"
+              className="autotest-cardMetaGrid autotest-webCardOverview"
               data-testid={`autotest-web-card-overview-${target.target_id}`}
             >
-              <span className="at-metaItem">
-                <span className="at-metaLabel">URL / 页面</span>
-                <span className="at-metaValue">{name}</span>
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">URL / 页面</span>
+                <span className="autotest-metaValue">{name}</span>
               </span>
-              <span className="at-metaItem">
-                <span className="at-metaLabel">浏览器 / 通道</span>
-                <span className="at-metaValue">{target.endpoint_hint ?? target.transport}</span>
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">浏览器 / 通道</span>
+                <span className="autotest-metaValue">{target.endpoint_hint ?? target.transport}</span>
               </span>
-              <span className="at-metaItem">
-                <span className="at-metaLabel">{t('auto.devices.metaResolution')}</span>
-                <span className="at-metaValue">{resolution}</span>
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">{t('auto.devices.metaResolution')}</span>
+                <span className="autotest-metaValue">{resolution}</span>
               </span>
-              <span className="at-metaItem">
-                <span className="at-metaLabel">自动化状态</span>
-                <span className="at-metaValue">
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">自动化状态</span>
+                <span className="autotest-metaValue">
                   {target.runtime_state ?? 'none'} · leases {target.active_leases ?? 0}
                 </span>
               </span>
             </span>
           ) : (
-            <span className="at-cardMetaGrid">
-              <span className="at-metaItem">
-                <span className="at-metaLabel">{t('auto.devices.metaOs')}</span>
-                <span className="at-metaValue">{kindLabel(target.kind)}</span>
+            <span className="autotest-cardMetaGrid">
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">{t('auto.devices.metaOs')}</span>
+                <span className="autotest-metaValue">{kindLabel(target.kind)}</span>
               </span>
-              <span className="at-metaItem">
-                <span className="at-metaLabel">{t('auto.devices.metaResolution')}</span>
-                <span className="at-metaValue">{resolution}</span>
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">{t('auto.devices.metaResolution')}</span>
+                <span className="autotest-metaValue">{resolution}</span>
               </span>
-              <span className="at-metaItem">
-                <span className="at-metaLabel">{t('auto.devices.metaBattery')}</span>
-                <span className="at-metaValue">{battery}</span>
+              <span className="autotest-metaItem">
+                <span className="autotest-metaLabel">{t('auto.devices.metaBattery')}</span>
+                <span className="autotest-metaValue">{battery}</span>
               </span>
             </span>
           )}
-          <span className="at-channel" title={channelTitle}>
+          <span className="autotest-channel" title={channelTitle}>
             {alternatives.length > 0
               ? t('auto.devices.autoChannel', { primary: target.transport })
               : target.transport}
@@ -7687,27 +7689,27 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </span>
         </button>
         {active !== undefined && (
-          <div className="at-cardProgress">
-            <div className="at-progressTrack" aria-hidden="true">
+          <div className="autotest-cardProgress">
+            <div className="autotest-progressTrack" aria-hidden="true">
               <div
-                className={`at-progressFill ${active.item.status === 'queued' ? 'isQueued' : ''}`}
+                className={`autotest-progressFill ${active.item.status === 'queued' ? 'isQueued' : ''}`}
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <span className="at-progressLabel">
+            <span className="autotest-progressLabel">
               {active.item.status === 'queued'
                 ? t('auto.right.queued')
                 : `${t('auto.right.inProgress')} ${progress}%`}
             </span>
           </div>
         )}
-        <div className="at-cardActions">
-          <button type="button" className="at-btnSmall" onClick={() => openMirror(target)}>
+        <div className="autotest-cardActions">
+          <button type="button" className="autotest-btnSmall" onClick={() => openMirror(target)}>
             {t('auto.devices.mirror')}
           </button>
           <button
             type="button"
-            className="at-btnSmall at-btnSmallPrimary"
+            className="autotest-btnSmall autotest-btnSmallPrimary"
             onClick={() => {
               if (target.kind === 'web') {
                 setDebugPendingTarget(target);
@@ -7728,26 +7730,29 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const renderOverview = (): unknown => {
     const filterKeys: Array<'all' | DeviceStatus> = ['all', 'idle', 'leased', 'running', 'fault', 'offline'];
     return (
-      <div className="at-page">
+      <div className="autotest-page">
         {debugModalOpen && debugPendingTarget !== null && (
           <div
-            className="at-modalBackdrop"
+            className="autotest-modalBackdrop"
             role="dialog"
             aria-modal="true"
             aria-label={t('auto.detail.browserDebug')}
             data-testid="autotest-debug-modal-overview"
           >
-            <div className="at-panel at-settingsCard" style={{ maxWidth: 640, width: 'min(92vw, 640px)' }}>
-              <div className="at-panelHead">
+            <div
+              className="autotest-panel autotest-settingsCard"
+              style={{ maxWidth: 640, width: 'min(92vw, 640px)' }}
+            >
+              <div className="autotest-panelHead">
                 <div>
-                  <h3 className="at-h3">
+                  <h3 className="autotest-h3">
                     {t('auto.detail.browserDebug')} · {deviceDisplayName(debugPendingTarget)}
                   </h3>
-                  <p className="at-pageSub">{t('auto.detail.browserDebugHint')}</p>
+                  <p className="autotest-pageSub">{t('auto.detail.browserDebugHint')}</p>
                 </div>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => {
                     setDebugModalOpen(false);
                     setDebugPendingTarget(null);
@@ -7757,25 +7762,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
               </div>
               {debugError !== null && (
-                <p className="at-warnText">
+                <p className="autotest-warnText">
                   [{debugError.code}] {errorSummary(t, debugError)}
                 </p>
               )}
-              <label className="at-fieldLabel" htmlFor="autotest-overview-debug-url">
+              <label className="autotest-fieldLabel" htmlFor="autotest-overview-debug-url">
                 {t('auto.detail.browserUrl')}
               </label>
               <input
                 id="autotest-overview-debug-url"
-                className="at-textInput"
+                className="autotest-textInput"
                 type="url"
                 value={debugUrl}
                 placeholder="https://example.com"
                 disabled={debugBusy}
                 onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
               />
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label="Browser"
                   value={debugBrowser}
                   disabled={debugBusy}
@@ -7788,7 +7793,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <option value="webkit">WebKit / Safari</option>
                 </select>
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label={t('auto.detail.browserDevice')}
                   value={debugDevice}
                   disabled={debugBusy}
@@ -7821,16 +7826,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </select>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={loadBrowserDebugDevices}
                   disabled={debugBusy}
                 >
                   {t('auto.detail.browserDevices')}
                 </button>
               </div>
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <input
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="number"
                   aria-label={t('auto.detail.browserWidth')}
                   placeholder={t('auto.detail.browserWidth')}
@@ -7839,7 +7844,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
                 />
                 <input
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="number"
                   aria-label={t('auto.detail.browserHeight')}
                   placeholder={t('auto.detail.browserHeight')}
@@ -7848,7 +7853,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
                 />
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label={t('auto.detail.browserViewMode')}
                   value={debugEmbedded ? 'embedded' : 'external'}
                   disabled={debugBusy}
@@ -7860,10 +7865,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <option value="external">{t('auto.detail.browserExternal')}</option>
                 </select>
               </div>
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <button
                   type="button"
-                  className="at-btn at-btnPrimary"
+                  className="autotest-btn autotest-btnPrimary"
                   data-testid="autotest-debug-confirm-overview"
                   onClick={openBrowserDebug}
                   disabled={debugBusy || phase !== 'ready'}
@@ -7872,7 +7877,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => {
                     setDebugModalOpen(false);
                     setDebugPendingTarget(null);
@@ -7885,21 +7890,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </div>
         )}
-        <div className="at-pageHead">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.devices.title')}</h2>
-            <p className="at-pageSub">{t('auto.devices.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.devices.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.devices.sub')}</p>
           </div>
-          <div className="at-headActions">
+          <div className="autotest-headActions">
             <button
               type="button"
-              className="at-btnSmall at-btnSmallPrimary"
+              className="autotest-btnSmall autotest-btnSmallPrimary"
               onClick={openRemoteConnect}
               disabled={phase !== 'ready'}
             >
               ⇄ {t('auto.devices.remoteConnect')}
             </button>
-            <span className="at-muted at-selectedCount">
+            <span className="autotest-muted autotest-selectedCount">
               {t('auto.devices.selectedCount', {
                 selected: selectedReadyTargets.length,
                 ready: readyTargets.length,
@@ -7907,7 +7912,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </span>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={selectAllVisible}
               disabled={visibleTargets.every((target) => target.status !== 'ready')}
             >
@@ -7915,7 +7920,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={clearSelection}
               disabled={selectedIds.length === 0}
             >
@@ -7924,39 +7929,43 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
         </div>
         {listError !== null && (
-          <div className="at-banner at-bannerWarn" role="alert">
+          <div className="autotest-banner autotest-bannerWarn" role="alert">
             <span>{errorSummary(t, listError)}</span>
-            <button type="button" className="at-btnSmall" onClick={() => void refreshTargets('refresh')}>
+            <button
+              type="button"
+              className="autotest-btnSmall"
+              onClick={() => void refreshTargets('refresh')}
+            >
               {t('auto.retry')}
             </button>
           </div>
         )}
-        <div className="at-filterRow">
-          <div className="at-chips" role="group" aria-label={t('auto.devices.search')}>
+        <div className="autotest-filterRow">
+          <div className="autotest-chips" role="group" aria-label={t('auto.devices.search')}>
             {filterKeys.map((key) => (
               <button
                 key={key}
                 type="button"
-                className={`at-filterChip ${filter === key ? 'isActive' : ''}`}
+                className={`autotest-filterChip ${filter === key ? 'isActive' : ''}`}
                 aria-pressed={filter === key}
                 onClick={() => setFilter(key)}
               >
                 {t(`auto.status.${key}`)}
-                <span className="at-chipCount">{filterCounts[key]}</span>
+                <span className="autotest-chipCount">{filterCounts[key]}</span>
               </button>
             ))}
           </div>
         </div>
         {targets.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.devices.empty')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.devices.empty')}</p>
           </div>
         ) : visibleTargets.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.devices.noMatch')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.devices.noMatch')}</p>
           </div>
         ) : (
-          <div className="at-cardGrid">{visibleTargets.map(renderDeviceCard)}</div>
+          <div className="autotest-cardGrid">{visibleTargets.map(renderDeviceCard)}</div>
         )}
       </div>
     );
@@ -7965,14 +7974,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const renderDetail = (): unknown => {
     if (detailTarget === null) {
       return (
-        <div className="at-page">
-          <div className="at-pageHead">
-            <button type="button" className="at-btnSmall" onClick={backToOverview}>
+        <div className="autotest-page">
+          <div className="autotest-pageHead">
+            <button type="button" className="autotest-btnSmall" onClick={backToOverview}>
               ← {t('auto.detail.back')}
             </button>
           </div>
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.devices.empty')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.devices.empty')}</p>
           </div>
         </div>
       );
@@ -8095,45 +8104,48 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       }
     };
     return (
-      <div className={`at-page at-detailPage is-${detailTarget.kind}`}>
+      <div className={`autotest-page autotest-detailPage is-${detailTarget.kind}`}>
         {detailTarget.kind === 'web' && debugModalOpen && debugSession === null && (
           <div
-            className="at-modalBackdrop"
+            className="autotest-modalBackdrop"
             role="dialog"
             aria-modal="true"
             aria-label={t('auto.detail.browserDebug')}
             data-testid="autotest-debug-modal"
           >
-            <div className="at-panel at-settingsCard" style={{ maxWidth: 620, width: 'min(92vw, 620px)' }}>
-              <div className="at-panelHead">
+            <div
+              className="autotest-panel autotest-settingsCard"
+              style={{ maxWidth: 620, width: 'min(92vw, 620px)' }}
+            >
+              <div className="autotest-panelHead">
                 <div>
-                  <h3 className="at-h3">{t('auto.detail.browserDebug')}</h3>
-                  <p className="at-pageSub">{t('auto.detail.browserDebugHint')}</p>
+                  <h3 className="autotest-h3">{t('auto.detail.browserDebug')}</h3>
+                  <p className="autotest-pageSub">{t('auto.detail.browserDebugHint')}</p>
                 </div>
-                <button type="button" className="at-btnSmall" onClick={() => setDebugModalOpen(false)}>
+                <button type="button" className="autotest-btnSmall" onClick={() => setDebugModalOpen(false)}>
                   ×
                 </button>
               </div>
               {debugError !== null && (
-                <p className="at-warnText">
+                <p className="autotest-warnText">
                   [{debugError.code}] {errorSummary(t, debugError)}
                 </p>
               )}
-              <label className="at-fieldLabel" htmlFor="autotest-modal-debug-url">
+              <label className="autotest-fieldLabel" htmlFor="autotest-modal-debug-url">
                 {t('auto.detail.browserUrl')}
               </label>
               <input
                 id="autotest-modal-debug-url"
-                className="at-textInput"
+                className="autotest-textInput"
                 type="url"
                 value={debugUrl}
                 placeholder="https://example.com"
                 disabled={debugBusy}
                 onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
               />
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label="Browser"
                   value={debugBrowser}
                   disabled={debugBusy}
@@ -8146,7 +8158,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <option value="webkit">WebKit / Safari</option>
                 </select>
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label={t('auto.detail.browserDevice')}
                   value={debugDevice}
                   disabled={debugBusy}
@@ -8179,16 +8191,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </select>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={loadBrowserDebugDevices}
                   disabled={debugBusy}
                 >
                   {t('auto.detail.browserDevices')}
                 </button>
               </div>
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <input
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="number"
                   aria-label={t('auto.detail.browserWidth')}
                   placeholder={t('auto.detail.browserWidth')}
@@ -8197,7 +8209,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
                 />
                 <input
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="number"
                   aria-label={t('auto.detail.browserHeight')}
                   placeholder={t('auto.detail.browserHeight')}
@@ -8206,9 +8218,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
                 />
               </div>
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <select
-                  className="at-select"
+                  className="autotest-select"
                   aria-label={t('auto.detail.browserViewMode')}
                   value={debugEmbedded ? 'embedded' : 'external'}
                   disabled={debugBusy}
@@ -8221,7 +8233,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </select>
                 <button
                   type="button"
-                  className="at-btn at-btnPrimary"
+                  className="autotest-btn autotest-btnPrimary"
                   data-testid="autotest-debug-confirm"
                   onClick={openBrowserDebug}
                   disabled={debugBusy || phase !== 'ready'}
@@ -8230,7 +8242,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => setDebugModalOpen(false)}
                   disabled={debugBusy}
                 >
@@ -8240,69 +8252,71 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </div>
         )}
-        <div className="at-pageHead at-detailHero">
-          <div className="at-detailIdentity">
-            <button type="button" className="at-btnSmall at-backBtn" onClick={backToOverview}>
+        <div className="autotest-pageHead autotest-detailHero">
+          <div className="autotest-detailIdentity">
+            <button type="button" className="autotest-btnSmall autotest-backBtn" onClick={backToOverview}>
               ← {t('auto.detail.back')}
             </button>
-            <div className="at-detailIdentityMain">
-              <h2 className="at-h2 at-detailTitle">
+            <div className="autotest-detailIdentityMain">
+              <h2 className="autotest-h2 autotest-detailTitle">
                 {name}
-                <span className={`at-badge ${badge.className}`}>
-                  <span className="at-statusDot" aria-hidden="true" />
+                <span className={`autotest-badge ${badge.className}`}>
+                  <span className="autotest-statusDot" aria-hidden="true" />
                   {badge.label}
                 </span>
               </h2>
-              <div className="at-detailMetaRow">
-                <span className="at-metaChip">{kindLabel(detailTarget.kind)}</span>
-                <span className="at-metaChip">{detailTarget.transport}</span>
-                <span className="at-metaChip at-mono">{detailTarget.target_id}</span>
-                <span className="at-metaChip">
+              <div className="autotest-detailMetaRow">
+                <span className="autotest-metaChip">{kindLabel(detailTarget.kind)}</span>
+                <span className="autotest-metaChip">{detailTarget.transport}</span>
+                <span className="autotest-metaChip autotest-mono">{detailTarget.target_id}</span>
+                <span className="autotest-metaChip">
                   {t('auto.devices.metaResolution')} {captureWidth ?? '—'} × {captureHeight ?? '—'}
                 </span>
-                <span className="at-metaChip">
+                <span className="autotest-metaChip">
                   {t('auto.devices.metaBattery')} {batteryText}
                 </span>
-                <span className="at-metaChip">{t('auto.devices.activeLeases', { n: activeLeaseCount })}</span>
+                <span className="autotest-metaChip">
+                  {t('auto.devices.activeLeases', { n: activeLeaseCount })}
+                </span>
               </div>
             </div>
           </div>
-          <div className="at-headActions">
+          <div className="autotest-headActions">
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               aria-expanded={logsOpen}
               onClick={() => setLogsOpen((value) => !value)}
             >
               {t('auto.right.log')}
             </button>
-            <button type="button" className="at-btnSmall" onClick={() => openMirror(detailTarget)}>
+            <button type="button" className="autotest-btnSmall" onClick={() => openMirror(detailTarget)}>
               {t('auto.devices.mirror')}
             </button>
           </div>
         </div>
         {detailTarget.kind === 'web' && (
-          <section className="at-panel at-webWorkspace" data-testid="autotest-web-workspace">
-            <div className="at-panelHead">
+          <section className="autotest-panel autotest-webWorkspace" data-testid="autotest-web-workspace">
+            <div className="autotest-panelHead">
               <div>
-                <h3 className="at-h3">{t('auto.detail.webWorkspace')}</h3>
-                <p className="at-pageSub">{t('auto.detail.webWorkspaceHint')}</p>
+                <h3 className="autotest-h3">{t('auto.detail.webWorkspace')}</h3>
+                <p className="autotest-pageSub">{t('auto.detail.webWorkspaceHint')}</p>
               </div>
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 {debugSession !== null && debugEmbedded && (
-                  <button type="button" className="at-btnSmall" onClick={() => setDebugEmbedded(false)}>
+                  <button type="button" className="autotest-btnSmall" onClick={() => setDebugEmbedded(false)}>
                     {t('auto.detail.browserExternal')}
                   </button>
                 )}
                 {debugSession !== null && !debugEmbedded && (
-                  <button type="button" className="at-btnSmall" onClick={() => setDebugEmbedded(true)}>
+                  <button type="button" className="autotest-btnSmall" onClick={() => setDebugEmbedded(true)}>
                     {t('auto.detail.browserEmbedded')}
                   </button>
                 )}
                 {debugSession === null ? (
                   <button
                     type="button"
-                    className="at-btnSmall at-btnSmallPrimary"
+                    className="autotest-btnSmall autotest-btnSmallPrimary"
                     onClick={() => {
                       setDebugModalOpen(true);
                       loadBrowserDebugDevices();
@@ -8311,18 +8325,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {t('auto.detail.browserDebug')}
                   </button>
                 ) : (
-                  <button type="button" className="at-btnSmall" onClick={closeBrowserDebug}>
+                  <button type="button" className="autotest-btnSmall" onClick={closeBrowserDebug}>
                     {t('auto.detail.browserClose')}
                   </button>
                 )}
               </div>
             </div>
             {debugSession !== null && (
-              <div className="at-webDebugNav" data-testid="autotest-web-debug-nav">
-                <div className="at-inlineActions">
+              <div className="autotest-webDebugNav" data-testid="autotest-web-debug-nav">
+                <div className="autotest-inlineActions">
                   <button
                     type="button"
-                    className="at-btnSmall"
+                    className="autotest-btnSmall"
                     data-testid="autotest-debug-back"
                     onClick={() => navigateBrowserDebug('back')}
                     disabled={debugBusy}
@@ -8331,7 +8345,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                   <button
                     type="button"
-                    className="at-btnSmall"
+                    className="autotest-btnSmall"
                     data-testid="autotest-debug-forward"
                     onClick={() => navigateBrowserDebug('forward')}
                     disabled={debugBusy}
@@ -8340,7 +8354,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                   <button
                     type="button"
-                    className="at-btnSmall"
+                    className="autotest-btnSmall"
                     data-testid="autotest-debug-reload"
                     onClick={() => navigateBrowserDebug('reload')}
                     disabled={debugBusy}
@@ -8349,7 +8363,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                 </div>
                 <form
-                  className="at-webDebugAddress"
+                  className="autotest-webDebugAddress"
                   onSubmit={(event: { preventDefault: () => void }) => {
                     event.preventDefault();
                     const target = debugNavUrl.trim();
@@ -8359,7 +8373,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   }}
                 >
                   <input
-                    className="at-textInput at-mono"
+                    className="autotest-textInput autotest-mono"
                     type="text"
                     inputMode="url"
                     aria-label={t('auto.detail.browserAddress')}
@@ -8376,7 +8390,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   />
                   <button
                     type="submit"
-                    className="at-btnSmall at-btnSmallPrimary"
+                    className="autotest-btnSmall autotest-btnSmallPrimary"
                     data-testid="autotest-debug-go"
                     disabled={debugBusy || debugNavUrl.trim() === ''}
                   >
@@ -8384,14 +8398,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                 </form>
                 {debugPages.length > 0 && (
-                  <div className="at-webDebugTabs" role="tablist" aria-label={t('auto.detail.browserPages')}>
+                  <div
+                    className="autotest-webDebugTabs"
+                    role="tablist"
+                    aria-label={t('auto.detail.browserPages')}
+                  >
                     {debugPages.map((page, index) => (
                       <button
                         key={page.page_id}
                         type="button"
                         role="tab"
                         aria-selected={page.page_id === debugPageId}
-                        className={`at-webDebugTab ${page.page_id === debugPageId ? 'isActive' : ''}`}
+                        className={`autotest-webDebugTab ${page.page_id === debugPageId ? 'isActive' : ''}`}
                         data-testid={`autotest-debug-tab-${page.page_id}`}
                         title={page.url}
                         onClick={() => {
@@ -8400,7 +8418,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         }}
                         disabled={debugBusy}
                       >
-                        <span className="at-webDebugTabIndex">
+                        <span className="autotest-webDebugTabIndex">
                           {t('auto.detail.browserPageN', { n: index + 1 })}
                         </span>
                         {shortDebugPageUrl(page.url)}
@@ -8411,44 +8429,44 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {debugNavNotice !== null && (
-              <p className="at-hint" data-testid="autotest-debug-nav-notice">
+              <p className="autotest-hint" data-testid="autotest-debug-nav-notice">
                 {debugNavNotice}
               </p>
             )}
             {debugSession === null ? (
               <>
-                <div className="at-webSummaryGrid">
-                  <span className="at-metaChip">URL / 页面 · {name}</span>
-                  <span className="at-metaChip">
+                <div className="autotest-webSummaryGrid">
+                  <span className="autotest-metaChip">URL / 页面 · {name}</span>
+                  <span className="autotest-metaChip">
                     浏览器 / 通道 · {detailTarget.endpoint_hint ?? detailTarget.transport}
                   </span>
-                  <span className="at-metaChip">
+                  <span className="autotest-metaChip">
                     分辨率 · {captureWidth ?? '—'} × {captureHeight ?? '—'}
                   </span>
-                  <span className="at-metaChip">
+                  <span className="autotest-metaChip">
                     自动化 · {detailTarget.runtime_state ?? 'none'} · leases {detailTarget.active_leases ?? 0}
                   </span>
                 </div>
-                <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+                <p className="autotest-hint">{t('auto.detail.browserNoSession')}</p>
               </>
             ) : (
               <>
-                <p className="at-metaChip">
+                <p className="autotest-metaChip">
                   {debugSession.browser} · {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
                   {debugSession.viewport.height} · {debugSession.url}
                 </p>
-                <p className="at-hint">
+                <p className="autotest-hint">
                   {debugEmbedded ? t('auto.detail.webWorkspaceHint') : t('auto.detail.browserExternal')}
                 </p>
               </>
             )}
           </section>
         )}
-        <div className="at-detailWorkbench">
-          <section className="at-panel at-previewPanel">
-            <div className="at-viewerHead">
-              <div className="at-viewerSummary">
-                <span className={`at-tier at-tier-${detailTier ?? 'pending'}`}>
+        <div className="autotest-detailWorkbench">
+          <section className="autotest-panel autotest-previewPanel">
+            <div className="autotest-viewerHead">
+              <div className="autotest-viewerSummary">
+                <span className={`autotest-tier autotest-tier-${detailTier ?? 'pending'}`}>
                   {t('auto.detail.tier')} ·{' '}
                   {detailTier !== null ? t(`preview.tier.${detailTier}`) : t('auto.detail.waiting')}
                 </span>
@@ -8457,35 +8475,35 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   (detailElements.length > 0 || detailTreeNodes.length > 0) &&
                   (detailView?.live?.refs_executable === true ? (
                     <span
-                      className="at-metaChip at-executableChip"
+                      className="autotest-metaChip autotest-executableChip"
                       data-testid="autotest-live-elements-executable"
                     >
                       {t('auto.detail.liveElementsExecutable')}
                     </span>
                   ) : (
                     <span
-                      className="at-metaChip at-readonlyChip"
+                      className="autotest-metaChip autotest-readonlyChip"
                       data-testid="autotest-live-structure-readonly"
                     >
                       {t('auto.detail.liveStructureReadonly')}
                     </span>
                   ))}
                 {live !== undefined && live.diff !== null && typeof live.diff.ratio === 'number' && (
-                  <span className="at-metaChip">
+                  <span className="autotest-metaChip">
                     {t('preview.diff')}: {(live.diff.ratio * 100).toFixed(1)}%
                     {live.diff.structural_changed ? ' · S' : ''}
                   </span>
                 )}
-                <span className="at-metaChip">
+                <span className="autotest-metaChip">
                   {t('preview.seq')} {live?.seq ?? detailView?.seq ?? '—'}
                 </span>
-                <span className="at-metaChip">
+                <span className="autotest-metaChip">
                   {t('target.frameAge')} {formatMs(live?.frame_age_ms ?? detailView?.frame_age_ms)}
                 </span>
-                <div className="at-modeSwitch" role="group" aria-label={t('auto.detail.inspectMode')}>
+                <div className="autotest-modeSwitch" role="group" aria-label={t('auto.detail.inspectMode')}>
                   <button
                     type="button"
-                    className={`at-segment ${!inspectMode ? 'isActive' : ''}`}
+                    className={`autotest-segment ${!inspectMode ? 'isActive' : ''}`}
                     aria-pressed={!inspectMode}
                     onClick={() => {
                       setInspectMode(false);
@@ -8497,7 +8515,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                   <button
                     type="button"
-                    className={`at-segment ${inspectMode ? 'isActive' : ''}`}
+                    className={`autotest-segment ${inspectMode ? 'isActive' : ''}`}
                     aria-pressed={inspectMode}
                     onClick={() => {
                       setInspectMode(true);
@@ -8507,7 +8525,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   >
                     {t('auto.detail.inspectMode')}
                   </button>
-                  <label className="at-checkRow" title={t('auto.detail.showRefs')}>
+                  <label className="autotest-checkRow" title={t('auto.detail.showRefs')}>
                     <input
                       type="checkbox"
                       data-testid="autotest-toggle-ref-boxes"
@@ -8520,17 +8538,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
               {viewerControls}
             </div>
-            <div className="at-viewport" aria-label={t('a11y.preview')}>
+            <div className="autotest-viewport" aria-label={t('a11y.preview')}>
               {detailTarget.kind === 'web' && debugSession !== null && debugEmbedded ? (
                 <div
                   ref={debugStageRef}
-                  className="at-stage at-webDebugStage"
+                  className="autotest-stage autotest-webDebugStage"
                   data-testid="autotest-web-embedded-preview"
                 >
                   {debugShot !== null ? (
                     <img
                       ref={debugImgRef}
-                      className={`at-stageImg at-webDebugImg ${
+                      className={`autotest-stageImg autotest-webDebugImg ${
                         inspectMode ? 'isInspecting' : 'isActionable'
                       }`}
                       data-testid="autotest-web-embedded-screenshot"
@@ -8545,8 +8563,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       }}
                     />
                   ) : (
-                    <div className="at-stageEmpty">
-                      <span className="at-spinner" aria-hidden="true" />
+                    <div className="autotest-stageEmpty">
+                      <span className="autotest-spinner" aria-hidden="true" />
                       <p>{t('auto.detail.browserOpening')}</p>
                     </div>
                   )}
@@ -8561,7 +8579,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           key={`debug-${element.ref ?? index}`}
                           aria-hidden="true"
                           data-debug-element-ref={element.ref}
-                          className={`at-box ${index === safeIndex ? 'isSelected' : ''}`}
+                          className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
                           style={elementBoxStyle(box)}
                           onClick={() => pickElement(index)}
                         />
@@ -8578,19 +8596,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <div
                         aria-hidden="true"
                         data-testid="autotest-debug-tree-highlight"
-                        className="at-box isSelected isTreeSelected"
+                        className="autotest-box isSelected isTreeSelected"
                         style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
                       />
                     )}
                 </div>
               ) : detailView ? (
                 <div
-                  className={`at-stage ${inspectMode ? 'isInspecting' : ''}`}
+                  className={`autotest-stage ${inspectMode ? 'isInspecting' : ''}`}
                   style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
                 >
                   <img
                     key={detailView.subscription_id ?? detailView.image.uri ?? 'preview'}
-                    className={`at-stageImg ${
+                    className={`autotest-stageImg ${
                       previewActionable && !inspectMode ? 'isActionable' : ''
                     } ${detailView !== undefined && inspectMode ? 'isInspecting' : ''}`}
                     src={previewImageSrc(detailView)}
@@ -8643,7 +8661,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           key={`${element.ref ?? index}`}
                           aria-hidden="true"
                           data-element-ref={element.ref}
-                          className={`at-box ${index === safeIndex ? 'isSelected' : ''}`}
+                          className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
                           style={elementBoxStyle(box)}
                           onClick={() => pickElement(index)}
                         />
@@ -8659,28 +8677,28 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <div
                         aria-hidden="true"
                         data-testid="autotest-tree-highlight"
-                        className="at-box isSelected isTreeSelected"
+                        className="autotest-box isSelected isTreeSelected"
                         style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
                       />
                     )}
                   {touchMarkStyle !== undefined && touchFeedback !== null && (
                     <span
-                      className={`at-touchMark at-touchMark-${touchFeedback.kind}`}
+                      className={`autotest-touchMark autotest-touchMark-${touchFeedback.kind}`}
                       style={touchMarkStyle}
                       aria-hidden="true"
                     />
                   )}
                 </div>
               ) : (
-                <div className="at-stageEmpty">
+                <div className="autotest-stageEmpty">
                   {activePreviewIssue?.state === 'error' && activePreviewIssue.error ? (
                     <>
-                      <p className="at-errorText">
+                      <p className="autotest-errorText">
                         [{activePreviewIssue.error.code}] {errorSummary(t, activePreviewIssue.error)}
                       </p>
                       <button
                         type="button"
-                        className="at-btnSmall"
+                        className="autotest-btnSmall"
                         onClick={() => setPreviewRetryNonce((value) => value + 1)}
                       >
                         {t('auto.retry')}
@@ -8688,15 +8706,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </>
                   ) : (
                     <>
-                      <span className="at-spinner" aria-hidden="true" />
+                      <span className="autotest-spinner" aria-hidden="true" />
                       <p>{t('auto.detail.waiting')}</p>
                     </>
                   )}
                 </div>
               )}
             </div>
-            <div className="at-previewFoot">
-              <span className={actBlockedMessage !== null ? 'at-warnText' : 'at-hint'}>
+            <div className="autotest-previewFoot">
+              <span className={actBlockedMessage !== null ? 'autotest-warnText' : 'autotest-hint'}>
                 {inspectMode
                   ? t('auto.detail.inspectHint')
                   : debugPreviewActive
@@ -8707,54 +8725,56 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         : t('auto.detail.frameHint')))}
               </span>
               {captureWidth !== undefined && captureHeight !== undefined && (
-                <span className="at-metaChip">
+                <span className="autotest-metaChip">
                   {t('preview.captureSize')} {captureWidth} × {captureHeight}
                 </span>
               )}
               {detailView?.stale_reason && !detailView.valid && (
-                <span className="at-warnText">
+                <span className="autotest-warnText">
                   {t('preview.frame')}:{' '}
                   {detailStaleReasonKey !== null ? t(detailStaleReasonKey) : detailView.stale_reason}
                 </span>
               )}
             </div>
             {inspectMode && (
-              <div className="at-inspectPanel" aria-live="polite">
-                {inspectError && <p className="at-warnText">{inspectError}</p>}
+              <div className="autotest-inspectPanel" aria-live="polite">
+                {inspectError && <p className="autotest-warnText">{inspectError}</p>}
                 {inspectedPoint && (
                   <>
-                    <div className="at-inspectSummary">
+                    <div className="autotest-inspectSummary">
                       <span
-                        className="at-colorSwatch"
+                        className="autotest-colorSwatch"
                         style={{ background: inspectedPoint.hex }}
                         aria-hidden="true"
                       />
-                      <strong className="at-mono" data-testid="autotest-picked-color">
+                      <strong className="autotest-mono" data-testid="autotest-picked-color">
                         {inspectedPoint.hex} · {inspectedPoint.color}
                       </strong>
-                      <span className="at-metaChip">
+                      <span className="autotest-metaChip">
                         {t('auto.detail.sampledPoint')}: {inspectedPoint.x}, {inspectedPoint.y}
                       </span>
-                      <span className="at-metaChip">
+                      <span className="autotest-metaChip">
                         {t('preview.seq')} {inspectedPoint.seq}
                       </span>
                     </div>
-                    <div className="at-inspectGrid">
+                    <div className="autotest-inspectGrid">
                       <div>
-                        <h4 className="at-h4">{t('auto.detail.hierarchy')}</h4>
+                        <h4 className="autotest-h4">{t('auto.detail.hierarchy')}</h4>
                         {inspectedPoint.chain === undefined || inspectedPoint.chain.length === 0 ? (
-                          <p className="at-empty at-smallEmpty">{t('auto.detail.hierarchyEmpty')}</p>
+                          <p className="autotest-empty autotest-smallEmpty">
+                            {t('auto.detail.hierarchyEmpty')}
+                          </p>
                         ) : (
-                          <ol className="at-hierarchyList" data-testid="autotest-hierarchy">
+                          <ol className="autotest-hierarchyList" data-testid="autotest-hierarchy">
                             {inspectedPoint.chain.map((node, index) => (
                               <li
                                 key={`${node.role ?? 'node'}-${index}`}
                                 className={node === inspectedPoint.node ? 'isDeepest' : ''}
                               >
-                                <span className="at-elementRole">{node.role ?? 'element'}</span>
+                                <span className="autotest-elementRole">{node.role ?? 'element'}</span>
                                 <span>{previewTreeLabel(node) || previewTreeNodeId(node) || '—'}</span>
                                 {node.bounds_rounded && (
-                                  <span className="at-elementMeta">
+                                  <span className="autotest-elementMeta">
                                     {node.bounds_rounded.x},{node.bounds_rounded.y} {node.bounds_rounded.w}×
                                     {node.bounds_rounded.h}
                                   </span>
@@ -8766,40 +8786,40 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       </div>
                       {inspectedPoint.node !== undefined && (
                         <div>
-                          <h4 className="at-h4">{t('auto.detail.nodeInfo')}</h4>
-                          <div className="at-nodeSummary">
-                            <span className="at-chip at-chipBlue">
+                          <h4 className="autotest-h4">{t('auto.detail.nodeInfo')}</h4>
+                          <div className="autotest-nodeSummary">
+                            <span className="autotest-chip autotest-chipBlue">
                               {inspectedPoint.node.role ?? 'element'}
                             </span>
                             {previewTreeLabel(inspectedPoint.node) && (
                               <span>{previewTreeLabel(inspectedPoint.node)}</span>
                             )}
                             {previewTreeNodeId(inspectedPoint.node) && (
-                              <span className="at-mono">{previewTreeNodeId(inspectedPoint.node)}</span>
+                              <span className="autotest-mono">{previewTreeNodeId(inspectedPoint.node)}</span>
                             )}
                           </div>
                           {inspectedPoint.node.bounds_rounded && (
-                            <p className="at-mono">
+                            <p className="autotest-mono">
                               {inspectedPoint.node.bounds_rounded.x},{inspectedPoint.node.bounds_rounded.y}{' '}
                               {inspectedPoint.node.bounds_rounded.w}×{inspectedPoint.node.bounds_rounded.h}
                             </p>
                           )}
-                          <div className="at-nodeFlags">
-                            <span className="at-metaChip">
+                          <div className="autotest-nodeFlags">
+                            <span className="autotest-metaChip">
                               {inspectedPoint.node.visible === false
                                 ? t('auto.detail.invisible')
                                 : t('auto.detail.visible')}
                             </span>
                             {inspectedPoint.node.clickable === true && (
-                              <span className="at-metaChip">{t('auto.detail.clickable')}</span>
+                              <span className="autotest-metaChip">{t('auto.detail.clickable')}</span>
                             )}
                             {inspectedPoint.node.inputable === true && (
-                              <span className="at-metaChip">{t('auto.detail.inputable')}</span>
+                              <span className="autotest-metaChip">{t('auto.detail.inputable')}</span>
                             )}
                             {inspectedPoint.node.sensitive === true && (
-                              <span className="at-metaChip">{t('auto.detail.sensitive')}</span>
+                              <span className="autotest-metaChip">{t('auto.detail.sensitive')}</span>
                             )}
-                            <span className="at-metaChip">
+                            <span className="autotest-metaChip">
                               {inspectedPoint.node.enabled === false
                                 ? t('auto.detail.disabled')
                                 : t('auto.detail.enabled')}
@@ -8813,31 +8833,36 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
           </section>
-          <section className="at-panel at-controlPanel">
-            <div className="at-panelHead">
-              <h3 className="at-h3">{t('auto.detail.control')}</h3>
+          <section className="autotest-panel autotest-controlPanel">
+            <div className="autotest-panelHead">
+              <h3 className="autotest-h3">{t('auto.detail.control')}</h3>
               {ownLease && (
-                <div className="at-inlineActions">
+                <div className="autotest-inlineActions">
                   {autoLeaseStatus === 'held' && (
-                    <span className="at-chip at-chipBlue">{t('leases.autoHeld')}</span>
+                    <span className="autotest-chip autotest-chipBlue">{t('leases.autoHeld')}</span>
                   )}
-                  <span className="at-metaChip">
+                  <span className="autotest-metaChip">
                     {t(`leases.mode.${ownLease.mode}`)} · {formatMs(ownLease.remaining_ttl_ms)}
                   </span>
                 </div>
               )}
             </div>
             {ownLease ? (
-              <div className="at-leaseBox">
-                <p className="at-okText">{t('leases.current')}</p>
-                <p className="at-hint">{t('leases.autoHint')}</p>
-                <div className="at-inlineActions">
-                  <button type="button" className="at-btnSmall" onClick={renewLease} disabled={busy !== null}>
+              <div className="autotest-leaseBox">
+                <p className="autotest-okText">{t('leases.current')}</p>
+                <p className="autotest-hint">{t('leases.autoHint')}</p>
+                <div className="autotest-inlineActions">
+                  <button
+                    type="button"
+                    className="autotest-btnSmall"
+                    onClick={renewLease}
+                    disabled={busy !== null}
+                  >
                     {t('leases.renew')}
                   </button>
                   <button
                     type="button"
-                    className="at-btnSmall at-btnDanger"
+                    className="autotest-btnSmall autotest-btnDanger"
                     onClick={releaseLease}
                     disabled={busy !== null}
                   >
@@ -8846,31 +8871,31 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </div>
               </div>
             ) : (
-              <div className="at-leaseBox" data-testid="autotest-auto-lease-state">
+              <div className="autotest-leaseBox" data-testid="autotest-auto-lease-state">
                 {autoLeaseStatus === 'acquiring' && (
-                  <p className="at-hint at-inlineActions" role="status">
-                    <span className="at-spinner" aria-hidden="true" />
+                  <p className="autotest-hint autotest-inlineActions" role="status">
+                    <span className="autotest-spinner" aria-hidden="true" />
                     {t('leases.autoAcquiring')}
                   </p>
                 )}
                 {autoLeaseStatus === 'paused' && (
-                  <p className="at-hint" role="status">
+                  <p className="autotest-hint" role="status">
                     {t('leases.autoPaused')}
                   </p>
                 )}
                 {autoLeaseStatus === 'error' && autoLeaseError !== null && (
-                  <div className="at-banner at-bannerWarn" role="alert">
-                    <div className="at-bannerContent">
+                  <div className="autotest-banner autotest-bannerWarn" role="alert">
+                    <div className="autotest-bannerContent">
                       <span>{t('leases.autoConflict', { error: errorSummary(t, autoLeaseError) })}</span>
                       {quickWhitelistError !== null && (
-                        <span className="at-bannerDetail">{errorSummary(t, quickWhitelistError)}</span>
+                        <span className="autotest-bannerDetail">{errorSummary(t, quickWhitelistError)}</span>
                       )}
                     </div>
-                    <div className="at-inlineActions at-bannerActions">
+                    <div className="autotest-inlineActions autotest-bannerActions">
                       {blockedPackageForWhitelist !== null && (
                         <button
                           type="button"
-                          className="at-btnSmall at-btnQuickAllow"
+                          className="autotest-btnSmall autotest-btnQuickAllow"
                           data-testid="autotest-lease-whitelist-add"
                           data-package={blockedPackageForWhitelist}
                           title={t('leases.autoAllowPackageHint')}
@@ -8885,7 +8910,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       )}
                       <button
                         type="button"
-                        className="at-btnSmall"
+                        className="autotest-btnSmall"
                         onClick={retryAutoLease}
                         disabled={quickWhitelistBusy}
                       >
@@ -8894,9 +8919,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </div>
                   </div>
                 )}
-                <p className="at-hint">{t('leases.autoHint')}</p>
+                <p className="autotest-hint">{t('leases.autoHint')}</p>
                 {allowShared && (
-                  <label className="at-checkRow">
+                  <label className="autotest-checkRow">
                     <input
                       type="checkbox"
                       checked={sharedOptIn}
@@ -8905,11 +8930,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {t('leases.sharedRisk')}
                   </label>
                 )}
-                {allowShared && sharedOptIn && <p className="at-warnText">{t('leases.sharedHint')}</p>}
-                <div className="at-inlineActions">
+                {allowShared && sharedOptIn && <p className="autotest-warnText">{t('leases.sharedHint')}</p>}
+                <div className="autotest-inlineActions">
                   <button
                     type="button"
-                    className="at-btn at-btnPrimary"
+                    className="autotest-btn autotest-btnPrimary"
                     onClick={() => requestLease('exclusive')}
                     disabled={busy !== null || phase !== 'ready' || autoLeaseStatus === 'acquiring'}
                   >
@@ -8918,7 +8943,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   {allowShared && (
                     <button
                       type="button"
-                      className="at-btn at-btnDanger"
+                      className="autotest-btn autotest-btnDanger"
                       onClick={() => requestLease('shared')}
                       disabled={
                         busy !== null || !sharedOptIn || phase !== 'ready' || autoLeaseStatus === 'acquiring'
@@ -8931,7 +8956,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {leases.length > 0 && (
-              <ul className="at-leaseList">
+              <ul className="autotest-leaseList">
                 {leases.map((entry, index) => (
                   <li key={entry.lease_id ?? `lease-${index}`}>
                     <span>{entry.mine ? t('leases.me') : (entry.owner_label ?? t('leases.other'))}</span>
@@ -8942,14 +8967,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 ))}
               </ul>
             )}
-            <div className="at-controlDivider" />
-            {actBlockedMessage !== null && <p className="at-warnText">{actBlockedMessage}</p>}
-            <div className="at-controlSection">
-              <div className="at-controlSectionTitle">{t('auto.detail.gestures')}</div>
-              <div className="at-gestureRow">
+            <div className="autotest-controlDivider" />
+            {actBlockedMessage !== null && <p className="autotest-warnText">{actBlockedMessage}</p>}
+            <div className="autotest-controlSection">
+              <div className="autotest-controlSectionTitle">{t('auto.detail.gestures')}</div>
+              <div className="autotest-gestureRow">
                 <button
                   type="button"
-                  className="at-keyBtn"
+                  className="autotest-keyBtn"
                   disabled={!canUseControlPanel || debugBusy}
                   onClick={() => performSwipe('up')}
                 >
@@ -8957,7 +8982,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-keyBtn"
+                  className="autotest-keyBtn"
                   disabled={!canUseControlPanel || debugBusy}
                   onClick={() => performSwipe('down')}
                 >
@@ -8965,7 +8990,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-keyBtn"
+                  className="autotest-keyBtn"
                   disabled={!canUseControlPanel || debugBusy}
                   onClick={() => sendKeyAction('home')}
                 >
@@ -8973,7 +8998,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-keyBtn"
+                  className="autotest-keyBtn"
                   disabled={!canUseControlPanel || debugBusy}
                   onClick={() => sendKeyAction('back')}
                 >
@@ -8981,22 +9006,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
               </div>
             </div>
-            <div className="at-controlSection">
-              <label className="at-fieldLabel" htmlFor="autotest-input">
+            <div className="autotest-controlSection">
+              <label className="autotest-fieldLabel" htmlFor="autotest-input">
                 {t('actions.inputLabel')}
               </label>
               <textarea
                 id="autotest-input"
-                className="at-textInput"
+                className="autotest-textInput"
                 rows={2}
                 value={inputText}
                 placeholder={t('actions.inputPlaceholder')}
                 onChange={(event: TextControlChange) => setInputText(event.currentTarget.value)}
               />
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   disabled={
                     !canAct ||
                     debugBusy ||
@@ -9009,7 +9034,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   disabled={
                     !canAct ||
                     debugBusy ||
@@ -9023,7 +9048,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
                 <button
                   type="button"
-                  className="at-btnSmall at-btnSmallPrimary"
+                  className="autotest-btnSmall autotest-btnSmallPrimary"
                   disabled={!selectedElementExecutable || debugBusy}
                   onClick={clickSelectedElement}
                 >
@@ -9031,7 +9056,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
               </div>
               {(!canAct || (selectedElement !== undefined && !selectedElementExecutable)) && (
-                <p className="at-hint at-readonlyHint" data-testid="autotest-element-actions-disabled-hint">
+                <p
+                  className="autotest-hint autotest-readonlyHint"
+                  data-testid="autotest-element-actions-disabled-hint"
+                >
                   {selectedElement !== undefined && !selectedElementExecutable
                     ? !selectedElementHasArea
                       ? t('auto.detail.selectedElementNoArea')
@@ -9040,14 +9068,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </p>
               )}
             </div>
-            <div className="at-controlSection">
-              <div className="at-controlSectionTitle">{t('auto.detail.keys')}</div>
-              <div className="at-keyGrid">
+            <div className="autotest-controlSection">
+              <div className="autotest-controlSectionTitle">{t('auto.detail.keys')}</div>
+              <div className="autotest-keyGrid">
                 {keyNames.map((key) => (
                   <button
                     key={key}
                     type="button"
-                    className="at-keyBtn"
+                    className="autotest-keyBtn"
                     disabled={!canUseControlPanel || debugBusy}
                     onClick={() => sendKey(key)}
                   >
@@ -9056,19 +9084,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 ))}
               </div>
             </div>
-            <div className="at-controlFoot">
+            <div className="autotest-controlFoot">
               {selectedElement ? (
-                <span className="at-selectedElement">
+                <span className="autotest-selectedElement">
                   {t('auto.detail.selected')}: {selectedElement.role ?? 'element'}
                   {selectedElement.name ? ` · ${selectedElement.name}` : ''}
                   {selectedElement.read_only === true ? ` · ${t('auto.detail.readonlyBadge')}` : ''}
                 </span>
               ) : (
-                <span className="at-selectedElement">{t('auto.detail.noSelection')}</span>
+                <span className="autotest-selectedElement">{t('auto.detail.noSelection')}</span>
               )}
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={releaseControl}
                 disabled={busy !== null || phase !== 'ready'}
               >
@@ -9077,24 +9105,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </section>
         </div>
-        <section className="at-panel at-inspectorPanel">
-          <div className="at-inspectorHead">
+        <section className="autotest-panel autotest-inspectorPanel">
+          <div className="autotest-inspectorHead">
             <div>
-              <h3 className="at-h3">{t('auto.detail.inspector')}</h3>
-              <p className="at-pageSub">{t('auto.detail.inspectorHint')}</p>
+              <h3 className="autotest-h3">{t('auto.detail.inspector')}</h3>
+              <p className="autotest-pageSub">{t('auto.detail.inspectorHint')}</p>
             </div>
-            <div className="at-inspectorTabs" role="tablist" aria-label={t('auto.detail.inspector')}>
+            <div className="autotest-inspectorTabs" role="tablist" aria-label={t('auto.detail.inspector')}>
               <button
                 id="autotest-detail-tab-elements"
                 type="button"
                 role="tab"
                 aria-selected={detailTab === 'elements'}
                 aria-controls="autotest-detail-tabpanel"
-                className={`at-inspectorTab ${detailTab === 'elements' ? 'isActive' : ''}`}
+                className={`autotest-inspectorTab ${detailTab === 'elements' ? 'isActive' : ''}`}
                 onClick={() => setDetailTab('elements')}
               >
                 {t('auto.detail.tabElements')}
-                <span className="at-tabCount">{detailElements.length}</span>
+                <span className="autotest-tabCount">{detailElements.length}</span>
               </button>
               <button
                 id="autotest-detail-tab-tree"
@@ -9102,11 +9130,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 role="tab"
                 aria-selected={detailTab === 'tree'}
                 aria-controls="autotest-detail-tabpanel"
-                className={`at-inspectorTab ${detailTab === 'tree' ? 'isActive' : ''}`}
+                className={`autotest-inspectorTab ${detailTab === 'tree' ? 'isActive' : ''}`}
                 onClick={() => setDetailTab('tree')}
               >
                 {t('auto.detail.tabTree')}
-                <span className="at-tabCount" data-testid="autotest-tree-count">
+                <span className="autotest-tabCount" data-testid="autotest-tree-count">
                   {treeRows.length}/{totalTreeNodes}
                 </span>
               </button>
@@ -9116,7 +9144,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 role="tab"
                 aria-selected={detailTab === 'terminal'}
                 aria-controls="autotest-detail-tabpanel"
-                className={`at-inspectorTab ${detailTab === 'terminal' ? 'isActive' : ''}`}
+                className={`autotest-inspectorTab ${detailTab === 'terminal' ? 'isActive' : ''}`}
                 onClick={() => setDetailTab('terminal')}
               >
                 {t('auto.detail.tabTerminal')}
@@ -9127,7 +9155,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 role="tab"
                 aria-selected={detailTab === 'info'}
                 aria-controls="autotest-detail-tabpanel"
-                className={`at-inspectorTab ${detailTab === 'info' ? 'isActive' : ''}`}
+                className={`autotest-inspectorTab ${detailTab === 'info' ? 'isActive' : ''}`}
                 onClick={() => setDetailTab('info')}
               >
                 {t('auto.detail.tabInfo')}
@@ -9136,33 +9164,33 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
           <div
             id="autotest-detail-tabpanel"
-            className="at-inspectorBody"
+            className="autotest-inspectorBody"
             role="tabpanel"
             aria-labelledby={`autotest-detail-tab-${detailTab}`}
           >
             {detailTab === 'elements' && (
-              <div className="at-elementsPanel">
-                <p className="at-hint">{t('auto.detail.elementsHint')}</p>
+              <div className="autotest-elementsPanel">
+                <p className="autotest-hint">{t('auto.detail.elementsHint')}</p>
                 {detailElements.length === 0 ? (
-                  <p className="at-empty at-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
                 ) : (
-                  <div className="at-elementList" role="list">
+                  <div className="autotest-elementList" role="list">
                     {detailElements.map((element, index) => (
                       <button
                         key={`${element.ref ?? index}`}
                         type="button"
                         role="listitem"
                         aria-pressed={index === safeIndex}
-                        className={`at-element ${index === safeIndex ? 'isSelected' : ''}`}
+                        className={`autotest-element ${index === safeIndex ? 'isSelected' : ''}`}
                         data-element-ref={element.ref ?? ''}
                         data-readonly={element.read_only === true ? 'true' : 'false'}
                         onClick={() => pickElement(index)}
                       >
-                        <span className="at-elementRole">{element.role ?? 'element'}</span>
-                        <span className="at-elementText">
+                        <span className="autotest-elementRole">{element.role ?? 'element'}</span>
+                        <span className="autotest-elementText">
                           {element.name ?? element.text ?? (showRefs ? element.ref : undefined) ?? '—'}
                         </span>
-                        <span className="at-elementMeta">
+                        <span className="autotest-elementMeta">
                           {element.bounds !== undefined
                             ? `${Math.round(element.bounds.x)},${Math.round(element.bounds.y)} ${Math.round(
                                 element.bounds.w,
@@ -9184,9 +9212,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {detailTab === 'tree' && (
-              <div className="at-treePanel">
-                <div className="at-treeFilters">
-                  <label className="at-checkRow">
+              <div className="autotest-treePanel">
+                <div className="autotest-treeFilters">
+                  <label className="autotest-checkRow">
                     <input
                       type="checkbox"
                       checked={treeHideInvisible}
@@ -9194,7 +9222,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     />
                     {t('auto.detail.treeHideInvisible')}
                   </label>
-                  <label className="at-checkRow">
+                  <label className="autotest-checkRow">
                     <input
                       type="checkbox"
                       checked={treeHideSmall}
@@ -9202,10 +9230,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     />
                     {t('auto.detail.treeHideSmall')}
                   </label>
-                  <label className="at-treePx">
+                  <label className="autotest-treePx">
                     <span>{t('auto.detail.treeMinPx')}</span>
                     <input
-                      className="at-input at-pxInput"
+                      className="autotest-input autotest-pxInput"
                       type="number"
                       min={0}
                       max={10000}
@@ -9214,7 +9242,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       onChange={(event: TextControlChange) => setTreeMinPx(event.currentTarget.value)}
                     />
                   </label>
-                  <label className="at-checkRow">
+                  <label className="autotest-checkRow">
                     <input
                       type="checkbox"
                       checked={treeInteractiveOnly}
@@ -9224,7 +9252,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     />
                     {t('auto.detail.treeInteractiveOnly')}
                   </label>
-                  <label className="at-checkRow">
+                  <label className="autotest-checkRow">
                     <input
                       type="checkbox"
                       checked={treeHasLabel}
@@ -9233,7 +9261,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {t('auto.detail.treeHasLabel')}
                   </label>
                   <input
-                    className="at-input at-treeSearch"
+                    className="autotest-input autotest-treeSearch"
                     type="search"
                     aria-label={t('auto.detail.treeSearch')}
                     placeholder={t('auto.detail.treeSearch')}
@@ -9244,9 +9272,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 {(debugPreviewActive
                   ? debugInspect?.truncated === true
                   : detailView?.tree?.truncated === true) && (
-                  <p className="at-warnText">{t('auto.detail.treeTruncated')}</p>
+                  <p className="autotest-warnText">{t('auto.detail.treeTruncated')}</p>
                 )}
-                <p className="at-hint">{t('auto.detail.treeHint')}</p>
+                <p className="autotest-hint">{t('auto.detail.treeHint')}</p>
                 {selectedTreeNode !== undefined &&
                   renderCopyPanel(
                     `tree-${selectedTreeNodeIndex}`,
@@ -9254,12 +9282,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     'autotest-tree-copy',
                   )}
                 {rawTreeNodes.length === 0 ? (
-                  <p className="at-empty at-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
                 ) : treeRows.length === 0 ? (
-                  <p className="at-empty at-smallEmpty">{t('auto.detail.treeEmpty')}</p>
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.treeEmpty')}</p>
                 ) : (
                   <div
-                    className="at-treeList"
+                    className="autotest-treeList"
                     role="tree"
                     aria-label={t('auto.detail.tree')}
                     data-testid="autotest-tree-list"
@@ -9283,7 +9311,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           data-depth={row.depth}
                           data-parent-index={row.parentIndex ?? ''}
                           data-matched={row.matched ? 'true' : 'false'}
-                          className={`at-treeRow ${node.visible === false ? 'isHidden' : ''} ${
+                          className={`autotest-treeRow ${node.visible === false ? 'isHidden' : ''} ${
                             node.sensitive === true ? 'isSensitive' : ''
                           } ${selected ? 'isSelected' : ''} ${!row.matched ? 'isContext' : ''}`}
                           data-visible={node.visible === false ? 'false' : 'true'}
@@ -9300,7 +9328,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           {row.hasChildren ? (
                             <button
                               type="button"
-                              className="at-treeToggle"
+                              className="autotest-treeToggle"
                               aria-label={
                                 collapsed ? t('auto.detail.treeExpand') : t('auto.detail.treeCollapse')
                               }
@@ -9313,28 +9341,34 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                               {collapsed ? '▸' : '▾'}
                             </button>
                           ) : (
-                            <span className="at-treeToggleSpacer" aria-hidden="true" />
+                            <span className="autotest-treeToggleSpacer" aria-hidden="true" />
                           )}
-                          <span className="at-elementRole">{node.role ?? 'element'}</span>
-                          <span className="at-treeLabel">
+                          <span className="autotest-elementRole">{node.role ?? 'element'}</span>
+                          <span className="autotest-treeLabel">
                             {label || '—'}
-                            {showRefs && nodeId && <span className="at-mono at-treeNodeId"> · {nodeId}</span>}
+                            {showRefs && nodeId && (
+                              <span className="autotest-mono autotest-treeNodeId"> · {nodeId}</span>
+                            )}
                           </span>
-                          <span className="at-treeFlags">
+                          <span className="autotest-treeFlags">
                             {node.visible === false && (
-                              <span className="at-chip">{t('auto.detail.invisible')}</span>
+                              <span className="autotest-chip">{t('auto.detail.invisible')}</span>
                             )}
                             {node.clickable === true && (
-                              <span className="at-chip at-chipBlue">{t('auto.detail.clickable')}</span>
+                              <span className="autotest-chip autotest-chipBlue">
+                                {t('auto.detail.clickable')}
+                              </span>
                             )}
                             {node.inputable === true && (
-                              <span className="at-chip at-chipBlue">{t('auto.detail.inputable')}</span>
+                              <span className="autotest-chip autotest-chipBlue">
+                                {t('auto.detail.inputable')}
+                              </span>
                             )}
                             {node.sensitive === true && (
-                              <span className="at-chip">{t('auto.detail.sensitive')}</span>
+                              <span className="autotest-chip">{t('auto.detail.sensitive')}</span>
                             )}
                           </span>
-                          <span className="at-elementMeta">
+                          <span className="autotest-elementMeta">
                             {bounds ? `${bounds.x},${bounds.y} ${bounds.w}×${bounds.h}` : '—'}
                           </span>
                         </div>
@@ -9345,33 +9379,33 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {detailTab === 'terminal' && (
-              <div className="at-terminalPanel">
+              <div className="autotest-terminalPanel">
                 {detailTarget.kind !== 'android' ? (
                   detailTarget.kind === 'web' ? (
-                    <div className="at-browserDebug">
-                      <h4 className="at-h4">{t('auto.detail.browserDebug')}</h4>
-                      <p className="at-hint">{t('auto.detail.browserDebugHint')}</p>
+                    <div className="autotest-browserDebug">
+                      <h4 className="autotest-h4">{t('auto.detail.browserDebug')}</h4>
+                      <p className="autotest-hint">{t('auto.detail.browserDebugHint')}</p>
                       {debugError !== null && (
-                        <p className="at-warnText">
+                        <p className="autotest-warnText">
                           [{debugError.code}] {errorSummary(t, debugError)}
                         </p>
                       )}
-                      <label className="at-fieldLabel" htmlFor="autotest-debug-url">
+                      <label className="autotest-fieldLabel" htmlFor="autotest-debug-url">
                         {t('auto.detail.browserUrl')}
                       </label>
                       <input
                         id="autotest-debug-url"
-                        className="at-textInput"
+                        className="autotest-textInput"
                         type="url"
                         value={debugUrl}
                         placeholder="https://example.com"
                         disabled={debugBusy || debugSession !== null}
                         onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
                       />
-                      <div className="at-inlineActions">
+                      <div className="autotest-inlineActions">
                         <select
                           id="autotest-debug-browser"
-                          className="at-select"
+                          className="autotest-select"
                           aria-label="Browser"
                           value={debugBrowser}
                           disabled={debugBusy || debugSession !== null}
@@ -9385,7 +9419,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </select>
                         <select
                           id="autotest-debug-device"
-                          className="at-select"
+                          className="autotest-select"
                           aria-label={t('auto.detail.browserDevice')}
                           value={debugDevice}
                           disabled={debugBusy || debugSession !== null}
@@ -9400,17 +9434,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </select>
                         <button
                           type="button"
-                          className="at-btnSmall"
+                          className="autotest-btnSmall"
                           onClick={loadBrowserDebugDevices}
                           disabled={debugBusy}
                         >
                           {t('auto.detail.browserDevices')}
                         </button>
                       </div>
-                      <div className="at-inlineActions">
+                      <div className="autotest-inlineActions">
                         <input
                           id="autotest-debug-width"
-                          className="at-textInput"
+                          className="autotest-textInput"
                           type="number"
                           aria-label={t('auto.detail.browserWidth')}
                           placeholder={t('auto.detail.browserWidth')}
@@ -9420,7 +9454,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         />
                         <input
                           id="autotest-debug-height"
-                          className="at-textInput"
+                          className="autotest-textInput"
                           type="number"
                           aria-label={t('auto.detail.browserHeight')}
                           placeholder={t('auto.detail.browserHeight')}
@@ -9429,11 +9463,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
                         />
                       </div>
-                      <div className="at-inlineActions">
+                      <div className="autotest-inlineActions">
                         {debugSession === null ? (
                           <button
                             type="button"
-                            className="at-btnSmall at-btnSmallPrimary"
+                            className="autotest-btnSmall autotest-btnSmallPrimary"
                             data-testid="autotest-debug-open"
                             onClick={() => setDebugModalOpen(true)}
                             disabled={debugBusy || phase !== 'ready'}
@@ -9444,7 +9478,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           <>
                             <button
                               type="button"
-                              className="at-btnSmall at-btnSmallPrimary"
+                              className="autotest-btnSmall autotest-btnSmallPrimary"
                               data-testid="autotest-debug-mirror"
                               onClick={captureBrowserDebug}
                               disabled={debugBusy}
@@ -9453,7 +9487,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                             </button>
                             <button
                               type="button"
-                              className="at-btnSmall"
+                              className="autotest-btnSmall"
                               data-testid="autotest-debug-close"
                               onClick={closeBrowserDebug}
                             >
@@ -9463,16 +9497,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         )}
                       </div>
                       {debugSession === null ? (
-                        <p className="at-hint">{t('auto.detail.browserNoSession')}</p>
+                        <p className="autotest-hint">{t('auto.detail.browserNoSession')}</p>
                       ) : (
                         <>
-                          <p className="at-mono">
+                          <p className="autotest-mono">
                             {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
                             {debugSession.viewport.height} · {debugSession.url}
                           </p>
                           {debugShot !== null && (
                             <img
-                              className="at-mirrorImg"
+                              className="autotest-mirrorImg"
                               src={debugShot}
                               alt={t('auto.detail.browserMirror')}
                             />
@@ -9481,27 +9515,27 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       )}
                     </div>
                   ) : (
-                    <p className="at-warnText">{t('auto.detail.terminalUnsupported')}</p>
+                    <p className="autotest-warnText">{t('auto.detail.terminalUnsupported')}</p>
                   )
                 ) : (
                   <>
-                    <p className="at-hint">{t('auto.detail.terminalHint')}</p>
-                    {!ownLease && <p className="at-warnText">{t('auto.detail.terminalNeedLease')}</p>}
-                    <label className="at-fieldLabel" htmlFor="autotest-terminal-command">
+                    <p className="autotest-hint">{t('auto.detail.terminalHint')}</p>
+                    {!ownLease && <p className="autotest-warnText">{t('auto.detail.terminalNeedLease')}</p>}
+                    <label className="autotest-fieldLabel" htmlFor="autotest-terminal-command">
                       {t('auto.detail.terminal')}
                     </label>
                     <textarea
                       id="autotest-terminal-command"
-                      className="at-textInput at-terminalInput"
+                      className="autotest-textInput autotest-terminalInput"
                       rows={2}
                       value={terminalCommand}
                       placeholder={t('auto.detail.terminalPlaceholder')}
                       onChange={(event: TextControlChange) => setTerminalCommand(event.currentTarget.value)}
                     />
-                    <div className="at-inlineActions">
+                    <div className="autotest-inlineActions">
                       <button
                         type="button"
-                        className="at-btnSmall at-btnSmallPrimary"
+                        className="autotest-btnSmall autotest-btnSmallPrimary"
                         onClick={runTerminalCommand}
                         disabled={
                           terminalBusy ||
@@ -9514,24 +9548,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         {terminalBusy ? t('auto.detail.terminalRunning') : t('auto.detail.terminalRun')}
                       </button>
                     </div>
-                    <div className="at-terminalOutput" role="log" aria-live="polite">
+                    <div className="autotest-terminalOutput" role="log" aria-live="polite">
                       {terminalEntries.length === 0 ? (
-                        <p className="at-empty at-smallEmpty">{t('auto.detail.terminalEmpty')}</p>
+                        <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.terminalEmpty')}</p>
                       ) : (
                         terminalEntries.map((entry) => (
-                          <div key={entry.id} className="at-terminalEntry">
-                            <div className="at-terminalCommand">
+                          <div key={entry.id} className="autotest-terminalEntry">
+                            <div className="autotest-terminalCommand">
                               <span aria-hidden="true">$</span> {entry.command}
                             </div>
                             {entry.result !== undefined ? (
                               <>
                                 {entry.result.stdout.length > 0 && (
-                                  <pre className="at-terminalPre">{entry.result.stdout}</pre>
+                                  <pre className="autotest-terminalPre">{entry.result.stdout}</pre>
                                 )}
                                 {entry.result.stderr.length > 0 && (
-                                  <pre className="at-terminalPre isStderr">{entry.result.stderr}</pre>
+                                  <pre className="autotest-terminalPre isStderr">{entry.result.stderr}</pre>
                                 )}
-                                <div className="at-terminalMeta">
+                                <div className="autotest-terminalMeta">
                                   <span>
                                     {entry.result.timed_out
                                       ? t('auto.detail.terminalTimeout')
@@ -9551,12 +9585,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                                 </div>
                               </>
                             ) : entry.error !== undefined ? (
-                              <p className="at-warnText">
+                              <p className="autotest-warnText">
                                 [{entry.error.code}] {errorSummary(t, entry.error)}
                               </p>
                             ) : (
-                              <div className="at-empty at-smallEmpty">
-                                <span className="at-spinner" aria-hidden="true" />
+                              <div className="autotest-empty autotest-smallEmpty">
+                                <span className="autotest-spinner" aria-hidden="true" />
                                 {t('auto.detail.terminalRunning')}
                               </div>
                             )}
@@ -9569,9 +9603,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {detailTab === 'info' && (
-              <div className="at-infoPanel">
-                <h4 className="at-h4 at-infoSectionTitle">{t('auto.info.basics')}</h4>
-                <dl className="at-infoList at-infoGrid">
+              <div className="autotest-infoPanel">
+                <h4 className="autotest-h4 autotest-infoSectionTitle">{t('auto.info.basics')}</h4>
+                <dl className="autotest-infoList autotest-infoGrid">
                   <div>
                     <dt>{t('auto.detail.status')}</dt>
                     <dd>{badge.label}</dd>
@@ -9586,7 +9620,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </div>
                   <div>
                     <dt>Target ID</dt>
-                    <dd className="at-mono">{detailTarget.target_id}</dd>
+                    <dd className="autotest-mono">{detailTarget.target_id}</dd>
                   </div>
                   <div>
                     <dt>{t('auto.devices.metaResolution')}</dt>
@@ -9621,24 +9655,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     <dd>{detailTier !== null ? t(`preview.tier.${detailTier}`) : '—'}</dd>
                   </div>
                 </dl>
-                <div className="at-batteryCard" data-testid="autotest-battery-card">
+                <div className="autotest-batteryCard" data-testid="autotest-battery-card">
                   <div
-                    className={`at-batteryGauge ${
+                    className={`autotest-batteryGauge ${
                       batteryPercent !== null && batteryPercent <= 20 ? 'isLow' : ''
                     }`}
                     role="img"
                     aria-label={`${t('auto.info.battery')} ${batteryText}`}
                   >
-                    <span className="at-batteryFill" style={{ width: `${batteryPercent ?? 0}%` }} />
+                    <span className="autotest-batteryFill" style={{ width: `${batteryPercent ?? 0}%` }} />
                   </div>
-                  <div className="at-batteryInfo">
-                    <span className="at-batteryLabel">{t('auto.info.battery')}</span>
-                    <strong className="at-batteryValue" data-testid="autotest-battery-value">
+                  <div className="autotest-batteryInfo">
+                    <span className="autotest-batteryLabel">{t('auto.info.battery')}</span>
+                    <strong className="autotest-batteryValue" data-testid="autotest-battery-value">
                       {batteryPercent === null
                         ? t('auto.info.batteryUnknown')
                         : `${Math.round(batteryPercent)}%`}
                     </strong>
-                    <span className="at-hint">
+                    <span className="autotest-hint">
                       {t('auto.info.batteryHint')}
                       {metricBattery !== undefined
                         ? ` · ${t('auto.info.batterySamples', { n: metricBattery.samples })}`
@@ -9646,14 +9680,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </span>
                   </div>
                 </div>
-                <div className="at-perfHead">
+                <div className="autotest-perfHead">
                   <div>
-                    <h4 className="at-h4">{t('auto.info.perf')}</h4>
-                    <p className="at-hint">{t('auto.info.perfHint')}</p>
+                    <h4 className="autotest-h4">{t('auto.info.perf')}</h4>
+                    <p className="autotest-hint">{t('auto.info.perfHint')}</p>
                   </div>
-                  <div className="at-inlineActions">
+                  <div className="autotest-inlineActions">
                     <div
-                      className="at-segmentControl at-perfWindowControl"
+                      className="autotest-segmentControl autotest-perfWindowControl"
                       role="group"
                       aria-label={t('auto.info.window')}
                     >
@@ -9671,7 +9705,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         <button
                           key={windowMs}
                           type="button"
-                          className={`at-segment ${performanceWindowMs === windowMs ? 'isActive' : ''}`}
+                          className={`autotest-segment ${performanceWindowMs === windowMs ? 'isActive' : ''}`}
                           aria-pressed={performanceWindowMs === windowMs}
                           data-perf-window={windowMs}
                           onClick={() => setPerformanceWindowMs(windowMs)}
@@ -9682,7 +9716,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </div>
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       onClick={() => {
                         if (detailTargetId !== null) {
                           void loadPerformance(detailTargetId, performanceWindowMs, false);
@@ -9694,7 +9728,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </button>
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       data-testid="autotest-export-csv"
                       disabled={perf === null}
                       onClick={() => exportPerformance('csv')}
@@ -9703,7 +9737,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </button>
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       data-testid="autotest-export-json"
                       disabled={perf === null}
                       onClick={() => exportPerformance('json')}
@@ -9713,54 +9747,54 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </div>
                 </div>
                 {performanceError !== null && (
-                  <div className="at-banner at-bannerWarn" role="alert">
+                  <div className="autotest-banner autotest-bannerWarn" role="alert">
                     <span>
                       [{performanceError.code}] {errorSummary(t, performanceError)}
                     </span>
                   </div>
                 )}
                 {perf === null ? (
-                  <p className="at-empty at-smallEmpty">
-                    {performanceLoading && <span className="at-spinner" aria-hidden="true" />}
+                  <p className="autotest-empty autotest-smallEmpty">
+                    {performanceLoading && <span className="autotest-spinner" aria-hidden="true" />}
                     {performanceLoading ? t('auto.info.loading') : t('auto.info.noRuntime')}
                   </p>
                 ) : (
                   <>
-                    <div className="at-perfGrid" data-testid="autotest-performance-grid">
-                      <div className="at-perfStat" data-perf-metric="cpu">
-                        <span className="at-perfLabel">{t('auto.info.cpu')}</span>
-                        <strong className="at-perfValue">
+                    <div className="autotest-perfGrid" data-testid="autotest-performance-grid">
+                      <div className="autotest-perfStat" data-perf-metric="cpu">
+                        <span className="autotest-perfLabel">{t('auto.info.cpu')}</span>
+                        <strong className="autotest-perfValue">
                           {metricCpu !== undefined
                             ? formatAdapterMetricValue(metricCpu, metricCpu.last)
                             : '—'}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {metricCpu !== undefined
                             ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricCpu, metricCpu.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricCpu, metricCpu.max) })}`
                             : t('auto.info.notSampled')}
                         </span>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="memory">
-                        <span className="at-perfLabel">{t('auto.info.memory')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="memory">
+                        <span className="autotest-perfLabel">{t('auto.info.memory')}</span>
+                        <strong className="autotest-perfValue">
                           {metricMem !== undefined
                             ? formatAdapterMetricValue(metricMem, metricMem.last)
                             : '—'}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {metricMem !== undefined
                             ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricMem, metricMem.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricMem, metricMem.max) })}`
                             : t('auto.info.notSampled')}
                         </span>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="frame_rate">
-                        <span className="at-perfLabel">{t('auto.info.frameRate')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="frame_rate">
+                        <span className="autotest-perfLabel">{t('auto.info.frameRate')}</span>
+                        <strong className="autotest-perfValue">
                           {recordNumber(frameStats, 'sample_rate_hz') !== null
                             ? `${formatMetricValue(recordNumber(frameStats, 'sample_rate_hz'), 2)} Hz`
                             : '—'}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {t('auto.info.samples', {
                             n:
                               perf.frame !== null && perf.frame !== undefined
@@ -9769,44 +9803,44 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           })}
                         </span>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="frame_age">
-                        <span className="at-perfLabel">{t('auto.info.frameAge')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="frame_age">
+                        <span className="autotest-perfLabel">{t('auto.info.frameAge')}</span>
+                        <strong className="autotest-perfValue">
                           {formatDurationMetric(recordNumber(frameStats, 'frame_age_ms'))}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {t('auto.info.captureOk')}:{' '}
                           {formatMetricValue(recordNumber(frameStats, 'capture_ok'), 0)}
                         </span>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="dropped">
-                        <span className="at-perfLabel">{t('auto.info.dropped')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="dropped">
+                        <span className="autotest-perfLabel">{t('auto.info.dropped')}</span>
+                        <strong className="autotest-perfValue">
                           {formatMetricValue(recordNumber(frameStats, 'dropped'), 0)}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {t('auto.info.captureAttempts')}:{' '}
                           {formatMetricValue(recordNumber(frameStats, 'capture_attempts'), 0)}
                         </span>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="subscribers">
-                        <span className="at-perfLabel">{t('auto.info.subscribers')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="subscribers">
+                        <span className="autotest-perfLabel">{t('auto.info.subscribers')}</span>
+                        <strong className="autotest-perfValue">
                           {formatMetricValue(recordNumber(queueStats, 'subscriber_count'), 0)}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {perf.window_clamped
                             ? `${t('auto.info.window')} ${formatMs(perf.effective_window_ms)}`
                             : `${formatMetricValue(perf.effective_window_ms / 1000, 0)} s`}
                         </span>
                       </div>
                     </div>
-                    <section className="at-perfChartsSection" aria-label={t('auto.info.chartTitle')}>
-                      <div className="at-perfChartsHead">
-                        <h4 className="at-h4">{t('auto.info.chartTitle')}</h4>
-                        <p className="at-hint">{t('auto.info.chartHint')}</p>
+                    <section className="autotest-perfChartsSection" aria-label={t('auto.info.chartTitle')}>
+                      <div className="autotest-perfChartsHead">
+                        <h4 className="autotest-h4">{t('auto.info.chartTitle')}</h4>
+                        <p className="autotest-hint">{t('auto.info.chartHint')}</p>
                       </div>
-                      <div className="at-perfCharts" data-testid="autotest-performance-charts">
+                      <div className="autotest-perfCharts" data-testid="autotest-performance-charts">
                         {PERFORMANCE_CHART_DEFS.map((definition) => {
                           const rawSeries = perf.series?.find(
                             (entry) => entry.name === definition.seriesName,
@@ -9823,7 +9857,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           return (
                             <div
                               key={definition.key}
-                              className={`at-perfChartCard ${expanded ? 'isExpanded' : ''}`}
+                              className={`autotest-perfChartCard ${expanded ? 'isExpanded' : ''}`}
                               data-perf-chart={definition.key}
                             >
                               <PerformanceChart
@@ -9836,14 +9870,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                                 testId={`autotest-chart-${definition.key}`}
                                 ariaLabel={t('auto.info.chartAria', { title })}
                               />
-                              <div className="at-perfChartMeta">
+                              <div className="autotest-perfChartMeta">
                                 <span>{t('auto.info.chartSamples', { n: sampleCount })}</span>
                                 {rawSeries?.aggregated === true && (
-                                  <span className="at-chip">{t('auto.info.chartAggregated')}</span>
+                                  <span className="autotest-chip">{t('auto.info.chartAggregated')}</span>
                                 )}
                                 <button
                                   type="button"
-                                  className="at-btnSmall at-perfChartToggle"
+                                  className="autotest-btnSmall autotest-perfChartToggle"
                                   aria-expanded={expanded}
                                   data-testid={`autotest-chart-expand-${definition.key}`}
                                   onClick={() => setExpandedChart(expanded ? null : definition.key)}
@@ -9856,31 +9890,31 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         })}
                       </div>
                     </section>
-                    <div className="at-perfGrid" data-testid="autotest-performance-actions">
-                      <div className="at-perfStat" data-perf-metric="latency_p50">
-                        <span className="at-perfLabel">{t('auto.info.latencyP50')}</span>
-                        <strong className="at-perfValue">
+                    <div className="autotest-perfGrid" data-testid="autotest-performance-actions">
+                      <div className="autotest-perfStat" data-perf-metric="latency_p50">
+                        <span className="autotest-perfLabel">{t('auto.info.latencyP50')}</span>
+                        <strong className="autotest-perfValue">
                           {formatDurationMetric(recordNumber(latencyStats, 'p50'))}
                         </strong>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="latency_p95">
-                        <span className="at-perfLabel">{t('auto.info.latencyP95')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="latency_p95">
+                        <span className="autotest-perfLabel">{t('auto.info.latencyP95')}</span>
+                        <strong className="autotest-perfValue">
                           {formatDurationMetric(recordNumber(latencyStats, 'p95'))}
                         </strong>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="latency_p99">
-                        <span className="at-perfLabel">{t('auto.info.latencyP99')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="latency_p99">
+                        <span className="autotest-perfLabel">{t('auto.info.latencyP99')}</span>
+                        <strong className="autotest-perfValue">
                           {formatDurationMetric(recordNumber(latencyStats, 'p99'))}
                         </strong>
                       </div>
-                      <div className="at-perfStat" data-perf-metric="actions">
-                        <span className="at-perfLabel">{t('auto.info.actions')}</span>
-                        <strong className="at-perfValue">
+                      <div className="autotest-perfStat" data-perf-metric="actions">
+                        <span className="autotest-perfLabel">{t('auto.info.actions')}</span>
+                        <strong className="autotest-perfValue">
                           {formatMetricValue(recordNumber(actionStats, 'total'), 0)}
                         </strong>
-                        <span className="at-perfSub">
+                        <span className="autotest-perfSub">
                           {t('auto.info.actionsValue', {
                             applied: formatMetricValue(recordNumber(actionStats, 'applied'), 0),
                             failed: formatMetricValue(recordNumber(actionStats, 'failed'), 0),
@@ -9889,9 +9923,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </span>
                       </div>
                     </div>
-                    <div className="at-perfQueueRow">
-                      <span className="at-perfLabel">{t('auto.info.queue')}</span>
-                      <span className="at-perfSub">
+                    <div className="autotest-perfQueueRow">
+                      <span className="autotest-perfLabel">{t('auto.info.queue')}</span>
+                      <span className="autotest-perfSub">
                         {t('auto.info.queueValue', {
                           write: formatMetricValue(recordNumber(queueStats, 'write_depth'), 0),
                           inflight: formatMetricValue(recordNumber(queueStats, 'in_flight'), 0),
@@ -9900,26 +9934,28 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       </span>
                     </div>
                     {extraMetrics.length > 0 && (
-                      <div className="at-metricList">
-                        <h4 className="at-h4">{t('auto.info.adapterMetrics')}</h4>
+                      <div className="autotest-metricList">
+                        <h4 className="autotest-h4">{t('auto.info.adapterMetrics')}</h4>
                         {extraMetrics.map((metric) => (
-                          <div className="at-metricRow" key={metric.name}>
-                            <span className="at-mono">{metric.name}</span>
+                          <div className="autotest-metricRow" key={metric.name}>
+                            <span className="autotest-mono">{metric.name}</span>
                             <strong>{formatAdapterMetricValue(metric, metric.last)}</strong>
-                            <span className="at-hint">{t('auto.info.samples', { n: metric.samples })}</span>
+                            <span className="autotest-hint">
+                              {t('auto.info.samples', { n: metric.samples })}
+                            </span>
                           </div>
                         ))}
                       </div>
                     )}
                     {(perf.unavailable_metrics ?? []).length > 0 && (
-                      <p className="at-hint">
+                      <p className="autotest-hint">
                         {t('auto.info.unavailableList', {
                           names: (perf.unavailable_metrics ?? []).join(', '),
                         })}
                       </p>
                     )}
                     {metricCpu === undefined && metricMem === undefined && (
-                      <p className="at-hint">{t('auto.info.unavailable')}</p>
+                      <p className="autotest-hint">{t('auto.info.unavailable')}</p>
                     )}
                   </>
                 )}
@@ -9934,15 +9970,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const renderTasks = (): unknown => {
     const hasActive = tasks.some((run) => run.status === 'queued' || run.status === 'running');
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.tasks.title')}</h2>
-            <p className="at-pageSub">{t('auto.tasks.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.tasks.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.tasks.sub')}</p>
           </div>
-          <div className="at-inlineActions">
+          <div className="autotest-inlineActions">
             {taskConfig !== null && (
-              <span className="at-metaChip">
+              <span className="autotest-metaChip">
                 {t('auto.tasks.queueSummary', {
                   running: taskConfig.running_items,
                   queued: taskConfig.queued_items,
@@ -9952,7 +9988,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             )}
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => void refreshTasks(true)}
               disabled={tasksLoading}
             >
@@ -9961,29 +9997,29 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
         </div>
         {tasksError !== null && (
-          <div className="at-banner at-bannerWarn" role="alert">
+          <div className="autotest-banner autotest-bannerWarn" role="alert">
             <span>
               [{tasksError.code}] {errorSummary(t, tasksError)}
             </span>
-            <button type="button" className="at-btnSmall" onClick={() => void refreshTasks(true)}>
+            <button type="button" className="autotest-btnSmall" onClick={() => void refreshTasks(true)}>
               {t('auto.retry')}
             </button>
           </div>
         )}
         {tasksLoading && tasks.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <span className="at-spinner" aria-hidden="true" />
-            <p className="at-emptyTitle">{t('auto.tasks.loading')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <span className="autotest-spinner" aria-hidden="true" />
+            <p className="autotest-emptyTitle">{t('auto.tasks.loading')}</p>
           </div>
         ) : visibleRuns.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">
               {tasks.length === 0 ? t('auto.tasks.empty') : t('auto.tasks.noMatch')}
             </p>
-            <p className="at-muted">{tasks.length === 0 ? t('auto.tasks.emptyHint') : ''}</p>
+            <p className="autotest-muted">{tasks.length === 0 ? t('auto.tasks.emptyHint') : ''}</p>
           </div>
         ) : (
-          <div className="at-runList">
+          <div className="autotest-runList">
             {visibleRuns.map((run) => {
               const average = Math.max(0, Math.min(100, Math.round(run.progress)));
               const badge = statusBadge(run.status);
@@ -9992,22 +10028,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               return (
                 <article
                   key={run.run_id}
-                  className="at-panel at-runCard"
+                  className="autotest-panel autotest-runCard"
                   data-run-id={run.run_id}
                   data-run-status={run.status}
                 >
-                  <div className="at-runHead">
+                  <div className="autotest-runHead">
                     <div>
-                      <h3 className="at-h3">{run.name}</h3>
-                      <p className="at-pageSub">
+                      <h3 className="autotest-h3">{run.name}</h3>
+                      <p className="autotest-pageSub">
                         {t('auto.tasks.runMeta', {
                           count: run.total_items,
                           time: formatDateTime(startedAt),
                         })}
                       </p>
-                      <div className="at-runTagRow">
-                        <span className="at-chip at-chipBlue">{run.source_name}</span>
-                        <span className="at-chip">
+                      <div className="autotest-runTagRow">
+                        <span className="autotest-chip autotest-chipBlue">{run.source_name}</span>
+                        <span className="autotest-chip">
                           {t(
                             run.trigger === 'schedule'
                               ? 'auto.tasks.triggerSchedule'
@@ -10015,19 +10051,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           )}
                         </span>
                         {run.duration_ms !== null && (
-                          <span className="at-metaChip">{formatMs(run.duration_ms)}</span>
+                          <span className="autotest-metaChip">{formatMs(run.duration_ms)}</span>
                         )}
                         {run.trigger === 'schedule' && run.schedule_id !== null && (
-                          <span className="at-metaChip at-mono">{run.schedule_id}</span>
+                          <span className="autotest-metaChip autotest-mono">{run.schedule_id}</span>
                         )}
                       </div>
                     </div>
-                    <div className="at-inlineActions">
-                      <span className={`at-badge ${badge.className}`}>{badge.label}</span>
+                    <div className="autotest-inlineActions">
+                      <span className={`autotest-badge ${badge.className}`}>{badge.label}</span>
                       {active && (
                         <button
                           type="button"
-                          className="at-btn at-btnDanger at-btnSmall"
+                          className="autotest-btn autotest-btnDanger autotest-btnSmall"
                           onClick={stopActiveRuns}
                           disabled={cancellingRunId !== null}
                         >
@@ -10036,17 +10072,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       )}
                     </div>
                   </div>
-                  <div className="at-runProgress">
-                    <div className="at-progressTrack" aria-hidden="true">
+                  <div className="autotest-runProgress">
+                    <div className="autotest-progressTrack" aria-hidden="true">
                       <div
-                        className={`at-progressFill ${run.status === 'queued' ? 'isQueued' : ''}`}
+                        className={`autotest-progressFill ${run.status === 'queued' ? 'isQueued' : ''}`}
                         style={{ width: `${average}%` }}
                       />
                     </div>
-                    <span className="at-progressLabel">
+                    <span className="autotest-progressLabel">
                       {t('auto.tasks.totalProgress', { pct: average })}
                     </span>
-                    <span className="at-progressLabel">
+                    <span className="autotest-progressLabel">
                       {t('auto.tasks.resultCounts', {
                         passed: run.passed_items,
                         failed: run.failed_items,
@@ -10054,7 +10090,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       })}
                     </span>
                   </div>
-                  <div className="at-runItems">
+                  <div className="autotest-runItems">
                     {run.items.map((item) => {
                       const canOpenEvidence =
                         item.case_id !== null &&
@@ -10062,21 +10098,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       return (
                         <div
                           key={`${run.run_id}-${item.item_index}`}
-                          className={`at-runItem is-${item.status}`}
+                          className={`autotest-runItem is-${item.status}`}
                           data-target-id={item.target_id}
                           data-item-status={item.status}
                         >
-                          <div className="at-runItemHead">
-                            <span className="at-runItemName">{item.target_name}</span>
-                            <span className="at-runItemState">{t(`auto.status.${item.status}`)}</span>
+                          <div className="autotest-runItemHead">
+                            <span className="autotest-runItemName">{item.target_name}</span>
+                            <span className="autotest-runItemState">{t(`auto.status.${item.status}`)}</span>
                           </div>
-                          <div className="at-progressTrack" aria-hidden="true">
+                          <div className="autotest-progressTrack" aria-hidden="true">
                             <div
-                              className={`at-progressFill ${item.status === 'queued' ? 'isQueued' : ''}`}
+                              className={`autotest-progressFill ${item.status === 'queued' ? 'isQueued' : ''}`}
                               style={{ width: `${Math.max(0, Math.min(100, item.progress))}%` }}
                             />
                           </div>
-                          <div className="at-runItemMeta">
+                          <div className="autotest-runItemMeta">
                             {item.status === 'running' && item.step_total > 0 && (
                               <span>
                                 {t('auto.tasks.stepProgress', {
@@ -10086,7 +10122,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                               </span>
                             )}
                             {item.error_code !== null && (
-                              <span className="at-warnText">
+                              <span className="autotest-warnText">
                                 {item.error_code}
                                 {item.error_message !== null ? ` · ${item.error_message}` : ''}
                               </span>
@@ -10097,7 +10133,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                             {canOpenEvidence && (
                               <button
                                 type="button"
-                                className="at-linkBtn"
+                                className="autotest-linkBtn"
                                 onClick={() => openEvidence(item.case_id!)}
                               >
                                 {t('auto.cases.openReport')} →
@@ -10113,7 +10149,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             })}
           </div>
         )}
-        {hasActive && <p className="at-hint">{t('auto.tasks.liveHint')}</p>}
+        {hasActive && <p className="autotest-hint">{t('auto.tasks.liveHint')}</p>}
       </div>
     );
   };
@@ -10504,7 +10540,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     onSimple?: (format: ExportFormat | 'share') => void,
   ): unknown => (
     <select
-      className="at-btnSmall"
+      className="autotest-btnSmall"
       aria-label={t('auto.export.single')}
       data-testid={`autotest-export-${kind}`}
       value=""
@@ -10549,22 +10585,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const started = toEpochMs(item.started_at);
     const duration = durationOfCase(item);
     return (
-      <div key={item.case_id} className="at-inlineActions at-caseRowActions">
+      <div key={item.case_id} className="autotest-inlineActions autotest-caseRowActions">
         <button
           type="button"
-          className={`at-caseItem ${evidenceOpen && selectedCaseId === item.case_id ? 'isSelected' : ''}`}
+          className={`autotest-caseItem ${evidenceOpen && selectedCaseId === item.case_id ? 'isSelected' : ''}`}
           onClick={() => openEvidence(item.case_id)}
         >
-          <span className={`at-caseDot at-caseDot-${item.status}`} aria-hidden="true" />
-          <span className="at-caseMain">
-            <span className="at-caseName">{item.case_name_safe || item.case_id}</span>
-            <span className="at-caseMeta">
+          <span className={`autotest-caseDot autotest-caseDot-${item.status}`} aria-hidden="true" />
+          <span className="autotest-caseMain">
+            <span className="autotest-caseName">{item.case_name_safe || item.case_id}</span>
+            <span className="autotest-caseMeta">
               {formatDateTime(started ?? item.started_at)}
               {duration !== null ? ` · ${formatMs(duration)}` : ''}
             </span>
           </span>
-          <span className={`at-caseBadge at-caseBadge-${item.status}`}>{t(caseStatusKey(item.status))}</span>
-          <span className="at-muted at-small">{t('auto.reports.openEvidence')} →</span>
+          <span className={`autotest-caseBadge autotest-caseBadge-${item.status}`}>
+            {t(caseStatusKey(item.status))}
+          </span>
+          <span className="autotest-muted autotest-small">{t('auto.reports.openEvidence')} →</span>
         </button>
         {exportMenu(
           'reports',
@@ -10612,7 +10650,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       const count = overlay.click.count ?? 1;
       return (
         <svg
-          className="at-actionOverlay"
+          className="autotest-actionOverlay"
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -10662,7 +10700,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       // 起点与终点重合时路径退化为一个点，仍绘制起止标记而不是除以零。
       return (
         <svg
-          className="at-actionOverlay"
+          className="autotest-actionOverlay"
           viewBox={`0 0 ${width} ${height}`}
           preserveAspectRatio="none"
           aria-hidden="true"
@@ -10693,7 +10731,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     ].join(' ');
     return (
       <svg
-        className="at-actionOverlay"
+        className="autotest-actionOverlay"
         viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="none"
         aria-hidden="true"
@@ -10806,18 +10844,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     // 步骤的截图与执行事件圈在一起，筛选图片/日志后仍能从组标题识别所属步骤。
     let previousTimelineGroup: string | null = null;
     return (
-      <div className="at-evidenceTimelineArea">
-        <div className="at-timelineToolbar">
-          <div className="at-inlineActions">
-            <span className="at-h3">{t('auto.reports.timelineTitle')}</span>
-            <span className="at-count">{timeline.length}</span>
+      <div className="autotest-evidenceTimelineArea">
+        <div className="autotest-timelineToolbar">
+          <div className="autotest-inlineActions">
+            <span className="autotest-h3">{t('auto.reports.timelineTitle')}</span>
+            <span className="autotest-count">{timeline.length}</span>
           </div>
-          <div className="at-chips" role="group" aria-label={t('auto.reports.timelineFilter')}>
+          <div className="autotest-chips" role="group" aria-label={t('auto.reports.timelineFilter')}>
             {(['all', 'image', 'log'] as const).map((key) => (
               <button
                 key={key}
                 type="button"
-                className={`at-filterChip ${timelineFilter === key ? 'isActive' : ''}`}
+                className={`autotest-filterChip ${timelineFilter === key ? 'isActive' : ''}`}
                 aria-pressed={timelineFilter === key}
                 onClick={() => setTimelineFilter(key)}
               >
@@ -10828,7 +10866,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       ? 'auto.reports.timelineImages'
                       : 'auto.reports.timelineLogs',
                 )}
-                <span className="at-chipCount">
+                <span className="autotest-chipCount">
                   {key === 'all' ? timeline.length : key === 'image' ? imageCount : logCount}
                 </span>
               </button>
@@ -10836,15 +10874,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
         </div>
         {timeline.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.reports.timelineEmpty')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.reports.timelineEmpty')}</p>
           </div>
         ) : (
-          <div className="at-evidenceLayout">
-            <section className="at-panel at-timelinePanel">
-              <div className="at-panelHead">
-                <h3 className="at-h3">{t('auto.reports.timelineTitle')}</h3>
-                <span className="at-muted at-small">
+          <div className="autotest-evidenceLayout">
+            <section className="autotest-panel autotest-timelinePanel">
+              <div className="autotest-panelHead">
+                <h3 className="autotest-h3">{t('auto.reports.timelineTitle')}</h3>
+                <span className="autotest-muted autotest-small">
                   {t('auto.reports.timelineShown', {
                     shown: visibleTimeline.length,
                     total: timeline.length,
@@ -10852,9 +10890,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </span>
               </div>
               {visibleTimeline.length === 0 ? (
-                <p className="at-empty at-smallEmpty">{t('auto.reports.timelineNoMatch')}</p>
+                <p className="autotest-empty autotest-smallEmpty">{t('auto.reports.timelineNoMatch')}</p>
               ) : (
-                <ol className="at-timelineList" data-testid="autotest-evidence-timeline">
+                <ol className="autotest-timelineList" data-testid="autotest-evidence-timeline">
                   {visibleTimeline.map((item) => {
                     const selected = item.id === activeTimelineId;
                     const groupKey = item.step !== null ? `step:${item.step}` : 'run';
@@ -10870,25 +10908,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <Fragment key={item.id}>
                         {showGroupHeader && (
                           <li
-                            className={`at-timelineGroup ${groupKey === 'run' ? 'isRun' : ''}`}
+                            className={`autotest-timelineGroup ${groupKey === 'run' ? 'isRun' : ''}`}
                             data-timeline-group={groupKey}
                           >
-                            <span className="at-timelineGroupTitle">
+                            <span className="autotest-timelineGroupTitle">
                               {item.step !== null
                                 ? t('auto.reports.timelineStepGroup', { step: item.step })
                                 : t('auto.reports.timelineRunFiles')}
                             </span>
                             {item.step !== null && (
-                              <span className="at-timelineGroupFlow">
+                              <span className="autotest-timelineGroupFlow">
                                 {t('auto.reports.timelineStepFlow')}
                               </span>
                             )}
                           </li>
                         )}
-                        <li className={`at-timelineEntry is-${item.kind}`}>
+                        <li className={`autotest-timelineEntry is-${item.kind}`}>
                           <button
                             type="button"
-                            className={`at-timelineItem ${selected ? 'isSelected' : ''}`}
+                            className={`autotest-timelineItem ${selected ? 'isSelected' : ''}`}
                             data-timeline-id={item.id}
                             data-timeline-kind={item.kind}
                             data-timeline-step={item.step ?? 'run'}
@@ -10900,16 +10938,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                             aria-pressed={selected}
                             onClick={() => selectTimelineEntry(item)}
                           >
-                            <span className="at-timelineTime">{formatClockMs(item.at_ms)}</span>
-                            <span className="at-timelineRail" aria-hidden="true">
-                              <span className="at-timelineDot" />
+                            <span className="autotest-timelineTime">{formatClockMs(item.at_ms)}</span>
+                            <span className="autotest-timelineRail" aria-hidden="true">
+                              <span className="autotest-timelineDot" />
                             </span>
-                            <span className="at-timelineCard">
-                              <span className="at-timelineTitleRow">
-                                <span className="at-timelineGlyph" aria-hidden="true">
+                            <span className="autotest-timelineCard">
+                              <span className="autotest-timelineTitleRow">
+                                <span className="autotest-timelineGlyph" aria-hidden="true">
                                   {item.kind === 'image' ? '▣' : '≡'}
                                 </span>
-                                <span className="at-timelineKind">
+                                <span className="autotest-timelineKind">
                                   {t(
                                     item.kind === 'image'
                                       ? 'auto.reports.timelineImage'
@@ -10918,20 +10956,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                                         : 'auto.reports.timelineStepEvent',
                                   )}
                                 </span>
-                                <span className="at-timelineTitle">{timelineTitle(item)}</span>
+                                <span className="autotest-timelineTitle">{timelineTitle(item)}</span>
                                 {statusLabel !== null && (
                                   <span
-                                    className={`at-caseBadge at-caseBadge-${item.status === 'not_run' ? 'cancelled' : item.status}`}
+                                    className={`autotest-caseBadge autotest-caseBadge-${item.status === 'not_run' ? 'cancelled' : item.status}`}
                                   >
                                     {statusLabel}
                                   </span>
                                 )}
                               </span>
                               {item.summary !== null && item.summary.length > 0 && (
-                                <span className="at-timelineSummary">{item.summary}</span>
+                                <span className="autotest-timelineSummary">{item.summary}</span>
                               )}
                               {item.artifact_path !== null && (
-                                <span className="at-timelinePath">{item.artifact_path}</span>
+                                <span className="autotest-timelinePath">{item.artifact_path}</span>
                               )}
                             </span>
                           </button>
@@ -10942,33 +10980,35 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </ol>
               )}
             </section>
-            <aside className="at-panel at-timelineViewer" data-testid="autotest-evidence-viewer">
-              <div className="at-panelHead">
+            <aside className="autotest-panel autotest-timelineViewer" data-testid="autotest-evidence-viewer">
+              <div className="autotest-panelHead">
                 <div>
-                  <h3 className="at-h3">{t('auto.reports.timelineViewer')}</h3>
-                  {selectedEntry !== null && <p className="at-pageSub">{timelineTitle(selectedEntry)}</p>}
+                  <h3 className="autotest-h3">{t('auto.reports.timelineViewer')}</h3>
+                  {selectedEntry !== null && (
+                    <p className="autotest-pageSub">{timelineTitle(selectedEntry)}</p>
+                  )}
                 </div>
                 {artifactView !== null && artifactView.kind !== 'loading' && (
-                  <span className="at-metaChip">{artifactView.mime || 'application/octet-stream'}</span>
+                  <span className="autotest-metaChip">{artifactView.mime || 'application/octet-stream'}</span>
                 )}
               </div>
               {artifactLoading ? (
-                <div className="at-empty at-smallEmpty">
-                  <span className="at-spinner" aria-hidden="true" /> {t('auto.reports.artifactLoading')}
+                <div className="autotest-empty autotest-smallEmpty">
+                  <span className="autotest-spinner" aria-hidden="true" /> {t('auto.reports.artifactLoading')}
                 </div>
               ) : artifactView !== null && artifactView.kind !== 'loading' ? (
-                <div className="at-artifactView at-evidenceArtifactView">
-                  <div className="at-artifactHead">
-                    <span className="at-mono">{artifactView.path}</span>
+                <div className="autotest-artifactView autotest-evidenceArtifactView">
+                  <div className="autotest-artifactHead">
+                    <span className="autotest-mono">{artifactView.path}</span>
                     {artifactView.bytes !== undefined && (
-                      <span className="at-artifactMeta">{artifactView.bytes} B</span>
+                      <span className="autotest-artifactMeta">{artifactView.bytes} B</span>
                     )}
                   </div>
                   {artifactView.kind === 'image' && artifactView.data && (
                     <>
-                      <div className="at-evidenceImageStage">
+                      <div className="autotest-evidenceImageStage">
                         <img
-                          className="at-artifactImage"
+                          className="autotest-artifactImage"
                           src={`data:${artifactView.mime};base64,${artifactView.data}`}
                           alt={artifactView.path}
                           decoding="async"
@@ -10983,7 +11023,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         {selectedOverlay !== undefined && renderActionOverlay(selectedOverlay)}
                       </div>
                       {selectedOverlay !== undefined && (
-                        <div className="at-actionOverlayLegend" data-testid="autotest-action-overlay">
+                        <div className="autotest-actionOverlayLegend" data-testid="autotest-action-overlay">
                           {actionOverlayCaption(selectedOverlay)}
                         </div>
                       )}
@@ -10992,29 +11032,29 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   {artifactView.kind === 'text' && (
                     <>
                       {artifactView.truncated && (
-                        <p className="at-muted at-small">
+                        <p className="autotest-muted autotest-small">
                           {t('auto.reports.evidenceTruncated', {
                             chars: artifactView.data?.length ?? 0,
                           })}
                         </p>
                       )}
-                      <pre className="at-pre">{artifactView.data}</pre>
+                      <pre className="autotest-pre">{artifactView.data}</pre>
                     </>
                   )}
                   {artifactView.kind === 'binary' && (
-                    <p className="at-muted">
+                    <p className="autotest-muted">
                       {t('auto.reports.evidenceBinary', { bytes: artifactView.bytes ?? 0 })}
                     </p>
                   )}
                 </div>
               ) : selectedEntry === null ? (
-                <div className="at-empty at-smallEmpty">
+                <div className="autotest-empty autotest-smallEmpty">
                   <p>{t('auto.reports.timelineSelectHint')}</p>
                 </div>
               ) : selectedStep !== undefined ? (
-                <div className="at-evidenceStepDetail" data-testid="autotest-step-detail">
-                  <p className="at-summaryText">{selectedEntry.summary ?? ''}</p>
-                  <dl className="at-infoList">
+                <div className="autotest-evidenceStepDetail" data-testid="autotest-step-detail">
+                  <p className="autotest-summaryText">{selectedEntry.summary ?? ''}</p>
+                  <dl className="autotest-infoList">
                     <div>
                       <dt>{t('auto.reports.colAction')}</dt>
                       <dd>{selectedStep.action}</dd>
@@ -11038,17 +11078,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {selectedStep.cmd_id !== null && (
                       <div>
                         <dt>cmd_id</dt>
-                        <dd className="at-mono">{selectedStep.cmd_id}</dd>
+                        <dd className="autotest-mono">{selectedStep.cmd_id}</dd>
                       </div>
                     )}
                   </dl>
-                  {selectedStep.error?.message && <p className="at-warnText">{selectedStep.error.message}</p>}
+                  {selectedStep.error?.message && (
+                    <p className="autotest-warnText">{selectedStep.error.message}</p>
+                  )}
                   {selectedStep.assertions !== undefined && selectedStep.assertions.length > 0 && (
-                    <pre className="at-pre">{JSON.stringify(selectedStep.assertions, null, 2)}</pre>
+                    <pre className="autotest-pre">{JSON.stringify(selectedStep.assertions, null, 2)}</pre>
                   )}
                 </div>
               ) : (
-                <p className="at-empty at-smallEmpty">{t('auto.reports.timelineSelectHint')}</p>
+                <p className="autotest-empty autotest-smallEmpty">{t('auto.reports.timelineSelectHint')}</p>
               )}
             </aside>
           </div>
@@ -11060,52 +11102,52 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const renderEvidenceOverview = (view: EvidenceView): unknown => {
     const artifacts = view.artifacts?.items ?? [];
     return (
-      <div className="at-panel at-evidenceOverview" data-testid="autotest-evidence-overview">
-        {view.summary?.text && <p className="at-summaryText">{view.summary.text}</p>}
-        <div className="at-evidenceMetaGrid at-evidenceMetaGridWide">
+      <div className="autotest-panel autotest-evidenceOverview" data-testid="autotest-evidence-overview">
+        {view.summary?.text && <p className="autotest-summaryText">{view.summary.text}</p>}
+        <div className="autotest-evidenceMetaGrid autotest-evidenceMetaGridWide">
           <div>
-            <span className="at-metaLabel">{t('auto.reports.evidenceStatus')}</span>
-            <span className="at-metaValue">{t(caseStatusKey(view.status))}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.evidenceStatus')}</span>
+            <span className="autotest-metaValue">{t(caseStatusKey(view.status))}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.detailFinish')}</span>
-            <span className="at-metaValue">{view.finish_reason ?? '—'}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.detailFinish')}</span>
+            <span className="autotest-metaValue">{view.finish_reason ?? '—'}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.detailDuration')}</span>
-            <span className="at-metaValue">{formatMs(view.duration_ms)}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.detailDuration')}</span>
+            <span className="autotest-metaValue">{formatMs(view.duration_ms)}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.detailTarget')}</span>
-            <span className="at-metaValue">
+            <span className="autotest-metaLabel">{t('auto.reports.detailTarget')}</span>
+            <span className="autotest-metaValue">
               {view.target ? `${view.target.target_id} · ${view.target.transport}` : '—'}
             </span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.detailFailedStep')}</span>
-            <span className="at-metaValue">{view.failed_step ?? '—'}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.detailFailedStep')}</span>
+            <span className="autotest-metaValue">{view.failed_step ?? '—'}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.startedAt')}</span>
-            <span className="at-metaValue">{formatDateTime(view.started_at_ms)}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.startedAt')}</span>
+            <span className="autotest-metaValue">{formatDateTime(view.started_at_ms)}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.finishedAt')}</span>
-            <span className="at-metaValue">{formatDateTime(view.finished_at_ms)}</span>
+            <span className="autotest-metaLabel">{t('auto.reports.finishedAt')}</span>
+            <span className="autotest-metaValue">{formatDateTime(view.finished_at_ms)}</span>
           </div>
           <div>
-            <span className="at-metaLabel">{t('auto.reports.colSteps')}</span>
-            <span className="at-metaValue">
+            <span className="autotest-metaLabel">{t('auto.reports.colSteps')}</span>
+            <span className="autotest-metaValue">
               {view.summary?.passed_steps ?? 0}/{view.summary?.total_steps ?? 0}
             </span>
           </div>
         </div>
-        <h4 className="at-h4">{t('auto.reports.evidenceSteps')}</h4>
+        <h4 className="autotest-h4">{t('auto.reports.evidenceSteps')}</h4>
         {view.steps === undefined || view.steps.length === 0 ? (
-          <p className="at-empty at-smallEmpty">{t('auto.reports.detailNoSteps')}</p>
+          <p className="autotest-empty autotest-smallEmpty">{t('auto.reports.detailNoSteps')}</p>
         ) : (
-          <div className="at-stepsTableWrap">
-            <table className="at-stepsTable">
+          <div className="autotest-stepsTableWrap">
+            <table className="autotest-stepsTable">
               <thead>
                 <tr>
                   <th>{t('auto.reports.colStep')}</th>
@@ -11127,7 +11169,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     <td>{step.action}</td>
                     <td>
                       <span
-                        className={`at-caseBadge at-caseBadge-${step.status === 'not_run' ? 'cancelled' : step.status}`}
+                        className={`autotest-caseBadge autotest-caseBadge-${step.status === 'not_run' ? 'cancelled' : step.status}`}
                       >
                         {step.status === 'not_run' ? t('auto.status.not_run') : t(caseStatusKey(step.status))}
                       </span>
@@ -11143,40 +11185,40 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         )}
         {view.action_chain !== undefined && view.action_chain.length > 0 && (
           <>
-            <h4 className="at-h4">{t('auto.reports.detailActionChain')}</h4>
-            <ol className="at-actionChain">
+            <h4 className="autotest-h4">{t('auto.reports.detailActionChain')}</h4>
+            <ol className="autotest-actionChain">
               {view.action_chain.map((entry, index) => (
                 <li key={`${entry.step}-${entry.cmd_id ?? index}`}>
-                  <span className="at-mono">#{entry.step}</span> {entry.action} · {entry.outcome}
+                  <span className="autotest-mono">#{entry.step}</span> {entry.action} · {entry.outcome}
                   {entry.error_code ? ` · ${entry.error_code}` : ''}
-                  <span className="at-muted"> · {formatClockMs(entry.at)}</span>
+                  <span className="autotest-muted"> · {formatClockMs(entry.at)}</span>
                 </li>
               ))}
             </ol>
           </>
         )}
-        <div className="at-integrity">
-          <span className="at-metaLabel">{t('auto.reports.evidenceIntegrity')}</span>
+        <div className="autotest-integrity">
+          <span className="autotest-metaLabel">{t('auto.reports.evidenceIntegrity')}</span>
           <span>
             {view.integrity?.verified
               ? t('auto.reports.evidenceVerified', { count: view.integrity.checked ?? 0 })
               : t('auto.reports.evidenceIncomplete')}
           </span>
         </div>
-        <h4 className="at-h4">{t('auto.reports.evidenceArtifacts')}</h4>
+        <h4 className="autotest-h4">{t('auto.reports.evidenceArtifacts')}</h4>
         {artifacts.length === 0 ? (
-          <p className="at-empty at-smallEmpty">{t('auto.reports.evidenceNoArtifacts')}</p>
+          <p className="autotest-empty autotest-smallEmpty">{t('auto.reports.evidenceNoArtifacts')}</p>
         ) : (
-          <div className="at-artifactList">
+          <div className="autotest-artifactList">
             {artifacts.map((item) => (
               <button
                 key={item.path}
                 type="button"
-                className={`at-artifactItem ${artifactView?.path === item.path ? 'isSelected' : ''}`}
+                className={`autotest-artifactItem ${artifactView?.path === item.path ? 'isSelected' : ''}`}
                 onClick={() => openEvidenceArtifact(item.path, item.media_type)}
               >
-                <span className="at-artifactPath">{item.path}</span>
-                <span className="at-artifactMeta">
+                <span className="autotest-artifactPath">{item.path}</span>
+                <span className="autotest-artifactMeta">
                   {item.media_type} · {item.bytes} B
                 </span>
               </button>
@@ -11189,26 +11231,26 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const renderEvidenceDetail = (): unknown => {
     return (
-      <div className="at-page at-evidencePage" data-testid="autotest-evidence-page">
-        <div className="at-evidenceTopbar">
-          <button type="button" className="at-btnSmall at-backBtn" onClick={closeEvidence}>
+      <div className="autotest-page autotest-evidencePage" data-testid="autotest-evidence-page">
+        <div className="autotest-evidenceTopbar">
+          <button type="button" className="autotest-btnSmall autotest-backBtn" onClick={closeEvidence}>
             ← {t('auto.reports.backToReports')}
           </button>
-          <span className="at-muted at-small">{t('auto.reports.standaloneHint')}</span>
+          <span className="autotest-muted autotest-small">{t('auto.reports.standaloneHint')}</span>
         </div>
         {evidenceLoading && evidence === null ? (
-          <div className="at-panel at-emptyPanel">
-            <span className="at-spinner" aria-hidden="true" />
-            <p className="at-emptyTitle">{t('auto.reports.evidenceLoading')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <span className="autotest-spinner" aria-hidden="true" />
+            <p className="autotest-emptyTitle">{t('auto.reports.evidenceLoading')}</p>
           </div>
         ) : evidenceError !== null ? (
-          <div className="at-banner at-bannerWarn" role="alert">
+          <div className="autotest-banner autotest-bannerWarn" role="alert">
             <span>
               [{evidenceError.code}] {errorSummary(t, evidenceError)}
             </span>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => {
                 if (selectedCaseId !== null) void loadEvidence(selectedCaseId);
               }}
@@ -11217,54 +11259,56 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
           </div>
         ) : evidence === null ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.reports.selectCase')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.reports.selectCase')}</p>
           </div>
         ) : (
           <>
-            <section className="at-panel at-evidenceHero">
-              <div className="at-evidenceHeroHead">
-                <div className="at-evidenceHeroMain">
-                  <h2 className="at-h2 at-evidenceTitle">{evidence.name ?? evidence.case_id}</h2>
-                  <p className="at-pageSub at-mono">{evidence.case_id}</p>
+            <section className="autotest-panel autotest-evidenceHero">
+              <div className="autotest-evidenceHeroHead">
+                <div className="autotest-evidenceHeroMain">
+                  <h2 className="autotest-h2 autotest-evidenceTitle">{evidence.name ?? evidence.case_id}</h2>
+                  <p className="autotest-pageSub autotest-mono">{evidence.case_id}</p>
                 </div>
-                <div className="at-inlineActions">
+                <div className="autotest-inlineActions">
                   {exportMenu(
                     'reports',
                     (format) => void exportReportViews([evidence], format),
                     (format) => void exportReportViews([evidence], format, true),
                   )}
-                  <span className={`at-badge ${evidence.complete ? 'at-status-passed' : 'at-status-failed'}`}>
+                  <span
+                    className={`autotest-badge ${evidence.complete ? 'autotest-status-passed' : 'autotest-status-failed'}`}
+                  >
                     {evidence.complete
                       ? t('auto.reports.evidenceComplete')
                       : t('auto.reports.evidenceIncomplete')}
                   </span>
-                  <span className={`at-caseBadge at-caseBadge-${evidence.status}`}>
+                  <span className={`autotest-caseBadge autotest-caseBadge-${evidence.status}`}>
                     {t(caseStatusKey(evidence.status))}
                   </span>
                 </div>
               </div>
-              {evidence.summary?.text && <p className="at-summaryText">{evidence.summary.text}</p>}
-              <div className="at-evidenceMetaGrid at-evidenceMetaGridWide">
+              {evidence.summary?.text && <p className="autotest-summaryText">{evidence.summary.text}</p>}
+              <div className="autotest-evidenceMetaGrid autotest-evidenceMetaGridWide">
                 <div>
-                  <span className="at-metaLabel">{t('auto.reports.evidenceSteps')}</span>
-                  <span className="at-metaValue">
+                  <span className="autotest-metaLabel">{t('auto.reports.evidenceSteps')}</span>
+                  <span className="autotest-metaValue">
                     {evidence.summary?.passed_steps ?? 0}/{evidence.summary?.total_steps ?? 0}
                   </span>
                 </div>
                 <div>
-                  <span className="at-metaLabel">{t('auto.reports.detailDuration')}</span>
-                  <span className="at-metaValue">{formatMs(evidence.duration_ms)}</span>
+                  <span className="autotest-metaLabel">{t('auto.reports.detailDuration')}</span>
+                  <span className="autotest-metaValue">{formatMs(evidence.duration_ms)}</span>
                 </div>
                 <div>
-                  <span className="at-metaLabel">{t('auto.reports.detailTarget')}</span>
-                  <span className="at-metaValue">
+                  <span className="autotest-metaLabel">{t('auto.reports.detailTarget')}</span>
+                  <span className="autotest-metaValue">
                     {evidence.target ? `${evidence.target.target_id} · ${evidence.target.transport}` : '—'}
                   </span>
                 </div>
                 <div>
-                  <span className="at-metaLabel">{t('auto.reports.evidenceIntegrity')}</span>
-                  <span className="at-metaValue">
+                  <span className="autotest-metaLabel">{t('auto.reports.evidenceIntegrity')}</span>
+                  <span className="autotest-metaValue">
                     {evidence.integrity?.verified
                       ? t('auto.reports.evidenceVerified', { count: evidence.integrity.checked ?? 0 })
                       : t('auto.reports.evidenceIncomplete')}
@@ -11272,13 +11316,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </div>
               </div>
             </section>
-            <div className="at-evidenceTabs">
-              <div className="at-segmentControl" role="tablist" aria-label={t('auto.reports.evidenceTitle')}>
+            <div className="autotest-evidenceTabs">
+              <div
+                className="autotest-segmentControl"
+                role="tablist"
+                aria-label={t('auto.reports.evidenceTitle')}
+              >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={evidenceTab === 'timeline'}
-                  className={`at-segment ${evidenceTab === 'timeline' ? 'isActive' : ''}`}
+                  className={`autotest-segment ${evidenceTab === 'timeline' ? 'isActive' : ''}`}
                   onClick={() => setEvidenceTab('timeline')}
                 >
                   {t('auto.reports.timelineTab')}
@@ -11287,13 +11335,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   type="button"
                   role="tab"
                   aria-selected={evidenceTab === 'overview'}
-                  className={`at-segment ${evidenceTab === 'overview' ? 'isActive' : ''}`}
+                  className={`autotest-segment ${evidenceTab === 'overview' ? 'isActive' : ''}`}
                   onClick={() => setEvidenceTab('overview')}
                 >
                   {t('auto.reports.overviewTab')}
                 </button>
               </div>
-              <span className="at-metaChip">
+              <span className="autotest-metaChip">
                 {t('auto.reports.timelineCount', { count: evidence.timeline?.length ?? 0 })}
               </span>
             </div>
@@ -11309,14 +11357,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       .map((bucket) => `${bucket.label} ${bucket.total}/${Math.round(bucket.rate * 100)}%`)
       .join('；');
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.reports.title')}</h2>
-            <p className="at-pageSub">{t('auto.reports.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.reports.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.reports.sub')}</p>
           </div>
           <select
-            className="at-btnSmall"
+            className="autotest-btnSmall"
             aria-label={t('auto.export.batch')}
             data-testid="autotest-export-reports-batch"
             value=""
@@ -11359,48 +11407,48 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </optgroup>
           </select>
         </div>
-        <div className="at-reportStats">
-          <div className="at-miniStat">
-            <span className="at-miniStatValue">{aggregate.totals.total}</span>
-            <span className="at-miniStatLabel">{t('auto.reports.total')}</span>
+        <div className="autotest-reportStats">
+          <div className="autotest-miniStat">
+            <span className="autotest-miniStatValue">{aggregate.totals.total}</span>
+            <span className="autotest-miniStatLabel">{t('auto.reports.total')}</span>
           </div>
-          <div className="at-miniStat">
-            <span className="at-miniStatValue">
+          <div className="autotest-miniStat">
+            <span className="autotest-miniStatValue">
               {aggregate.totals.rate === null ? '—' : `${Math.round(aggregate.totals.rate * 100)}%`}
             </span>
-            <span className="at-miniStatLabel">{t('auto.reports.passRate')}</span>
+            <span className="autotest-miniStatLabel">{t('auto.reports.passRate')}</span>
           </div>
-          <div className="at-miniStat">
-            <span className="at-miniStatValue">
+          <div className="autotest-miniStat">
+            <span className="autotest-miniStatValue">
               {aggregate.totals.avgMs === null ? '—' : formatMs(aggregate.totals.avgMs)}
             </span>
-            <span className="at-miniStatLabel">{t('auto.reports.avgDuration')}</span>
+            <span className="autotest-miniStatLabel">{t('auto.reports.avgDuration')}</span>
           </div>
-          <div className="at-miniStat">
-            <span className="at-miniStatValue">{aggregate.todayCount}</span>
-            <span className="at-miniStatLabel">{t('auto.reports.todayRuns')}</span>
+          <div className="autotest-miniStat">
+            <span className="autotest-miniStatValue">{aggregate.todayCount}</span>
+            <span className="autotest-miniStatLabel">{t('auto.reports.todayRuns')}</span>
           </div>
         </div>
-        <section className="at-panel at-chartPanel">
-          <div className="at-panelHead">
+        <section className="autotest-panel autotest-chartPanel">
+          <div className="autotest-panelHead">
             <div>
-              <h3 className="at-h3">{t('auto.reports.chartTitle')}</h3>
-              <p className="at-pageSub">{t('auto.reports.chartSub')}</p>
+              <h3 className="autotest-h3">{t('auto.reports.chartTitle')}</h3>
+              <p className="autotest-pageSub">{t('auto.reports.chartSub')}</p>
             </div>
-            <div className="at-chartLegend">
+            <div className="autotest-chartLegend">
               <span>
-                <i className="at-legendDot isPassed" /> {t('auto.reports.passed')}
+                <i className="autotest-legendDot isPassed" /> {t('auto.reports.passed')}
               </span>
               <span>
-                <i className="at-legendDot isFailed" /> {t('auto.reports.failed')}
+                <i className="autotest-legendDot isFailed" /> {t('auto.reports.failed')}
               </span>
             </div>
           </div>
           {aggregate.totals.total === 0 ? (
-            <div className="at-chartEmpty">{t('auto.reports.chartEmpty')}</div>
+            <div className="autotest-chartEmpty">{t('auto.reports.chartEmpty')}</div>
           ) : (
             <div
-              className="at-chart"
+              className="autotest-chart"
               role="img"
               aria-label={t('auto.reports.chartAria', { summary: summaryText })}
             >
@@ -11410,50 +11458,53 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 return (
                   <div
                     key={bucket.key}
-                    className="at-chartCol"
+                    className="autotest-chartCol"
                     aria-label={t('auto.reports.barAria', {
                       date: bucket.label,
                       total: bucket.total,
                       rate,
                     })}
                   >
-                    <div className="at-chartValue">
+                    <div className="autotest-chartValue">
                       {bucket.total > 0 ? `${bucket.total} · ${rate}%` : '—'}
                     </div>
-                    <div className="at-chartTrack">
+                    <div className="autotest-chartTrack">
                       {bucket.total > 0 && (
-                        <div className="at-chartBar" style={{ height: `${height}%` }}>
-                          <div className="at-chartBarPassed" style={{ height: `${Math.max(0, rate)}%` }} />
+                        <div className="autotest-chartBar" style={{ height: `${height}%` }}>
+                          <div
+                            className="autotest-chartBarPassed"
+                            style={{ height: `${Math.max(0, rate)}%` }}
+                          />
                         </div>
                       )}
                     </div>
-                    <div className="at-chartLabel">{bucket.label}</div>
+                    <div className="autotest-chartLabel">{bucket.label}</div>
                   </div>
                 );
               })}
             </div>
           )}
         </section>
-        <section className="at-panel at-casePanel at-casePanelWide">
-          <div className="at-panelHead">
+        <section className="autotest-panel autotest-casePanel autotest-casePanelWide">
+          <div className="autotest-panelHead">
             <div>
-              <h3 className="at-h3">{t('auto.reports.cases')}</h3>
-              <p className="at-pageSub">{t('auto.reports.openHint')}</p>
+              <h3 className="autotest-h3">{t('auto.reports.cases')}</h3>
+              <p className="autotest-pageSub">{t('auto.reports.openHint')}</p>
             </div>
-            <span className="at-count">{visibleCases.length}</span>
+            <span className="autotest-count">{visibleCases.length}</span>
           </div>
           {casesError && cases.length === 0 ? (
-            <div className="at-banner at-bannerWarn">
+            <div className="autotest-banner autotest-bannerWarn">
               [{casesError.code}] {errorSummary(t, casesError)}
             </div>
           ) : casesLoading && cases.length === 0 ? (
-            <p className="at-empty at-smallEmpty">{t('auto.reports.casesLoading')}</p>
+            <p className="autotest-empty autotest-smallEmpty">{t('auto.reports.casesLoading')}</p>
           ) : visibleCases.length === 0 ? (
-            <p className="at-empty at-smallEmpty">
+            <p className="autotest-empty autotest-smallEmpty">
               {cases.length === 0 ? t('auto.reports.casesEmpty') : t('auto.reports.noMatch')}
             </p>
           ) : (
-            <div className="at-caseList at-caseListWide">{visibleCases.map(renderCaseRow)}</div>
+            <div className="autotest-caseList autotest-caseListWide">{visibleCases.map(renderCaseRow)}</div>
           )}
         </section>
       </div>
@@ -11464,15 +11515,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const memoryItems = memoryData?.items ?? [];
     const hasQuery = memoryQuery.trim().length > 0;
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.memory.title')}</h2>
-            <p className="at-pageSub">{t('auto.memory.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.memory.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.memory.sub')}</p>
           </div>
-          <div className="at-inlineActions">
+          <div className="autotest-inlineActions">
             <select
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               aria-label={t('auto.export.batch')}
               data-testid="autotest-export-memories-batch"
               value=""
@@ -11490,7 +11541,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </select>
             <button
               type="button"
-              className="at-btn at-btnPrimary"
+              className="autotest-btn autotest-btnPrimary"
               onClick={() => openMemoryEditor()}
               disabled={
                 memoryTargetId.length === 0 ||
@@ -11503,15 +11554,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
           </div>
         </div>
-        <section className="at-panel at-memoryToolbar">
-          <div className="at-formGrid">
+        <section className="autotest-panel autotest-memoryToolbar">
+          <div className="autotest-formGrid">
             <div>
-              <label className="at-fieldLabel" htmlFor="autotest-memory-target">
+              <label className="autotest-fieldLabel" htmlFor="autotest-memory-target">
                 {t('auto.memory.target')}
               </label>
               <select
                 id="autotest-memory-target"
-                className="at-select"
+                className="autotest-select"
                 value={memoryTargetId}
                 onChange={(event: TextControlChange) => {
                   setMemoryTargetId(event.currentTarget.value);
@@ -11528,12 +11579,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </select>
             </div>
             <div>
-              <label className="at-fieldLabel" htmlFor="autotest-memory-channel">
+              <label className="autotest-fieldLabel" htmlFor="autotest-memory-channel">
                 {t('auto.memory.channel')}
               </label>
               <select
                 id="autotest-memory-channel"
-                className="at-select"
+                className="autotest-select"
                 value={memoryChannel}
                 onChange={(event: TextControlChange) => {
                   setMemoryChannel(event.currentTarget.value);
@@ -11548,6 +11599,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <option value="android:uiautomator2">{t('auto.memory.channelUiautomator2')}</option>
                 <option value="ios">{t('auto.memory.channelIos')}</option>
                 <option value="ios:appium">{t('auto.memory.channelAppium')}</option>
+                <option value="ios:iphone-control">{t('auto.memory.channelIphoneControl')}</option>
                 <option value="ios:uiautodev">{t('auto.memory.channelIosUiautodev')}</option>
                 <option value="harmony">{t('auto.memory.channelHarmony')}</option>
                 <option value="harmony:uiautodev">{t('auto.memory.channelHarmonyUiautodev')}</option>
@@ -11558,22 +11610,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </select>
             </div>
             <div>
-              <label className="at-fieldLabel" htmlFor="autotest-memory-search">
+              <label className="autotest-fieldLabel" htmlFor="autotest-memory-search">
                 {t('auto.memory.search')}
               </label>
               <input
                 id="autotest-memory-search"
                 type="search"
-                className="at-input"
+                className="autotest-input"
                 value={memoryQuery}
                 placeholder={t('auto.memory.searchAll')}
                 onChange={(event: TextControlChange) => setMemoryQuery(event.currentTarget.value)}
               />
             </div>
-            <div className="at-formActionCell">
+            <div className="autotest-formActionCell">
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={() => void loadMemories(memoryTargetId, memoryQuery, memoryChannel)}
                 disabled={memoryLoading || memoryTargetId.length === 0}
               >
@@ -11582,7 +11634,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </div>
           {memoryData !== null && (
-            <p className="at-hint">
+            <p className="autotest-hint">
               {memoryData.scope === 'all'
                 ? `${t('auto.memory.scopeAll')} · ${memoryData.total}`
                 : memoryData.current_context !== null
@@ -11595,13 +11647,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           )}
         </section>
         {memoryError !== null && (
-          <div className="at-banner at-bannerWarn" role="alert">
+          <div className="autotest-banner autotest-bannerWarn" role="alert">
             <span>
               [{memoryError.code}] {errorSummary(t, memoryError)}
             </span>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => void loadMemories(memoryTargetId, memoryQuery, memoryChannel)}
             >
               {t('auto.memory.refresh')}
@@ -11609,9 +11661,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </div>
         )}
         {memoryEditor !== null && (
-          <section className="at-panel at-memoryEditor">
-            <div className="at-panelHead">
-              <h3 className="at-h3">
+          <section className="autotest-panel autotest-memoryEditor">
+            <div className="autotest-panelHead">
+              <h3 className="autotest-h3">
                 {t(
                   memoryEditor.originalKey === null
                     ? 'auto.memory.formTitleNew'
@@ -11620,7 +11672,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </h3>
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={() => {
                   setMemoryEditor(null);
                   setMemoryFormError(null);
@@ -11631,20 +11683,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </button>
             </div>
             {memoryFormError !== null && (
-              <div className="at-banner at-bannerWarn" role="alert">
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
                 <span>
                   [{memoryFormError.code}] {errorSummary(t, memoryFormError)}
                 </span>
               </div>
             )}
-            <div className="at-formGrid">
+            <div className="autotest-formGrid">
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-memory-key">
+                <label className="autotest-fieldLabel" htmlFor="autotest-memory-key">
                   {t('auto.memory.key')}
                 </label>
                 <input
                   id="autotest-memory-key"
-                  className="at-input"
+                  className="autotest-input"
                   value={memoryEditor.memoryKey}
                   placeholder={t('auto.memory.keyHint')}
                   onChange={(event: TextControlChange) => {
@@ -11656,12 +11708,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-memory-role">
+                <label className="autotest-fieldLabel" htmlFor="autotest-memory-role">
                   {t('auto.memory.role')}
                 </label>
                 <input
                   id="autotest-memory-role"
-                  className="at-input"
+                  className="autotest-input"
                   value={memoryEditor.role}
                   onChange={(event: TextControlChange) => {
                     const value = event.currentTarget.value;
@@ -11672,12 +11724,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-memory-label">
+                <label className="autotest-fieldLabel" htmlFor="autotest-memory-label">
                   {t('auto.memory.label')}
                 </label>
                 <input
                   id="autotest-memory-label"
-                  className="at-input"
+                  className="autotest-input"
                   value={memoryEditor.label}
                   onChange={(event: TextControlChange) => {
                     const value = event.currentTarget.value;
@@ -11689,18 +11741,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             </div>
             {memoryEditor.contextLocked ? (
-              <p className="at-hint">
+              <p className="autotest-hint">
                 {t('auto.memory.contextLocked')} {memoryEditor.contextSummary}
               </p>
             ) : (
-              <div className="at-formGrid">
+              <div className="autotest-formGrid">
                 <div>
-                  <label className="at-fieldLabel" htmlFor="autotest-memory-app">
+                  <label className="autotest-fieldLabel" htmlFor="autotest-memory-app">
                     {t('auto.memory.app')}
                   </label>
                   <input
                     id="autotest-memory-app"
-                    className="at-input"
+                    className="autotest-input"
                     value={memoryEditor.app}
                     onChange={(event: TextControlChange) => {
                       const value = event.currentTarget.value;
@@ -11711,12 +11763,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   />
                 </div>
                 <div>
-                  <label className="at-fieldLabel" htmlFor="autotest-memory-page">
+                  <label className="autotest-fieldLabel" htmlFor="autotest-memory-page">
                     {t('auto.memory.page')}
                   </label>
                   <input
                     id="autotest-memory-page"
-                    className="at-input"
+                    className="autotest-input"
                     value={memoryEditor.page}
                     onChange={(event: TextControlChange) => {
                       const value = event.currentTarget.value;
@@ -11727,12 +11779,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   />
                 </div>
                 <div>
-                  <label className="at-fieldLabel" htmlFor="autotest-memory-frame">
+                  <label className="autotest-fieldLabel" htmlFor="autotest-memory-frame">
                     {t('auto.memory.framePath')}
                   </label>
                   <input
                     id="autotest-memory-frame"
-                    className="at-input"
+                    className="autotest-input"
                     value={memoryEditor.framePath}
                     onChange={(event: TextControlChange) => {
                       const value = event.currentTarget.value;
@@ -11744,11 +11796,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </div>
               </div>
             )}
-            <div className="at-panelHead at-candidateHead">
-              <h4 className="at-h4">{t('auto.memory.candidates')}</h4>
+            <div className="autotest-panelHead autotest-candidateHead">
+              <h4 className="autotest-h4">{t('auto.memory.candidates')}</h4>
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={() =>
                   setMemoryEditor((previous) =>
                     previous === null
@@ -11764,11 +11816,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 ＋ {t('auto.memory.addCandidate')}
               </button>
             </div>
-            <div className="at-candidateList">
+            <div className="autotest-candidateList">
               {memoryEditor.candidates.map((candidate, index) => (
-                <div className="at-candidateRow" key={index}>
+                <div className="autotest-candidateRow" key={index}>
                   <select
-                    className="at-select at-candidateType"
+                    className="autotest-select autotest-candidateType"
                     aria-label={t('auto.memory.candidateType')}
                     value={candidate.type}
                     onChange={(event: TextControlChange) => {
@@ -11792,7 +11844,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     <option value="role">role</option>
                   </select>
                   <input
-                    className="at-input"
+                    className="autotest-input"
                     aria-label={t('auto.memory.candidateValue')}
                     placeholder={t('auto.memory.candidateValue')}
                     value={candidate.value}
@@ -11812,7 +11864,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   />
                   {candidate.type === 'role' && (
                     <input
-                      className="at-input"
+                      className="autotest-input"
                       aria-label={t('auto.memory.candidateName')}
                       placeholder={t('auto.memory.candidateName')}
                       value={candidate.name}
@@ -11833,7 +11885,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   )}
                   <button
                     type="button"
-                    className="at-btnSmall at-btnDanger"
+                    className="autotest-btnSmall autotest-btnDanger"
                     onClick={() =>
                       setMemoryEditor((previous) =>
                         previous === null
@@ -11852,10 +11904,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </div>
               ))}
             </div>
-            <div className="at-inlineActions at-formActions">
+            <div className="autotest-inlineActions autotest-formActions">
               <button
                 type="button"
-                className="at-btn at-btnPrimary"
+                className="autotest-btn autotest-btnPrimary"
                 onClick={saveMemoryEditor}
                 disabled={
                   memorySaving ||
@@ -11868,21 +11920,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </section>
         )}
-        <section className="at-panel at-memoryPanel">
-          <div className="at-panelHead">
-            <h3 className="at-h3">{t('auto.memory.title')}</h3>
-            <span className="at-count">{memoryData?.total ?? 0}</span>
+        <section className="autotest-panel autotest-memoryPanel">
+          <div className="autotest-panelHead">
+            <h3 className="autotest-h3">{t('auto.memory.title')}</h3>
+            <span className="autotest-count">{memoryData?.total ?? 0}</span>
           </div>
           {memoryLoading && memoryItems.length === 0 ? (
-            <p className="at-empty at-smallEmpty">
-              <span className="at-spinner" aria-hidden="true" /> {t('auto.memory.loading')}
+            <p className="autotest-empty autotest-smallEmpty">
+              <span className="autotest-spinner" aria-hidden="true" /> {t('auto.memory.loading')}
             </p>
           ) : memoryItems.length === 0 ? (
-            <p className="at-empty at-smallEmpty">
+            <p className="autotest-empty autotest-smallEmpty">
               {hasQuery ? t('auto.memory.noMatch') : t('auto.memory.empty')}
             </p>
           ) : (
-            <div className="at-memoryList">
+            <div className="autotest-memoryList">
               {memoryItems.map((item) => {
                 const identity = memoryIdentity(item);
                 const confirming = memoryDeleteId === identity;
@@ -11890,26 +11942,28 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 return (
                   <article
                     key={identity}
-                    className="at-memoryItem"
+                    className="autotest-memoryItem"
                     data-memory-key={item.memory_key}
                     data-context-hash={item.context_hash}
                   >
-                    <div className="at-caseDefMain">
-                      <div className="at-caseDefTitleRow">
-                        <span className="at-caseName">{item.memory_key}</span>
-                        <span className="at-chip at-chipBlue">{item.role}</span>
-                        {item.label && <span className="at-chip">{item.label}</span>}
-                        {item.quarantined && <span className="at-chip">{t('auto.memory.quarantined')}</span>}
+                    <div className="autotest-caseDefMain">
+                      <div className="autotest-caseDefTitleRow">
+                        <span className="autotest-caseName">{item.memory_key}</span>
+                        <span className="autotest-chip autotest-chipBlue">{item.role}</span>
+                        {item.label && <span className="autotest-chip">{item.label}</span>}
+                        {item.quarantined && (
+                          <span className="autotest-chip">{t('auto.memory.quarantined')}</span>
+                        )}
                       </div>
-                      <span className="at-caseMeta">
+                      <span className="autotest-caseMeta">
                         {kindLabel(item.context.kind)} · {item.context.transport ?? '—'} ·{' '}
                         {item.context.terminal}
                       </span>
-                      <span className="at-caseMeta">
+                      <span className="autotest-caseMeta">
                         {item.context.app ?? '—'} · {item.context.page ?? '—'} ·{' '}
                         {item.context.frame_path.join('/')}
                       </span>
-                      <span className="at-caseMeta">
+                      <span className="autotest-caseMeta">
                         {item.candidates
                           .map((candidate) =>
                             candidate.locator.type === 'role'
@@ -11918,15 +11972,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           )
                           .join(' · ')}
                       </span>
-                      <span className="at-caseMeta">
+                      <span className="autotest-caseMeta">
                         {t('auto.memory.colStats')}: {item.hits} · {t('auto.memory.colMisses')}:{' '}
                         {item.misses ?? 0}
                       </span>
-                      <span className="at-caseMeta">
+                      <span className="autotest-caseMeta">
                         {t('auto.memory.colLastUsed')}: {formatDateTime(item.last_used_at)}
                       </span>
                       {(item.quarantined || (item.misses ?? 0) > 0) && (
-                        <span className="at-caseMeta" role="status">
+                        <span className="autotest-caseMeta" role="status">
                           {t('auto.memory.quarantineHint')}
                           {item.last_failure_at
                             ? ` · ${formatDateTime(item.last_failure_at)}${item.last_failure_reason ? ` (${item.last_failure_reason})` : ''}`
@@ -11934,11 +11988,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </span>
                       )}
                     </div>
-                    <div className="at-inlineActions at-caseDefActions">
+                    <div className="autotest-inlineActions autotest-caseDefActions">
                       {exportMenu('memories', (format) => exportMemories([item], format as ExportFormat))}
                       <button
                         type="button"
-                        className="at-btnSmall"
+                        className="autotest-btnSmall"
                         onClick={() => openMemoryEditor(item)}
                         disabled={memorySaving || memoryDeletingId !== null || memoryTargetId === '__all__'}
                         title={
@@ -11955,7 +12009,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         <>
                           <button
                             type="button"
-                            className="at-btnSmall at-btnDanger"
+                            className="autotest-btnSmall autotest-btnDanger"
                             onClick={() => deleteMemoryItem(item)}
                             disabled={deleting}
                           >
@@ -11963,7 +12017,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           </button>
                           <button
                             type="button"
-                            className="at-btnSmall"
+                            className="autotest-btnSmall"
                             onClick={() => setMemoryDeleteId(null)}
                             disabled={deleting}
                           >
@@ -11973,7 +12027,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       ) : (
                         <button
                           type="button"
-                          className="at-btnSmall at-btnDanger"
+                          className="autotest-btnSmall autotest-btnDanger"
                           onClick={() => setMemoryDeleteId(identity)}
                           disabled={memorySaving || memoryDeletingId !== null}
                         >
@@ -11993,16 +12047,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const renderSchedules = (): unknown => {
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.schedules.title')}</h2>
-            <p className="at-pageSub">{t('auto.schedules.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.schedules.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.schedules.sub')}</p>
           </div>
-          <div className="at-inlineActions">
+          <div className="autotest-inlineActions">
             <button
               type="button"
-              className="at-btn at-btnPrimary"
+              className="autotest-btn autotest-btnPrimary"
               data-testid="autotest-schedule-add"
               onClick={() => openScheduleEditor()}
               disabled={scheduleSaveId !== null || scheduleDeletingId !== null}
@@ -12011,7 +12065,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => void refreshSchedules(true)}
               disabled={schedulesLoading}
             >
@@ -12019,21 +12073,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
           </div>
         </div>
-        <div className="at-note">{t('auto.schedules.note')}</div>
+        <div className="autotest-note">{t('auto.schedules.note')}</div>
         {schedulesError !== null && (
-          <div className="at-banner at-bannerWarn" role="alert">
+          <div className="autotest-banner autotest-bannerWarn" role="alert">
             <span>
               [{schedulesError.code}] {errorSummary(t, schedulesError)}
             </span>
-            <button type="button" className="at-btnSmall" onClick={() => void refreshSchedules(true)}>
+            <button type="button" className="autotest-btnSmall" onClick={() => void refreshSchedules(true)}>
               {t('auto.retry')}
             </button>
           </div>
         )}
         {scheduleEditor !== null && (
-          <section className="at-panel at-scheduleEditor" data-testid="autotest-schedule-editor">
-            <div className="at-panelHead">
-              <h3 className="at-h3">
+          <section className="autotest-panel autotest-scheduleEditor" data-testid="autotest-schedule-editor">
+            <div className="autotest-panelHead">
+              <h3 className="autotest-h3">
                 {t(
                   scheduleEditor.scheduleId === null
                     ? 'auto.schedules.formTitleNew'
@@ -12042,7 +12096,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </h3>
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={() => {
                   setScheduleEditor(null);
                   setScheduleFormError(null);
@@ -12053,20 +12107,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </button>
             </div>
             {scheduleFormError !== null && (
-              <div className="at-banner at-bannerWarn" role="alert">
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
                 <span>
                   [{scheduleFormError.code}] {errorSummary(t, scheduleFormError)}
                 </span>
               </div>
             )}
-            <div className="at-formGrid at-scheduleFormGrid">
+            <div className="autotest-formGrid autotest-scheduleFormGrid">
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-name">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-name">
                   {t('auto.schedules.name')}
                 </label>
                 <input
                   id="autotest-schedule-name"
-                  className="at-input"
+                  className="autotest-input"
                   type="text"
                   maxLength={200}
                   value={scheduleEditor.name}
@@ -12079,12 +12133,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-frequency">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-frequency">
                   {t('auto.schedules.frequency')}
                 </label>
                 <select
                   id="autotest-schedule-frequency"
-                  className="at-select"
+                  className="autotest-select"
                   value={scheduleEditor.frequency}
                   onChange={(event: TextControlChange) => {
                     const value = event.currentTarget.value as ScheduleRuleView['frequency'];
@@ -12098,12 +12152,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </select>
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-hour">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-hour">
                   {t('auto.schedules.hour')}
                 </label>
                 <input
                   id="autotest-schedule-hour"
-                  className="at-input"
+                  className="autotest-input"
                   type="number"
                   min={0}
                   max={23}
@@ -12118,12 +12172,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-minute">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-minute">
                   {t('auto.schedules.minute')}
                 </label>
                 <input
                   id="autotest-schedule-minute"
-                  className="at-input"
+                  className="autotest-input"
                   type="number"
                   min={0}
                   max={59}
@@ -12138,12 +12192,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
               <div>
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-source">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-source">
                   {t('auto.schedules.caseSource')}
                 </label>
                 <select
                   id="autotest-schedule-source"
-                  className="at-select"
+                  className="autotest-select"
                   value={scheduleEditor.sourceValue}
                   onChange={(event: TextControlChange) => {
                     const value = event.currentTarget.value;
@@ -12169,13 +12223,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     )}
                 </select>
               </div>
-              <div className="at-scheduleDescriptionField">
-                <label className="at-fieldLabel" htmlFor="autotest-schedule-description">
+              <div className="autotest-scheduleDescriptionField">
+                <label className="autotest-fieldLabel" htmlFor="autotest-schedule-description">
                   {t('auto.schedules.description')}
                 </label>
                 <input
                   id="autotest-schedule-description"
-                  className="at-input"
+                  className="autotest-input"
                   type="text"
                   maxLength={500}
                   value={scheduleEditor.description}
@@ -12188,7 +12242,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
             </div>
-            <label className="at-checkRow">
+            <label className="autotest-checkRow">
               <input
                 type="checkbox"
                 checked={scheduleEditor.enabled}
@@ -12201,10 +12255,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               />
               {t('auto.schedules.enabledLabel')}
             </label>
-            <div className="at-inlineActions">
+            <div className="autotest-inlineActions">
               <button
                 type="button"
-                className="at-btn at-btnPrimary"
+                className="autotest-btn autotest-btnPrimary"
                 data-testid="autotest-schedule-save"
                 onClick={saveScheduleEditor}
                 disabled={
@@ -12219,7 +12273,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </button>
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={() => {
                   setScheduleEditor(null);
                   setScheduleFormError(null);
@@ -12232,15 +12286,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </section>
         )}
         {schedules.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
+          <div className="autotest-panel autotest-emptyPanel">
             {schedulesLoading ? (
-              <span className="at-spinner" aria-hidden="true" />
+              <span className="autotest-spinner" aria-hidden="true" />
             ) : (
-              <p className="at-emptyTitle">{t('auto.schedules.empty')}</p>
+              <p className="autotest-emptyTitle">{t('auto.schedules.empty')}</p>
             )}
           </div>
         ) : (
-          <div className="at-scheduleList">
+          <div className="autotest-scheduleList">
             {schedules.map((schedule) => {
               const definitionId =
                 schedule.source.type === 'definition' ? schedule.source.definition_id : null;
@@ -12259,44 +12313,44 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               return (
                 <article
                   key={schedule.schedule_id}
-                  className={`at-panel at-scheduleCard ${schedule.enabled ? 'isEnabled' : ''}`}
+                  className={`autotest-panel autotest-scheduleCard ${schedule.enabled ? 'isEnabled' : ''}`}
                   data-schedule-id={schedule.schedule_id}
                 >
-                  <div className="at-scheduleMain">
-                    <div className="at-scheduleTitleRow">
-                      <h3 className="at-h3">{schedule.name}</h3>
+                  <div className="autotest-scheduleMain">
+                    <div className="autotest-scheduleTitleRow">
+                      <h3 className="autotest-h3">{schedule.name}</h3>
                       <span
-                        className={`at-badge ${schedule.enabled ? 'at-status-passed' : 'at-status-offline'}`}
+                        className={`autotest-badge ${schedule.enabled ? 'autotest-status-passed' : 'autotest-status-offline'}`}
                       >
                         {t(schedule.enabled ? 'auto.schedules.enabled' : 'auto.schedules.disabled')}
                       </span>
-                      <span className="at-metaChip">
+                      <span className="autotest-metaChip">
                         {t('auto.schedules.ruleSummary', {
                           frequency: t(`auto.schedules.frequency.${schedule.rule.frequency}`),
                           time,
                         })}
                       </span>
                     </div>
-                    <p className="at-pageSub">{schedule.description}</p>
-                    <div className="at-scheduleMeta">
-                      <span className="at-muted">
+                    <p className="autotest-pageSub">{schedule.description}</p>
+                    <div className="autotest-scheduleMeta">
+                      <span className="autotest-muted">
                         {t('auto.schedules.next')}:{' '}
                         {schedule.next_run_at !== null ? formatDateTime(schedule.next_run_at) : '—'}
                       </span>
-                      <span className="at-muted">
+                      <span className="autotest-muted">
                         {t('auto.schedules.last')}:{' '}
                         {schedule.last_run_at !== null
                           ? formatDateTime(schedule.last_run_at)
                           : t('auto.schedules.never')}
                       </span>
                       {lastBadge !== null && (
-                        <span className={`at-badge ${lastBadge.className}`}>{lastBadge.label}</span>
+                        <span className={`autotest-badge ${lastBadge.className}`}>{lastBadge.label}</span>
                       )}
                     </div>
-                    <label className="at-scheduleSourceRow">
-                      <span className="at-fieldLabel">{t('auto.schedules.caseSource')}</span>
+                    <label className="autotest-scheduleSourceRow">
+                      <span className="autotest-fieldLabel">{t('auto.schedules.caseSource')}</span>
                       <select
-                        className="at-select at-scheduleSource"
+                        className="autotest-select autotest-scheduleSource"
                         aria-label={`${schedule.name} · ${t('auto.schedules.caseSource')}`}
                         value={sourceValue}
                         disabled={saving || scheduleBusyId !== null}
@@ -12332,10 +12386,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       </select>
                     </label>
                   </div>
-                  <div className="at-scheduleActions">
+                  <div className="autotest-scheduleActions">
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       data-testid="autotest-schedule-edit"
                       onClick={() => openScheduleEditor(schedule)}
                       disabled={
@@ -12348,7 +12402,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <>
                         <button
                           type="button"
-                          className="at-btnSmall at-btnDanger"
+                          className="autotest-btnSmall autotest-btnDanger"
                           data-testid="autotest-schedule-delete-confirm"
                           onClick={() => deleteScheduleItem(schedule)}
                           disabled={deleting || scheduleSaveId !== null}
@@ -12357,7 +12411,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </button>
                         <button
                           type="button"
-                          className="at-btnSmall"
+                          className="autotest-btnSmall"
                           onClick={() => setScheduleDeleteId(null)}
                           disabled={deleting}
                         >
@@ -12367,7 +12421,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     ) : (
                       <button
                         type="button"
-                        className="at-btnSmall at-btnDanger"
+                        className="autotest-btnSmall autotest-btnDanger"
                         data-testid="autotest-schedule-delete"
                         onClick={() => setScheduleDeleteId(schedule.schedule_id)}
                         disabled={
@@ -12382,15 +12436,15 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       role="switch"
                       aria-checked={schedule.enabled}
                       aria-label={`${schedule.name} · ${t(schedule.enabled ? 'auto.schedules.enabled' : 'auto.schedules.disabled')}`}
-                      className={`at-switch ${schedule.enabled ? 'isOn' : ''}`}
+                      className={`autotest-switch ${schedule.enabled ? 'isOn' : ''}`}
                       disabled={saving || scheduleBusyId !== null || !sourceExists}
                       onClick={() => toggleSchedule(schedule)}
                     >
-                      <span className="at-switchKnob" />
+                      <span className="autotest-switchKnob" />
                     </button>
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       onClick={() => runSchedule(schedule)}
                       disabled={
                         !schedule.enabled ||
@@ -12409,21 +12463,21 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             })}
           </div>
         )}
-        <p className="at-hint">{t('auto.schedules.footHint')}</p>
+        <p className="autotest-hint">{t('auto.schedules.footHint')}</p>
       </div>
     );
   };
 
   const renderCases = (): unknown => {
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.cases.title')}</h2>
-            <p className="at-pageSub">{t('auto.cases.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.cases.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.cases.sub')}</p>
           </div>
           <select
-            className="at-btnSmall"
+            className="autotest-btnSmall"
             aria-label={t('auto.export.batch')}
             data-testid="autotest-export-cases-batch"
             value=""
@@ -12442,17 +12496,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             <option value="share">{t('auto.export.share')}</option>
           </select>
         </div>
-        <section className="at-panel at-caseLibraryPanel">
-          <div className="at-panelHead">
+        <section className="autotest-panel autotest-caseLibraryPanel">
+          <div className="autotest-panelHead">
             <div>
-              <h3 className="at-h3">{t('auto.cases.library')}</h3>
-              <p className="at-pageSub">{t('auto.cases.librarySub')}</p>
+              <h3 className="autotest-h3">{t('auto.cases.library')}</h3>
+              <p className="autotest-pageSub">{t('auto.cases.librarySub')}</p>
             </div>
-            <div className="at-inlineActions">
-              <span className="at-count">{caseDefsTotal}</span>
+            <div className="autotest-inlineActions">
+              <span className="autotest-count">{caseDefsTotal}</span>
               <button
                 type="button"
-                className="at-btnSmall at-btnSmallPrimary"
+                className="autotest-btnSmall autotest-btnSmallPrimary"
                 onClick={openNewCaseEditor}
                 disabled={caseEditorLoading || phase !== 'ready'}
               >
@@ -12461,19 +12515,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           </div>
           {caseDefsError !== null && (
-            <div className="at-banner at-bannerWarn" role="alert">
+            <div className="autotest-banner autotest-bannerWarn" role="alert">
               <span>
                 [{caseDefsError.code}] {errorSummary(t, caseDefsError)}
               </span>
-              <button type="button" className="at-btnSmall" onClick={() => void loadCaseDefinitions()}>
+              <button type="button" className="autotest-btnSmall" onClick={() => void loadCaseDefinitions()}>
                 {t('auto.memory.refresh')}
               </button>
             </div>
           )}
           {caseEditor !== null && (
-            <div className="at-caseEditor" data-mode={caseEditor.definitionId === null ? 'create' : 'edit'}>
-              <div className="at-panelHead">
-                <h4 className="at-h4">
+            <div
+              className="autotest-caseEditor"
+              data-mode={caseEditor.definitionId === null ? 'create' : 'edit'}
+            >
+              <div className="autotest-panelHead">
+                <h4 className="autotest-h4">
                   {t(
                     caseEditor.definitionId === null ? 'auto.cases.formTitleNew' : 'auto.cases.formTitleEdit',
                   )}
@@ -12483,7 +12540,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </h4>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => {
                     setCaseEditor(null);
                     setCaseEditorError(null);
@@ -12494,18 +12551,18 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
               </div>
               {caseEditorError !== null && (
-                <div className="at-banner at-bannerWarn" role="alert">
+                <div className="autotest-banner autotest-bannerWarn" role="alert">
                   <span>
                     [{caseEditorError.code}] {errorSummary(t, caseEditorError)}
                   </span>
                 </div>
               )}
-              <label className="at-fieldLabel" htmlFor="autotest-case-dsl">
+              <label className="autotest-fieldLabel" htmlFor="autotest-case-dsl">
                 {t('auto.cases.dslLabel')}
               </label>
               <textarea
                 id="autotest-case-dsl"
-                className="at-textInput at-caseDslInput"
+                className="autotest-textInput autotest-caseDslInput"
                 rows={14}
                 spellCheck={false}
                 value={caseEditor.jsonText}
@@ -12516,10 +12573,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   );
                 }}
               />
-              <div className="at-inlineActions at-formActions">
+              <div className="autotest-inlineActions autotest-formActions">
                 <button
                   type="button"
-                  className="at-btn at-btnPrimary"
+                  className="autotest-btn autotest-btnPrimary"
                   onClick={saveCaseEditor}
                   disabled={caseSaving || caseEditor.jsonText.trim().length === 0}
                 >
@@ -12529,38 +12586,42 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           )}
           {caseDefsLoading && caseDefs.length === 0 ? (
-            <p className="at-empty at-smallEmpty">
-              <span className="at-spinner" aria-hidden="true" /> {t('auto.cases.libraryLoading')}
+            <p className="autotest-empty autotest-smallEmpty">
+              <span className="autotest-spinner" aria-hidden="true" /> {t('auto.cases.libraryLoading')}
             </p>
           ) : caseDefs.length === 0 ? (
-            <p className="at-empty at-smallEmpty">{t('auto.cases.emptyLibrary')}</p>
+            <p className="autotest-empty autotest-smallEmpty">{t('auto.cases.emptyLibrary')}</p>
           ) : (
-            <div className="at-caseDefList">
+            <div className="autotest-caseDefList">
               {caseDefs.map((definition) => (
                 <article
                   key={definition.definition_id}
-                  className="at-caseDefItem"
+                  className="autotest-caseDefItem"
                   data-definition-id={definition.definition_id}
                 >
-                  <div className="at-caseDefMain">
-                    <div className="at-caseDefTitleRow">
-                      <span className="at-caseName">{definition.name}</span>
-                      <span className="at-chip">
+                  <div className="autotest-caseDefMain">
+                    <div className="autotest-caseDefTitleRow">
+                      <span className="autotest-caseName">{definition.name}</span>
+                      <span className="autotest-chip">
                         {t('auto.cases.stepCount', { n: definition.step_count })}
                       </span>
-                      <span className="at-chip">{t('auto.cases.revision', { n: definition.revision })}</span>
+                      <span className="autotest-chip">
+                        {t('auto.cases.revision', { n: definition.revision })}
+                      </span>
                     </div>
-                    <span className="at-caseMeta">
+                    <span className="autotest-caseMeta">
                       {t('auto.cases.target')}: {definition.target} ·{' '}
                       {t('auto.cases.updatedAt', { time: formatDateTime(definition.updated_at) })}
                     </span>
-                    {definition.description && <span className="at-caseMeta">{definition.description}</span>}
+                    {definition.description && (
+                      <span className="autotest-caseMeta">{definition.description}</span>
+                    )}
                   </div>
-                  <div className="at-inlineActions at-caseDefActions">
+                  <div className="autotest-inlineActions autotest-caseDefActions">
                     {exportMenu('cases', (format) => void exportCaseDefinitions([definition], format))}
                     <button
                       type="button"
-                      className="at-btnSmall at-btnSmallPrimary"
+                      className="autotest-btnSmall autotest-btnSmallPrimary"
                       aria-label={`${t('auto.cases.run')} ${definition.name}`}
                       onClick={() => {
                         const ids =
@@ -12584,7 +12645,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </button>
                     <button
                       type="button"
-                      className="at-btnSmall"
+                      className="autotest-btnSmall"
                       onClick={() => editCaseDefinition(definition)}
                       disabled={caseEditorLoading || caseSaving || caseDeletingId !== null}
                     >
@@ -12594,7 +12655,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                       <>
                         <button
                           type="button"
-                          className="at-btnSmall at-btnDanger"
+                          className="autotest-btnSmall autotest-btnDanger"
                           onClick={() => deleteCaseDefinitionItem(definition)}
                           disabled={caseDeletingId !== null}
                         >
@@ -12602,7 +12663,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         </button>
                         <button
                           type="button"
-                          className="at-btnSmall"
+                          className="autotest-btnSmall"
                           onClick={() => setCaseDeleteId(null)}
                           disabled={caseDeletingId !== null}
                         >
@@ -12612,7 +12673,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     ) : (
                       <button
                         type="button"
-                        className="at-btnSmall at-btnDanger"
+                        className="autotest-btnSmall autotest-btnDanger"
                         onClick={() => setCaseDeleteId(definition.definition_id)}
                         disabled={caseEditorLoading || caseSaving || caseDeletingId !== null}
                       >
@@ -12625,7 +12686,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </div>
           )}
         </section>
-        <div className="at-templateGrid">
+        <div className="autotest-templateGrid">
           {[
             {
               id: 'smoke' as const,
@@ -12649,24 +12710,26 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               ? webReady.length === 0 || runBusy || webTemplateBusy !== null
               : readyTargets.length === 0 || runBusy;
             return (
-              <div key={template.id} className="at-templateCard at-panel">
+              <div key={template.id} className="autotest-templateCard autotest-panel">
                 <div>
-                  <div className="at-templateTitleRow">
-                    <h3 className="at-h3">{template.name}</h3>
-                    <span className="at-chip at-chipBlue">{template.tag}</span>
+                  <div className="autotest-templateTitleRow">
+                    <h3 className="autotest-h3">{template.name}</h3>
+                    <span className="autotest-chip autotest-chipBlue">{template.tag}</span>
                   </div>
-                  <p className="at-pageSub">{template.desc}</p>
+                  <p className="autotest-pageSub">{template.desc}</p>
                   {template.web && (
-                    <p className="at-pageSub at-templateHint">{t('auto.cases.webTemplatePlayground')}</p>
+                    <p className="autotest-pageSub autotest-templateHint">
+                      {t('auto.cases.webTemplatePlayground')}
+                    </p>
                   )}
                 </div>
-                <div className="at-inlineActions">
+                <div className="autotest-inlineActions">
                   {!template.web &&
                     exportMenu('cases', (format) => void exportCaseDefinitions([], format, true))}
                   {template.web ? (
                     <button
                       type="button"
-                      className="at-btn at-btnPrimary"
+                      className="autotest-btn autotest-btnPrimary"
                       onClick={() => runBuiltinWebTemplate(template.id as BuiltinWebTemplateId)}
                       disabled={disabled}
                     >
@@ -12677,7 +12740,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   ) : (
                     <button
                       type="button"
-                      className="at-btn at-btnPrimary"
+                      className="autotest-btn autotest-btnPrimary"
                       onClick={() => {
                         const ids =
                           selectedReadyTargets.length > 0
@@ -12695,38 +12758,38 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             );
           })}
         </div>
-        <div className="at-panelHead">
+        <div className="autotest-panelHead">
           <div>
-            <h3 className="at-h3">{t('auto.cases.recent')}</h3>
-            <p className="at-pageSub">{t('auto.cases.recentSub')}</p>
+            <h3 className="autotest-h3">{t('auto.cases.recent')}</h3>
+            <p className="autotest-pageSub">{t('auto.cases.recentSub')}</p>
           </div>
-          <span className="at-count">{visibleCases.length}</span>
+          <span className="autotest-count">{visibleCases.length}</span>
         </div>
         {visibleCases.length === 0 ? (
-          <div className="at-panel at-emptyPanel">
-            <p className="at-emptyTitle">{t('auto.cases.empty')}</p>
+          <div className="autotest-panel autotest-emptyPanel">
+            <p className="autotest-emptyTitle">{t('auto.cases.empty')}</p>
           </div>
         ) : (
-          <div className="at-caseList at-caseListWide">
+          <div className="autotest-caseList autotest-caseListWide">
             {visibleCases.map((item) => (
               <button
                 key={item.case_id}
                 type="button"
-                className="at-caseItem"
+                className="autotest-caseItem"
                 onClick={() => openEvidence(item.case_id)}
               >
-                <span className={`at-caseDot at-caseDot-${item.status}`} aria-hidden="true" />
-                <span className="at-caseMain">
-                  <span className="at-caseName">{item.case_name_safe || item.case_id}</span>
-                  <span className="at-caseMeta">
+                <span className={`autotest-caseDot autotest-caseDot-${item.status}`} aria-hidden="true" />
+                <span className="autotest-caseMain">
+                  <span className="autotest-caseName">{item.case_name_safe || item.case_id}</span>
+                  <span className="autotest-caseMeta">
                     {formatDateTime(toEpochMs(item.started_at) ?? item.started_at)}
                     {durationOfCase(item) !== null ? ` · ${formatMs(durationOfCase(item))}` : ''}
                   </span>
                 </span>
-                <span className={`at-caseBadge at-caseBadge-${item.status}`}>
+                <span className={`autotest-caseBadge autotest-caseBadge-${item.status}`}>
                   {t(caseStatusKey(item.status))}
                 </span>
-                <span className="at-muted at-small">{t('auto.cases.openReport')} →</span>
+                <span className="autotest-muted autotest-small">{t('auto.cases.openReport')} →</span>
               </button>
             ))}
           </div>
@@ -12739,42 +12802,44 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const enabledSchedules = schedules.filter((schedule) => schedule.enabled).length;
     const selectedProviderOption = modelSettings?.providers.find((item) => item.id === modelProvider);
     return (
-      <div className="at-page">
-        <div className="at-pageHead">
+      <div className="autotest-page">
+        <div className="autotest-pageHead">
           <div>
-            <h2 className="at-h2">{t('auto.env.title')}</h2>
-            <p className="at-pageSub">{t('auto.env.sub')}</p>
+            <h2 className="autotest-h2">{t('auto.env.title')}</h2>
+            <p className="autotest-pageSub">{t('auto.env.sub')}</p>
           </div>
           <button
             type="button"
-            className="at-btnSmall"
+            className="autotest-btnSmall"
             onClick={() => void connectNow()}
             disabled={phase === 'connecting'}
           >
             {phase === 'connecting' ? t('auto.connectingState') : t('auto.reconnect')}
           </button>
         </div>
-        <div className="at-settingsGrid">
-          <div className="at-settingsGroup at-groupReadonly">
-            <h3 className="at-h3">{t('auto.env.readonlyGroup')}</h3>
-            <p className="at-pageSub">{t('auto.env.readonlyHint')}</p>
+        <div className="autotest-settingsGrid">
+          <div className="autotest-settingsGroup autotest-groupReadonly">
+            <h3 className="autotest-h3">{t('auto.env.readonlyGroup')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.readonlyHint')}</p>
           </div>
-          <section className="at-panel at-settingsCard at-envReadonly">
-            <h3 className="at-h3">{t('auto.env.connection')}</h3>
-            <div className="at-envStatusRow">
-              <span className={`at-badge ${phase === 'ready' ? 'at-status-ready' : 'at-status-offline'}`}>
-                <span className="at-statusDot" aria-hidden="true" />
+          <section className="autotest-panel autotest-settingsCard autotest-envReadonly">
+            <h3 className="autotest-h3">{t('auto.env.connection')}</h3>
+            <div className="autotest-envStatusRow">
+              <span
+                className={`autotest-badge ${phase === 'ready' ? 'autotest-status-ready' : 'autotest-status-offline'}`}
+              >
+                <span className="autotest-statusDot" aria-hidden="true" />
                 {phase === 'ready'
                   ? t('auto.ready')
                   : phase === 'connecting'
                     ? t('auto.connectingState')
                     : t('auto.connectionError')}
               </span>
-              <span className="at-muted">
+              <span className="autotest-muted">
                 {t('auto.env.runtime')}: {connConfig ? t('auto.env.local') : '—'}
               </span>
             </div>
-            <dl className="at-infoList">
+            <dl className="autotest-infoList">
               <div>
                 <dt>{t('auto.env.runtime')}</dt>
                 <dd>{connConfig ? t('auto.env.local') : '—'}</dd>
@@ -12793,19 +12858,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             </dl>
           </section>
-          <div className="at-settingsGroup at-groupEditable">
-            <h3 className="at-h3">{t('auto.env.editableGroup')}</h3>
-            <p className="at-pageSub">{t('auto.env.editableHint')}</p>
+          <div className="autotest-settingsGroup autotest-groupEditable">
+            <h3 className="autotest-h3">{t('auto.env.editableGroup')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.editableHint')}</p>
           </div>
-          <section className="at-panel at-settingsCard at-envEditable">
-            <h3 className="at-h3">{t('auto.env.concurrency')}</h3>
-            <p className="at-pageSub">{t('auto.env.concurrencyHint')}</p>
-            <div className="at-segmentControl" role="group" aria-label={t('auto.env.concurrency')}>
+          <section className="autotest-panel autotest-settingsCard autotest-envEditable">
+            <h3 className="autotest-h3">{t('auto.env.concurrency')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.concurrencyHint')}</p>
+            <div className="autotest-segmentControl" role="group" aria-label={t('auto.env.concurrency')}>
               {[1, 2, 4, 8].map((value) => (
                 <button
                   key={value}
                   type="button"
-                  className={`at-segment ${concurrency === value ? 'isActive' : ''}`}
+                  className={`autotest-segment ${concurrency === value ? 'isActive' : ''}`}
                   aria-pressed={concurrency === value}
                   onClick={() => changeConcurrency(value)}
                   disabled={configBusy}
@@ -12815,24 +12880,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               ))}
             </div>
             {taskConfig !== null && (
-              <p className="at-muted">
+              <p className="autotest-muted">
                 {t('auto.env.queueState', {
                   running: taskConfig.running_items,
                   queued: taskConfig.queued_items,
                 })}
               </p>
             )}
-            <p className="at-muted">
+            <p className="autotest-muted">
               {t('auto.env.cluster')}: {t('auto.env.clusterValue')}
             </p>
           </section>
-          <section className="at-panel at-settingsCard at-envEditable">
-            <h3 className="at-h3">{t('auto.density.label')}</h3>
-            <p className="at-pageSub">
+          <section className="autotest-panel autotest-settingsCard autotest-envEditable">
+            <h3 className="autotest-h3">{t('auto.density.label')}</h3>
+            <p className="autotest-pageSub">
               {t('auto.density.label')} · {t(`auto.density.${interfaceDensity}`)}
             </p>
             <div
-              className="at-segmentControl"
+              className="autotest-segmentControl"
               role="group"
               aria-label={t('auto.density.label')}
               data-testid="autotest-density-settings"
@@ -12841,7 +12906,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 <button
                   key={value}
                   type="button"
-                  className={`at-segment ${interfaceDensity === value ? 'isActive' : ''}`}
+                  className={`autotest-segment ${interfaceDensity === value ? 'isActive' : ''}`}
                   aria-pressed={interfaceDensity === value}
                   onClick={() => setInterfaceDensity(value)}
                 >
@@ -12850,9 +12915,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               ))}
             </div>
           </section>
-          <section className="at-panel at-settingsCard at-envReadonly">
-            <h3 className="at-h3">{t('auto.env.preview')}</h3>
-            <dl className="at-infoList">
+          <section className="autotest-panel autotest-settingsCard autotest-envReadonly">
+            <h3 className="autotest-h3">{t('auto.env.preview')}</h3>
+            <dl className="autotest-infoList">
               <div>
                 <dt>{t('auto.env.previewFps')}</dt>
                 <dd>{connConfig ? `${connConfig.thumbnail_fps} fps` : '—'}</dd>
@@ -12882,26 +12947,26 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </dl>
           </section>
           <section
-            className="at-panel at-settingsCard at-safetyCard at-envEditable"
+            className="autotest-panel autotest-settingsCard autotest-safetyCard autotest-envEditable"
             data-testid="autotest-safety-policy"
           >
-            <div className="at-panelHead">
+            <div className="autotest-panelHead">
               <div>
-                <h3 className="at-h3">{t('auto.safety.title')}</h3>
-                <p className="at-pageSub">{t('auto.safety.sub')}</p>
+                <h3 className="autotest-h3">{t('auto.safety.title')}</h3>
+                <p className="autotest-pageSub">{t('auto.safety.sub')}</p>
               </div>
-              <span className={`at-chip ${safetyPolicy?.customized ? 'at-chipBlue' : ''}`}>
+              <span className={`autotest-chip ${safetyPolicy?.customized ? 'autotest-chipBlue' : ''}`}>
                 {t(safetyPolicy?.customized ? 'auto.safety.customized' : 'auto.safety.default')}
               </span>
             </div>
             {safetyError !== null && (
-              <div className="at-banner at-bannerWarn" role="alert">
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
                 <span>
                   [{safetyError.code}] {errorSummary(t, safetyError)}
                 </span>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => void loadSafetyPolicy()}
                   disabled={safetyLoading}
                 >
@@ -12910,14 +12975,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {safetyLoading && safetyPolicy === null ? (
-              <p className="at-empty at-smallEmpty">
-                <span className="at-spinner" aria-hidden="true" /> {t('auto.safety.loading')}
+              <p className="autotest-empty autotest-smallEmpty">
+                <span className="autotest-spinner" aria-hidden="true" /> {t('auto.safety.loading')}
               </p>
             ) : safetyPolicy === null ? (
-              <p className="at-warnText">{t('auto.safety.loadFailed')}</p>
+              <p className="autotest-warnText">{t('auto.safety.loadFailed')}</p>
             ) : (
               <>
-                <label className="at-checkRow">
+                <label className="autotest-checkRow">
                   <input
                     type="checkbox"
                     data-testid="autotest-safety-system-keys"
@@ -12929,26 +12994,28 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   />
                   <span>{t('auto.safety.systemKeys')}</span>
                 </label>
-                <p className="at-hint">{t('auto.safety.systemKeysHint')}</p>
-                <div className="at-policyTerminals">
+                <p className="autotest-hint">{t('auto.safety.systemKeysHint')}</p>
+                <div className="autotest-policyTerminals">
                   {SAFETY_TERMINALS.map((terminal) => (
-                    <section className="at-policyTerminal" data-terminal={terminal} key={terminal}>
-                      <h4 className="at-h4">{t(`auto.safety.terminal.${terminal}`)}</h4>
-                      <p className="at-hint">{t(`auto.safety.terminal.${terminal}Hint`)}</p>
-                      <div className="at-policyLists">
+                    <section className="autotest-policyTerminal" data-terminal={terminal} key={terminal}>
+                      <h4 className="autotest-h4">{t(`auto.safety.terminal.${terminal}`)}</h4>
+                      <p className="autotest-hint">{t(`auto.safety.terminal.${terminal}Hint`)}</p>
+                      <div className="autotest-policyLists">
                         {(['whitelist', 'blacklist'] as const).map((kind) => (
-                          <div className={`at-policyList at-policyList-${kind}`} key={kind}>
-                            <div className="at-policyListHead">
-                              <span className="at-fieldLabel">{t(`auto.safety.${kind}`)}</span>
-                              <span className="at-count">{safetyTerminals[terminal][kind].length}</span>
+                          <div className={`autotest-policyList autotest-policyList-${kind}`} key={kind}>
+                            <div className="autotest-policyListHead">
+                              <span className="autotest-fieldLabel">{t(`auto.safety.${kind}`)}</span>
+                              <span className="autotest-count">{safetyTerminals[terminal][kind].length}</span>
                             </div>
-                            <div className="at-policyChips">
+                            <div className="autotest-policyChips">
                               {safetyTerminals[terminal][kind].length === 0 ? (
-                                <span className="at-muted at-small">{t('auto.safety.empty')}</span>
+                                <span className="autotest-muted autotest-small">
+                                  {t('auto.safety.empty')}
+                                </span>
                               ) : (
                                 safetyTerminals[terminal][kind].map((value) => (
                                   <span
-                                    className="at-policyChip"
+                                    className="autotest-policyChip"
                                     key={`${terminal}-${kind}-${value}`}
                                     data-policy-kind={kind}
                                     data-policy-value={value}
@@ -12966,10 +13033,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                                 ))
                               )}
                             </div>
-                            <div className="at-policyAdd">
+                            <div className="autotest-policyAdd">
                               <input
                                 id={`autotest-safety-${terminal}-${kind}`}
-                                className="at-input"
+                                className="autotest-input"
                                 type="text"
                                 value={safetyInputs[terminal][kind]}
                                 placeholder={t('auto.safety.addPlaceholder')}
@@ -12990,7 +13057,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                               />
                               <button
                                 type="button"
-                                className="at-btnSmall"
+                                className="autotest-btnSmall"
                                 data-testid={`autotest-safety-add-${terminal}-${kind}`}
                                 disabled={safetySaving || safetyInputs[terminal][kind].trim().length === 0}
                                 onClick={() => addSafetyEntries(terminal, kind)}
@@ -13004,11 +13071,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </section>
                   ))}
                 </div>
-                <p className="at-hint">{t('auto.safety.blacklistWins')}</p>
-                <div className="at-inlineActions">
+                <p className="autotest-hint">{t('auto.safety.blacklistWins')}</p>
+                <div className="autotest-inlineActions">
                   <button
                     type="button"
-                    className="at-btn at-btnPrimary"
+                    className="autotest-btn autotest-btnPrimary"
                     data-testid="autotest-safety-save"
                     onClick={saveSafetyPolicy}
                     disabled={safetySaving || safetyPolicy === null}
@@ -13017,7 +13084,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                   <button
                     type="button"
-                    className="at-btnSmall"
+                    className="autotest-btnSmall"
                     data-testid="autotest-safety-reset"
                     onClick={resetSafetyPolicy}
                     disabled={safetySaving || safetyPolicy === null || !safetyPolicy.customized}
@@ -13028,17 +13095,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </>
             )}
           </section>
-          <section className="at-panel at-settingsCard at-modelCard at-envEditable">
-            <h3 className="at-h3">{t('auto.env.localModel')}</h3>
-            <p className="at-pageSub">{t('auto.env.localModelHint')}</p>
+          <section className="autotest-panel autotest-settingsCard autotest-modelCard autotest-envEditable">
+            <h3 className="autotest-h3">{t('auto.env.localModel')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.localModelHint')}</p>
             {modelError !== null && (
-              <div className="at-banner at-bannerWarn" role="alert">
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
                 <span>
                   [{modelError.code}] {errorSummary(t, modelError)}
                 </span>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => void loadModelSettings()}
                   disabled={modelLoading}
                 >
@@ -13047,24 +13114,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {modelLoading && modelSettings === null ? (
-              <p className="at-empty at-smallEmpty">
-                <span className="at-spinner" aria-hidden="true" /> {t('auto.env.modelLoading')}
+              <p className="autotest-empty autotest-smallEmpty">
+                <span className="autotest-spinner" aria-hidden="true" /> {t('auto.env.modelLoading')}
               </p>
             ) : modelSettings === null ? (
-              <p className="at-warnText">{t('auto.env.modelUnavailable')}</p>
+              <p className="autotest-warnText">{t('auto.env.modelUnavailable')}</p>
             ) : !modelSettings.available ? (
-              <p className="at-warnText">{t('auto.env.modelUnavailable')}</p>
+              <p className="autotest-warnText">{t('auto.env.modelUnavailable')}</p>
             ) : (
-              <div className="at-modelForm">
-                <span className={`at-chip ${modelSettings.stored ? 'at-chipBlue' : ''}`}>
+              <div className="autotest-modelForm">
+                <span className={`autotest-chip ${modelSettings.stored ? 'autotest-chipBlue' : ''}`}>
                   {modelSettings.stored ? t('auto.env.modelStored') : t('auto.env.modelAuto')}
                 </span>
-                <label className="at-fieldLabel" htmlFor="autotest-model-provider">
+                <label className="autotest-fieldLabel" htmlFor="autotest-model-provider">
                   {t('auto.env.modelProvider')}
                 </label>
                 <select
                   id="autotest-model-provider"
-                  className="at-select"
+                  className="autotest-select"
                   value={modelProvider}
                   disabled={modelSaving}
                   onChange={(event: TextControlChange) => {
@@ -13081,12 +13148,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </option>
                   ))}
                 </select>
-                <label className="at-fieldLabel" htmlFor="autotest-model-text">
+                <label className="autotest-fieldLabel" htmlFor="autotest-model-text">
                   {t('auto.env.textModel')}
                 </label>
                 <select
                   id="autotest-model-text"
-                  className="at-select"
+                  className="autotest-select"
                   value={modelId}
                   disabled={modelSaving || selectedProviderOption === undefined}
                   onChange={(event: TextControlChange) => setModelId(event.currentTarget.value)}
@@ -13097,11 +13164,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     </option>
                   ))}
                 </select>
-                <p className="at-hint">{t('auto.env.modelVisionNote')}</p>
-                <div className="at-inlineActions">
+                <p className="autotest-hint">{t('auto.env.modelVisionNote')}</p>
+                <div className="autotest-inlineActions">
                   <button
                     type="button"
-                    className="at-btn at-btnPrimary"
+                    className="autotest-btn autotest-btnPrimary"
                     onClick={saveLocalModelSettings}
                     disabled={modelSaving || modelProvider.length === 0 || modelId.length === 0}
                   >
@@ -13112,19 +13179,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             )}
           </section>
           <section
-            className="at-panel at-settingsCard at-envEditable"
+            className="autotest-panel autotest-settingsCard autotest-envEditable"
             data-testid="autotest-endpoint-settings"
           >
-            <h3 className="at-h3">{t('auto.env.endpoints')}</h3>
-            <p className="at-pageSub">{t('auto.env.endpointsHint')}</p>
+            <h3 className="autotest-h3">{t('auto.env.endpoints')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.endpointsHint')}</p>
             {endpointError !== null && (
-              <div className="at-banner at-bannerWarn" role="alert">
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
                 <span>
                   [{endpointError.code}] {errorSummary(t, endpointError)}
                 </span>
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => void loadEndpointSettings()}
                   disabled={endpointLoading}
                 >
@@ -13133,14 +13200,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
             {endpointLoading && endpointSettings === null ? (
-              <p className="at-empty at-smallEmpty">
-                <span className="at-spinner" aria-hidden="true" /> {t('auto.env.endpointLoading')}
+              <p className="autotest-empty autotest-smallEmpty">
+                <span className="autotest-spinner" aria-hidden="true" /> {t('auto.env.endpointLoading')}
               </p>
             ) : endpointSettings === null ? (
-              <div className="at-inlineActions">
+              <div className="autotest-inlineActions">
                 <button
                   type="button"
-                  className="at-btnSmall"
+                  className="autotest-btnSmall"
                   onClick={() => void loadEndpointSettings()}
                   disabled={endpointLoading}
                 >
@@ -13148,13 +13215,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 </button>
               </div>
             ) : (
-              <div className="at-modelForm">
-                <label className="at-fieldLabel" htmlFor="autotest-uiautodev-endpoint">
+              <div className="autotest-modelForm">
+                <label className="autotest-fieldLabel" htmlFor="autotest-uiautodev-endpoint">
                   {t('auto.env.uiautodevEndpoint')}
                 </label>
                 <input
                   id="autotest-uiautodev-endpoint"
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="url"
                   value={endpointForm.uiautodev_endpoint}
                   disabled={endpointSaving}
@@ -13163,12 +13230,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     setEndpointForm((current) => ({ ...current, uiautodev_endpoint: value }));
                   }}
                 />
-                <label className="at-fieldLabel" htmlFor="autotest-appium-url">
+                <label className="autotest-fieldLabel" htmlFor="autotest-appium-url">
                   {t('auto.env.appiumUrl')}
                 </label>
                 <input
                   id="autotest-appium-url"
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="url"
                   value={endpointForm.appium_url}
                   disabled={endpointSaving}
@@ -13177,12 +13244,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     setEndpointForm((current) => ({ ...current, appium_url: value }));
                   }}
                 />
-                <label className="at-fieldLabel" htmlFor="autotest-wda-url">
+                <label className="autotest-fieldLabel" htmlFor="autotest-wda-url">
                   {t('auto.env.wdaUrl')}
                 </label>
                 <input
                   id="autotest-wda-url"
-                  className="at-textInput"
+                  className="autotest-textInput"
                   type="url"
                   value={endpointForm.wda_url}
                   disabled={endpointSaving}
@@ -13191,10 +13258,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     setEndpointForm((current) => ({ ...current, wda_url: value }));
                   }}
                 />
-                <div className="at-inlineActions">
+                <div className="autotest-inlineActions">
                   <button
                     type="button"
-                    className="at-btn at-btnPrimary"
+                    className="autotest-btn autotest-btnPrimary"
                     data-testid="autotest-endpoint-save"
                     onClick={saveEndpointSettings}
                     disabled={
@@ -13210,13 +13277,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </div>
             )}
           </section>
-          <section className="at-panel at-settingsCard at-settingsAbout at-envReadonly">
-            <h3 className="at-h3">{t('auto.env.about')}</h3>
-            <p className="at-pageSub">{t('auto.env.aboutText')}</p>
-            <div className="at-envChips">
-              <span className="at-envChip">{t('auto.envLocal')}</span>
-              <span className="at-envChip">{t('auto.envConcurrency', { n: concurrency })}</span>
-              <span className="at-envChip">{t('auto.envCluster')}</span>
+          <section className="autotest-panel autotest-settingsCard autotest-settingsAbout autotest-envReadonly">
+            <h3 className="autotest-h3">{t('auto.env.about')}</h3>
+            <p className="autotest-pageSub">{t('auto.env.aboutText')}</p>
+            <div className="autotest-envChips">
+              <span className="autotest-envChip">{t('auto.envLocal')}</span>
+              <span className="autotest-envChip">{t('auto.envConcurrency', { n: concurrency })}</span>
+              <span className="autotest-envChip">{t('auto.envCluster')}</span>
             </div>
           </section>
         </div>
@@ -13225,41 +13292,41 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const renderDocs = (): unknown => (
-    <div className="at-page" data-testid="autotest-docs">
-      <div className="at-pageHead">
+    <div className="autotest-page" data-testid="autotest-docs">
+      <div className="autotest-pageHead">
         <div>
-          <h2 className="at-h2">{t('auto.docs.title')}</h2>
-          <p className="at-pageSub">{t('auto.docs.sub')}</p>
+          <h2 className="autotest-h2">{t('auto.docs.title')}</h2>
+          <p className="autotest-pageSub">{t('auto.docs.sub')}</p>
         </div>
       </div>
-      <div className="at-settingsGrid">
-        <section className="at-panel at-settingsCard">
-          <h3 className="at-h3">{t('auto.docs.introTitle')}</h3>
-          <p className="at-pageSub">{t('auto.docs.intro')}</p>
-          <h4 className="at-h4">{t('auto.docs.capabilitiesTitle')}</h4>
-          <ul className="at-hint">
+      <div className="autotest-settingsGrid">
+        <section className="autotest-panel autotest-settingsCard">
+          <h3 className="autotest-h3">{t('auto.docs.introTitle')}</h3>
+          <p className="autotest-pageSub">{t('auto.docs.intro')}</p>
+          <h4 className="autotest-h4">{t('auto.docs.capabilitiesTitle')}</h4>
+          <ul className="autotest-hint">
             <li>{t('auto.docs.cap1')}</li>
             <li>{t('auto.docs.cap2')}</li>
             <li>{t('auto.docs.cap3')}</li>
             <li>{t('auto.docs.cap4')}</li>
           </ul>
-          <h4 className="at-h4">{t('auto.docs.workflowTitle')}</h4>
-          <p className="at-mono">{t('auto.docs.workflow')}</p>
+          <h4 className="autotest-h4">{t('auto.docs.workflowTitle')}</h4>
+          <p className="autotest-mono">{t('auto.docs.workflow')}</p>
         </section>
-        <section className="at-panel at-settingsCard">
-          <h3 className="at-h3">{t('auto.docs.apiTitle')}</h3>
-          <p className="at-pageSub">{t('auto.docs.apiSub')}</p>
-          <p className="at-hint">{t('auto.docs.apiAuth')}</p>
-          <p className="at-hint">{t('auto.docs.apiDevice')}</p>
-          <p className="at-hint">{t('auto.docs.apiData')}</p>
-          <h4 className="at-h4">{t('auto.docs.mcpTitle')}</h4>
-          <p className="at-pageSub">{t('auto.docs.mcpSub')}</p>
-          <p className="at-hint">{t('auto.docs.mcpTools')}</p>
-          <p className="at-hint">{t('auto.docs.mcpSkill')}</p>
+        <section className="autotest-panel autotest-settingsCard">
+          <h3 className="autotest-h3">{t('auto.docs.apiTitle')}</h3>
+          <p className="autotest-pageSub">{t('auto.docs.apiSub')}</p>
+          <p className="autotest-hint">{t('auto.docs.apiAuth')}</p>
+          <p className="autotest-hint">{t('auto.docs.apiDevice')}</p>
+          <p className="autotest-hint">{t('auto.docs.apiData')}</p>
+          <h4 className="autotest-h4">{t('auto.docs.mcpTitle')}</h4>
+          <p className="autotest-pageSub">{t('auto.docs.mcpSub')}</p>
+          <p className="autotest-hint">{t('auto.docs.mcpTools')}</p>
+          <p className="autotest-hint">{t('auto.docs.mcpSkill')}</p>
         </section>
-        <section className="at-panel at-settingsCard at-safetyCard">
-          <h3 className="at-h3">{t('auto.docs.safetyTitle')}</h3>
-          <p className="at-pageSub">{t('auto.docs.safety')}</p>
+        <section className="autotest-panel autotest-settingsCard autotest-safetyCard">
+          <h3 className="autotest-h3">{t('auto.docs.safetyTitle')}</h3>
+          <p className="autotest-pageSub">{t('auto.docs.safety')}</p>
         </section>
       </div>
     </div>
@@ -13273,24 +13340,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const tier = live?.tier ?? (view?.valid ? 'static' : null);
     return (
       <div
-        className="at-modalBackdrop"
+        className="autotest-modalBackdrop"
         role="dialog"
         aria-modal="true"
         aria-label={t('auto.detail.mirrorTitle')}
       >
-        <div className="at-mirrorBox">
-          <div className="at-mirrorHead">
+        <div className="autotest-mirrorBox">
+          <div className="autotest-mirrorHead">
             <div>
-              <h2 className="at-h2 at-mirrorTitle">
+              <h2 className="autotest-h2 autotest-mirrorTitle">
                 {name} · {t('auto.detail.mirrorTitle')}
               </h2>
-              <p className="at-pageSub">{t('auto.detail.mirrorHint')}</p>
+              <p className="autotest-pageSub">{t('auto.detail.mirrorHint')}</p>
             </div>
-            <div className="at-inlineActions">
+            <div className="autotest-inlineActions">
               {viewerControls}
               <button
                 type="button"
-                className="at-btnSmall"
+                className="autotest-btnSmall"
                 onClick={closeMirror}
                 aria-label={t('auto.detail.closeMirror')}
               >
@@ -13298,12 +13365,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </button>
             </div>
           </div>
-          <div className="at-viewport at-mirrorViewport" aria-label={t('a11y.preview')}>
+          <div className="autotest-viewport autotest-mirrorViewport" aria-label={t('a11y.preview')}>
             {view ? (
-              <div className="at-stage" style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}>
+              <div className="autotest-stage" style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}>
                 <img
                   key={view.subscription_id ?? view.image.uri ?? 'mirror'}
-                  className="at-stageImg at-mirrorImg"
+                  className="autotest-stageImg autotest-mirrorImg"
                   src={previewImageSrc(view)}
                   alt={`${t('a11y.preview')} ${name}`}
                   draggable={false}
@@ -13312,17 +13379,17 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 />
               </div>
             ) : (
-              <div className="at-stageEmpty">
-                <span className="at-spinner" aria-hidden="true" />
+              <div className="autotest-stageEmpty">
+                <span className="autotest-spinner" aria-hidden="true" />
                 <p>{t('auto.detail.waiting')}</p>
               </div>
             )}
           </div>
-          <div className="at-mirrorFoot">
-            <span className={`at-tier at-tier-${tier ?? 'pending'}`}>
+          <div className="autotest-mirrorFoot">
+            <span className={`autotest-tier autotest-tier-${tier ?? 'pending'}`}>
               {t('auto.detail.tier')} · {tier !== null ? t(`preview.tier.${tier}`) : t('auto.detail.waiting')}
             </span>
-            <span className="at-hint">{t('auto.detail.mirrorReadonly')}</span>
+            <span className="autotest-hint">{t('auto.detail.mirrorReadonly')}</span>
           </div>
         </div>
       </div>
@@ -13333,20 +13400,20 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     if (!remoteOpen) return null;
     return (
       <div
-        className="at-modalBackdrop"
+        className="autotest-modalBackdrop"
         role="dialog"
         aria-modal="true"
         aria-label={t('auto.devices.remoteConnectTitle')}
       >
-        <div className="at-mirrorBox at-remoteBox">
-          <div className="at-mirrorHead">
+        <div className="autotest-mirrorBox autotest-remoteBox">
+          <div className="autotest-mirrorHead">
             <div>
-              <h2 className="at-h2 at-mirrorTitle">{t('auto.devices.remoteConnectTitle')}</h2>
-              <p className="at-pageSub">{t('auto.devices.remoteConnectHint')}</p>
+              <h2 className="autotest-h2 autotest-mirrorTitle">{t('auto.devices.remoteConnectTitle')}</h2>
+              <p className="autotest-pageSub">{t('auto.devices.remoteConnectHint')}</p>
             </div>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => setRemoteOpen(false)}
               disabled={remoteBusy}
             >
@@ -13354,7 +13421,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
           </div>
           {remoteError !== null && (
-            <div className="at-banner at-bannerWarn" role="alert">
+            <div className="autotest-banner autotest-bannerWarn" role="alert">
               <span>
                 [{remoteError.code}] {errorSummary(t, remoteError)}
               </span>
@@ -13362,7 +13429,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           )}
           {remoteResult !== null && (
             <div
-              className={`at-banner ${remoteResult.connected ? 'at-remoteSuccess' : 'at-bannerWarn'}`}
+              className={`autotest-banner ${remoteResult.connected ? 'autotest-remoteSuccess' : 'autotest-bannerWarn'}`}
               role={remoteResult.connected ? 'status' : 'alert'}
             >
               <span>
@@ -13371,16 +13438,16 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   : t('auto.devices.remoteFailed', { message: remoteResult.message })}
               </span>
               {remoteResult.connected && remoteResult.message && (
-                <span className="at-muted at-small">{remoteResult.message}</span>
+                <span className="autotest-muted autotest-small">{remoteResult.message}</span>
               )}
             </div>
           )}
-          <label className="at-fieldLabel" htmlFor="autotest-remote-endpoint">
+          <label className="autotest-fieldLabel" htmlFor="autotest-remote-endpoint">
             {t('auto.devices.remoteEndpoint')}
           </label>
           <input
             id="autotest-remote-endpoint"
-            className="at-input"
+            className="autotest-input"
             value={remoteEndpoint}
             placeholder="192.168.1.20:5555"
             disabled={remoteBusy}
@@ -13392,10 +13459,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               }
             }}
           />
-          <div className="at-inlineActions">
+          <div className="autotest-inlineActions">
             <button
               type="button"
-              className="at-btn at-btnPrimary"
+              className="autotest-btn autotest-btnPrimary"
               onClick={submitRemoteConnect}
               disabled={remoteBusy || remoteEndpoint.trim().length === 0}
             >
@@ -13403,7 +13470,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             </button>
             <button
               type="button"
-              className="at-btnSmall"
+              className="autotest-btnSmall"
               onClick={() => setRemoteOpen(false)}
               disabled={remoteBusy}
             >
@@ -13498,39 +13565,39 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   return (
     <div
-      className={`at-root ${focusMode ? 'isFocus' : ''}`}
+      className={`autotest-root ${focusMode ? 'isFocus' : ''}`}
       data-density={interfaceDensity}
       data-testid="autotest-root"
     >
       <style>{AUTOTEST_CSS}</style>
-      <header className="at-topbar">
+      <header className="autotest-topbar">
         <button
           type="button"
-          className="at-brand"
+          className="autotest-brand"
           onClick={() => setNav('about')}
           aria-label={t('auto.nav.about')}
           title={t('auto.nav.about')}
           data-testid="autotest-brand-docs"
         >
-          <span className="at-brandMark" aria-hidden="true">
+          <span className="autotest-brandMark" aria-hidden="true">
             <AutomationIcon size={22} />
           </span>
           <div>
-            <h1 className="at-title">{t('panel.title')}</h1>
-            <p className="at-subtitle">{t('panel.subtitle')}</p>
+            <h1 className="autotest-title">{t('panel.title')}</h1>
+            <p className="autotest-subtitle">{t('panel.subtitle')}</p>
           </div>
         </button>
-        <div className="at-envChips" aria-label={t('auto.env.title')}>
-          <span className="at-envChip">
-            <span className="at-envDot" aria-hidden="true" />
+        <div className="autotest-envChips" aria-label={t('auto.env.title')}>
+          <span className="autotest-envChip">
+            <span className="autotest-envDot" aria-hidden="true" />
             {t('auto.envLocal')}
           </span>
-          <span className="at-envChip">{t('auto.envConcurrency', { n: concurrency })}</span>
-          <span className="at-envChip">{t('auto.envCluster')}</span>
+          <span className="autotest-envChip">{t('auto.envConcurrency', { n: concurrency })}</span>
+          <span className="autotest-envChip">{t('auto.envCluster')}</span>
         </div>
-        <div className="at-topActions">
-          <label className="at-search">
-            <span className="at-searchIcon" aria-hidden="true">
+        <div className="autotest-topActions">
+          <label className="autotest-search">
+            <span className="autotest-searchIcon" aria-hidden="true">
               ⌕
             </span>
             <input
@@ -13543,7 +13610,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </label>
           <button
             type="button"
-            className="at-btn at-btnPrimary at-connectBtn"
+            className="autotest-btn autotest-btnPrimary autotest-connectBtn"
             onClick={handleConnectDevices}
             disabled={phase !== 'ready' || refreshing}
           >
@@ -13551,7 +13618,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </button>
           <button
             type="button"
-            className="at-btnSmall at-densityBtn"
+            className="autotest-btnSmall autotest-densityBtn"
             onClick={() =>
               setInterfaceDensity((current) =>
                 current === 'compact' ? 'standard' : current === 'standard' ? 'relaxed' : 'compact',
@@ -13564,7 +13631,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             {t('auto.density.label')} · {t(`auto.density.${interfaceDensity}`)}
           </button>
           <select
-            className="at-btnSmall at-densityBtn"
+            className="autotest-btnSmall autotest-densityBtn"
             aria-label={t('auto.language.label')}
             title={t('auto.language.label')}
             data-testid="autotest-language-select"
@@ -13583,7 +13650,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </select>
           <button
             type="button"
-            className="at-iconBtn at-settingsBtn"
+            className="autotest-iconBtn autotest-settingsBtn"
             onClick={() => goNav('settings')}
             aria-label={t('auto.settings')}
             title={t('auto.settings')}
@@ -13593,13 +13660,13 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         </div>
       </header>
       {connError !== null && (
-        <div className="at-banner at-bannerError" role="alert">
+        <div className="autotest-banner autotest-bannerError" role="alert">
           <span>
             <strong>{connError.code}</strong> · {errorSummary(t, connError)}
           </span>
           <button
             type="button"
-            className="at-btnSmall"
+            className="autotest-btnSmall"
             onClick={() => void connectNow()}
             disabled={phase === 'connecting'}
           >
@@ -13608,42 +13675,42 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         </div>
       )}
       {!focusMode && (
-        <section className="at-kpis" aria-label={t('auto.title')}>
+        <section className="autotest-kpis" aria-label={t('auto.title')}>
           {kpiCards.map((card) => (
-            <article key={card.key} className={`at-kpi at-kpi-${card.tone}`}>
-              <div className="at-kpiTop">
-                <span className="at-kpiLabel">{card.label}</span>
-                <span className="at-kpiPulse" aria-hidden="true" />
+            <article key={card.key} className={`autotest-kpi autotest-kpi-${card.tone}`}>
+              <div className="autotest-kpiTop">
+                <span className="autotest-kpiLabel">{card.label}</span>
+                <span className="autotest-kpiPulse" aria-hidden="true" />
               </div>
-              <div className="at-kpiValue">{card.value}</div>
-              <div className="at-kpiHint">{card.hint}</div>
+              <div className="autotest-kpiValue">{card.value}</div>
+              <div className="autotest-kpiHint">{card.hint}</div>
             </article>
           ))}
         </section>
       )}
-      <div className={`at-body ${focusMode ? 'isFocus' : ''}`}>
-        <aside className="at-sideNav" aria-label={t('auto.nav.aria')}>
+      <div className={`autotest-body ${focusMode ? 'isFocus' : ''}`}>
+        <aside className="autotest-sideNav" aria-label={t('auto.nav.aria')}>
           {navGroups.map((group) => (
-            <div key={group.id} className="at-navGroup">
-              <div className="at-navGroupTitle">{t(`auto.nav.${group.id}`)}</div>
+            <div key={group.id} className="autotest-navGroup">
+              <div className="autotest-navGroupTitle">{t(`auto.nav.${group.id}`)}</div>
               {group.items.map((item) => (
                 <button
                   key={item.key}
                   type="button"
-                  className={`at-navItem ${nav === item.key ? 'isActive' : ''}`}
+                  className={`autotest-navItem ${nav === item.key ? 'isActive' : ''}`}
                   aria-current={nav === item.key ? 'page' : undefined}
                   title={t(item.labelKey)}
                   onClick={() => goNav(item.key)}
                 >
                   <NavGlyph name={item.key} />
-                  <span className="at-navLabel">{t(item.labelKey)}</span>
-                  {item.count !== undefined && <span className="at-navCount">{item.count}</span>}
+                  <span className="autotest-navLabel">{t(item.labelKey)}</span>
+                  {item.count !== undefined && <span className="autotest-navCount">{item.count}</span>}
                 </button>
               ))}
             </div>
           ))}
-          <div className="at-navFoot">
-            <span className={`at-liveDot ${phase === 'ready' ? 'isOn' : ''}`} aria-hidden="true" />
+          <div className="autotest-navFoot">
+            <span className={`autotest-liveDot ${phase === 'ready' ? 'isOn' : ''}`} aria-hidden="true" />
             {phase === 'ready'
               ? t('auto.ready')
               : phase === 'connecting'
@@ -13651,35 +13718,38 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 : t('auto.connectionError')}
           </div>
         </aside>
-        <main className="at-main">{pageContent}</main>
+        <main className="autotest-main">{pageContent}</main>
         {(!focusMode || logsOpen) && (
-          <aside className={`at-right ${focusMode ? 'isDrawer' : ''}`}>
+          <aside className={`autotest-right ${focusMode ? 'isDrawer' : ''}`}>
             {!focusMode && (
-              <section className="at-panel at-rightPanel">
-                <div className="at-panelHead">
-                  <h3 className="at-h3">{t('auto.right.selected')}</h3>
-                  <span className="at-count">{selectedTargets.length}</span>
+              <section className="autotest-panel autotest-rightPanel">
+                <div className="autotest-panelHead">
+                  <h3 className="autotest-h3">{t('auto.right.selected')}</h3>
+                  <span className="autotest-count">{selectedTargets.length}</span>
                 </div>
-                <p className="at-pageSub">
+                <p className="autotest-pageSub">
                   {t('auto.right.selectedSub', { n: selectedReadyTargets.length })}
                 </p>
                 {selectedTargets.length === 0 ? (
-                  <p className="at-empty at-smallEmpty">{t('auto.right.empty')}</p>
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.right.empty')}</p>
                 ) : (
-                  <ul className="at-selectedList">
+                  <ul className="autotest-selectedList">
                     {selectedTargets.map((target) => {
                       const status = statusOfTarget(target);
                       const active = activeTaskByTarget.get(target.target_id);
                       return (
-                        <li key={target.target_id} className="at-selectedItem">
+                        <li key={target.target_id} className="autotest-selectedItem">
                           <button
                             type="button"
-                            className="at-selectedMain"
+                            className="autotest-selectedMain"
                             onClick={() => openDetail(target)}
                           >
-                            <span className={`at-statusDot at-statusDot-${status}`} aria-hidden="true" />
-                            <span className="at-selectedName">{deviceDisplayName(target)}</span>
-                            <span className="at-selectedMeta">
+                            <span
+                              className={`autotest-statusDot autotest-statusDot-${status}`}
+                              aria-hidden="true"
+                            />
+                            <span className="autotest-selectedName">{deviceDisplayName(target)}</span>
+                            <span className="autotest-selectedMeta">
                               {active
                                 ? active.item.status === 'queued'
                                   ? t('auto.right.queued')
@@ -13689,7 +13759,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                           </button>
                           <button
                             type="button"
-                            className="at-removeBtn"
+                            className="autotest-removeBtn"
                             aria-label={t('auto.right.remove', { name: deviceDisplayName(target) })}
                             onClick={() => toggleSelected(target.target_id, false)}
                           >
@@ -13700,10 +13770,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     })}
                   </ul>
                 )}
-                <div className="at-runActions">
+                <div className="autotest-runActions">
                   <button
                     type="button"
-                    className="at-btn at-btnPrimary at-runBtn"
+                    className="autotest-btn autotest-btnPrimary autotest-runBtn"
                     onClick={() => startRun()}
                     disabled={selectedReadyTargets.length === 0 || runBusy}
                   >
@@ -13711,7 +13781,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                   <button
                     type="button"
-                    className="at-btn at-btnDanger at-runBtn"
+                    className="autotest-btn autotest-btnDanger autotest-runBtn"
                     onClick={stopActiveRuns}
                     disabled={!hasActiveTasks || cancellingRunId !== null}
                   >
@@ -13719,19 +13789,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   </button>
                 </div>
                 {activeEntries.length > 0 && (
-                  <div className="at-activeList">
-                    <div className="at-activeTitle">{t('auto.right.inProgress')}</div>
+                  <div className="autotest-activeList">
+                    <div className="autotest-activeTitle">{t('auto.right.inProgress')}</div>
                     {activeEntries.map(({ run, item }) => (
-                      <div key={`${run.run_id}-${item.target_id}`} className="at-activeItem">
-                        <div className="at-activeHead">
-                          <span className="at-activeName">{item.target_name}</span>
-                          <span className="at-metaChip">
+                      <div key={`${run.run_id}-${item.target_id}`} className="autotest-activeItem">
+                        <div className="autotest-activeHead">
+                          <span className="autotest-activeName">{item.target_name}</span>
+                          <span className="autotest-metaChip">
                             {item.status === 'queued' ? t('auto.right.queued') : `${item.progress}%`}
                           </span>
                         </div>
-                        <div className="at-progressTrack" aria-hidden="true">
+                        <div className="autotest-progressTrack" aria-hidden="true">
                           <div
-                            className={`at-progressFill ${item.status === 'queued' ? 'isQueued' : ''}`}
+                            className={`autotest-progressFill ${item.status === 'queued' ? 'isQueued' : ''}`}
                             style={{ width: `${item.progress}%` }}
                           />
                         </div>
@@ -13742,34 +13812,34 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </section>
             )}
             {focusMode && (
-              <div className="at-drawerHead">
-                <h3 className="at-h3">{t('auto.right.log')}</h3>
-                <button type="button" className="at-btnSmall" onClick={() => setLogsOpen(false)}>
+              <div className="autotest-drawerHead">
+                <h3 className="autotest-h3">{t('auto.right.log')}</h3>
+                <button type="button" className="autotest-btnSmall" onClick={() => setLogsOpen(false)}>
                   {t('common.close')}
                 </button>
               </div>
             )}
-            <section className="at-panel at-logPanel">
-              <div className="at-panelHead">
-                <h3 className="at-h3">{t('auto.right.log')}</h3>
+            <section className="autotest-panel autotest-logPanel">
+              <div className="autotest-panelHead">
+                <h3 className="autotest-h3">{t('auto.right.log')}</h3>
                 <button
                   type="button"
-                  className="at-linkBtn"
+                  className="autotest-linkBtn"
                   onClick={() => setLogs([])}
                   disabled={logs.length === 0}
                 >
                   {t('auto.right.clearLog')}
                 </button>
               </div>
-              <div className="at-logList" role="log" aria-live="polite">
+              <div className="autotest-logList" role="log" aria-live="polite">
                 {logs.length === 0 ? (
-                  <p className="at-empty at-smallEmpty">{t('auto.right.logEmpty')}</p>
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.right.logEmpty')}</p>
                 ) : (
                   logs.map((entry) => (
-                    <div key={entry.id} className={`at-logLine at-log-${entry.level}`}>
-                      <span className="at-logTime">{formatClock(entry.at)}</span>
-                      <span className="at-logDot" aria-hidden="true" />
-                      <span className="at-logText">{entry.text}</span>
+                    <div key={entry.id} className={`autotest-logLine autotest-log-${entry.level}`}>
+                      <span className="autotest-logTime">{formatClock(entry.at)}</span>
+                      <span className="autotest-logDot" aria-hidden="true" />
+                      <span className="autotest-logText">{entry.text}</span>
                     </div>
                   ))
                 )}
@@ -13783,7 +13853,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       {renderRemoteConnect()}
       {zoomed !== null && (
         <div
-          className="at-lightbox"
+          className="autotest-lightbox"
           role="dialog"
           aria-modal="true"
           aria-label={t('preview.enlarge')}
@@ -13791,7 +13861,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         >
           <button
             type="button"
-            className="at-lightboxClose"
+            className="autotest-lightboxClose"
             aria-label={t('common.close')}
             onClick={(event: { stopPropagation: () => void }) => {
               event.stopPropagation();
@@ -13801,11 +13871,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             ×
           </button>
           <div
-            className="at-lightboxScroll"
+            className="autotest-lightboxScroll"
             onClick={(event: { stopPropagation: () => void }) => event.stopPropagation()}
           >
-            <div className="at-lightboxStage">
-              <img className="at-lightboxImg" src={zoomed.src} alt={zoomed.alt} decoding="async" />
+            <div className="autotest-lightboxStage">
+              <img className="autotest-lightboxImg" src={zoomed.src} alt={zoomed.alt} decoding="async" />
               {zoomed.overlay !== undefined && renderActionOverlay(zoomed.overlay)}
             </div>
           </div>
@@ -13813,7 +13883,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       )}
       {notice !== null && (
         <div
-          className={`at-toast ${notice.kind === 'error' ? 'at-toastError' : ''}`}
+          className={`autotest-toast ${notice.kind === 'error' ? 'autotest-toastError' : ''}`}
           role={notice.kind === 'error' ? 'alert' : 'status'}
         >
           <span>
@@ -13821,7 +13891,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           </span>
           <button
             type="button"
-            className="at-toastClose"
+            className="autotest-toastClose"
             aria-label={t('common.close')}
             onClick={() => setNotice(null)}
           >
@@ -13834,678 +13904,678 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 }
 
 const AUTOTEST_CSS = `
-.at-root { --at-blue:#2563eb; --at-blue-dark:#1d4ed8; --at-blue-soft:#eff6ff; --at-card-bg:var(--dsw-alias-bg-layer-1); --at-border:var(--dsw-alias-border-l1); --at-border-strong:var(--dsw-alias-border-l2); color:var(--dsw-alias-label-primary); display:flex; flex-direction:column; gap:14px; width:100%; height:100%; min-height:0; max-height:100%; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; padding:16px 18px 22px; box-sizing:border-box; font-family:inherit; container-type:inline-size; text-align:left; line-height:1.45; }
-.at-root > * { flex-shrink:0; }
-.at-root * { box-sizing:border-box; }
-.at-root button { font:inherit; color:inherit; }
-.at-root button:focus-visible, .at-root input:focus-visible, .at-root textarea:focus-visible { outline:2px solid var(--at-blue); outline-offset:2px; }
-.at-title { margin:0; font-size:26px; line-height:1.15; letter-spacing:-0.02em; font-weight:750; }
-.at-subtitle { margin:2px 0 0; font-size:13px; color:var(--dsw-alias-label-secondary); }
-.at-topbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
-.at-brand { display:flex; align-items:center; gap:11px; min-width:240px; border:0; padding:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; border-radius:10px; }
-.at-brand:hover .at-title { color:var(--at-blue); }
-.at-brand:focus-visible { outline:2px solid var(--at-blue); outline-offset:3px; }
-.at-brandMark { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; background:linear-gradient(135deg,#2563eb,#4f46e5); box-shadow:0 6px 18px rgba(37,99,235,.25); }
-.at-envChips { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.at-envChip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--at-border); background:var(--at-card-bg); color:var(--dsw-alias-label-secondary); border-radius:999px; padding:4px 9px; font-size:11px; white-space:nowrap; }
-.at-envDot { width:7px; height:7px; border-radius:50%; background:#22c55e; display:inline-block; }
-.at-topActions { display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap; }
-.at-search { display:flex; align-items:center; gap:6px; min-width:230px; background:var(--at-card-bg); border:1px solid var(--at-border); border-radius:9px; padding:0 10px; height:36px; }
-.at-search:focus-within { border-color:var(--at-blue); box-shadow:0 0 0 3px color-mix(in srgb, var(--at-blue) 16%, transparent); }
-.at-searchIcon { font-size:19px; color:var(--dsw-alias-label-secondary); line-height:1; }
-.at-search input { border:0; outline:0; background:transparent; color:inherit; font-size:13px; width:100%; padding:0; }
-.at-search input::placeholder { color:var(--dsw-alias-label-secondary); opacity:.8; }
-.at-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--at-border-strong); background:var(--at-card-bg); color:inherit; border-radius:9px; padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, transform .15s; }
-.at-btn:hover:not(:disabled) { border-color:var(--at-blue); color:var(--at-blue); }
-.at-btn:disabled { opacity:.45; cursor:not-allowed; }
-.at-btnPrimary { background:var(--at-blue); border-color:var(--at-blue); color:#fff !important; }
-.at-btnPrimary:hover:not(:disabled) { background:var(--at-blue-dark); border-color:var(--at-blue-dark); color:#fff !important; }
-.at-btnDanger { color:var(--dsw-alias-state-error-primary); border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 38%, var(--at-border)); }
-.at-btnDanger:hover:not(:disabled) { background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, transparent); border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
-.at-btnSmall { display:inline-flex; align-items:center; justify-content:center; gap:4px; border:1px solid var(--at-border); background:var(--at-card-bg); color:inherit; border-radius:7px; padding:4px 9px; font-size:12px; cursor:pointer; white-space:nowrap; }
-.at-btnSmall:hover:not(:disabled) { border-color:var(--at-blue); color:var(--at-blue); }
-.at-btnSmall:disabled { opacity:.45; cursor:not-allowed; }
-.at-btnSmall.at-btnQuickAllow { background:var(--at-blue); border-color:var(--at-blue); color:#fff; font-weight:650; box-shadow:0 3px 10px color-mix(in srgb,var(--at-blue) 24%,transparent); }
-.at-btnSmall.at-btnQuickAllow:hover:not(:disabled) { background:color-mix(in srgb,var(--at-blue) 88%,#fff); border-color:var(--at-blue); color:#fff; transform:translateY(-1px); }
-.at-btnSmallPrimary { background:var(--at-blue-soft); color:var(--at-blue); border-color:color-mix(in srgb, var(--at-blue) 30%, var(--at-border)); }
-.at-iconBtn { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:30px; border:1px solid var(--at-border); background:var(--at-card-bg); border-radius:8px; font-size:17px; cursor:pointer; line-height:1; }
-.at-iconBtn:hover:not(:disabled) { border-color:var(--at-blue); color:var(--at-blue); }
-.at-iconBtn:disabled { opacity:.4; cursor:not-allowed; }
-.at-settingsBtn { min-width:36px; height:36px; }
-.at-linkBtn { border:0; background:transparent; color:var(--at-blue); font-size:12px; cursor:pointer; padding:2px 4px; }
-.at-linkBtn:disabled { opacity:.45; cursor:not-allowed; }
-.at-connectBtn { height:36px; }
-.at-banner { display:flex; align-items:flex-start; justify-content:space-between; gap:10px 12px; flex-wrap:wrap; border-radius:10px; padding:10px 12px; font-size:12px; line-height:1.55; border:1px solid var(--at-border); background:var(--at-card-bg); }
-.at-bannerContent { display:flex; flex-direction:column; gap:4px; flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
-.at-bannerDetail { color:var(--dsw-alias-state-error-primary); font-size:11.5px; }
-.at-bannerActions { flex:0 0 auto; margin-left:auto; }
-.at-bannerError { border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--at-border)); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--at-card-bg)); }
-.at-bannerWarn { border-color:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, var(--at-border)); background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, var(--at-card-bg)); }
-.at-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
-.at-kpi { position:relative; overflow:hidden; background:var(--at-card-bg); border:1px solid var(--at-border); border-radius:14px; padding:12px 14px; min-height:92px; box-shadow:0 1px 2px rgba(15,23,42,.03); }
-.at-kpi::after { content:''; position:absolute; right:-28px; top:-34px; width:90px; height:90px; border-radius:50%; background:var(--at-blue-soft); opacity:.55; }
-.at-kpiTop { display:flex; align-items:center; justify-content:space-between; position:relative; z-index:1; }
-.at-kpiLabel { font-size:12px; color:var(--dsw-alias-label-secondary); }
-.at-kpiPulse { width:7px; height:7px; border-radius:50%; background:var(--at-blue); opacity:.75; }
-.at-kpiValue { position:relative; z-index:1; font-size:28px; line-height:1.15; font-weight:750; margin-top:4px; letter-spacing:-.02em; }
-.at-kpiHint { position:relative; z-index:1; margin-top:3px; font-size:11px; color:var(--dsw-alias-label-secondary); }
-.at-kpi-green .at-kpiPulse { background:#16a34a; } .at-kpi-violet .at-kpiPulse { background:#7c3aed; } .at-kpi-amber .at-kpiPulse { background:#d97706; }
-.at-body { display:grid; grid-template-columns:188px minmax(0,1fr) 310px; gap:14px; align-items:start; }
-.at-sideNav { display:flex; flex-direction:column; gap:12px; background:var(--at-card-bg); border:1px solid var(--at-border); border-radius:14px; padding:10px; position:sticky; top:10px; }
-.at-navGroup { display:flex; flex-direction:column; gap:2px; }
-.at-navGroupTitle { padding:2px 9px 5px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--dsw-alias-label-secondary); font-weight:700; }
-.at-navItem { display:flex; align-items:center; gap:9px; width:100%; text-align:left; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--dsw-alias-label-secondary); padding:7px 9px; cursor:pointer; font-size:13px; }
-.at-navItem:hover { background:var(--at-blue-soft); color:var(--at-blue); }
-.at-navItem.isActive { background:var(--at-blue-soft); border-color:color-mix(in srgb, var(--at-blue) 16%, var(--at-border)); color:var(--at-blue); font-weight:650; }
-.at-navItem svg { flex:0 0 auto; }
-.at-navLabel { flex:1; min-width:0; }
-.at-navCount { min-width:18px; text-align:center; border-radius:999px; padding:0 5px; font-size:10px; background:color-mix(in srgb, var(--at-blue) 12%, transparent); color:var(--at-blue); }
-.at-navFoot { margin-top:4px; border-top:1px solid var(--at-border); padding:9px 8px 2px; display:flex; align-items:center; gap:6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
-.at-liveDot { width:7px; height:7px; border-radius:50%; background:var(--dsw-alias-label-secondary); opacity:.4; }
-.at-liveDot.isOn { background:#22c55e; opacity:1; box-shadow:0 0 0 3px rgba(34,197,94,.15); }
-.at-main { min-width:0; }
-.at-page { display:flex; flex-direction:column; gap:12px; min-width:0; }
-.at-pageHead { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.at-pageHead > div:first-child { min-width:0; }
-.at-h2 { margin:0 0 2px; font-size:20px; line-height:1.25; font-weight:720; letter-spacing:-.01em; }
-.at-h3 { margin:0; font-size:13px; line-height:1.3; font-weight:700; }
-.at-h4 { margin:10px 0 6px; font-size:12px; font-weight:700; }
-.at-pageSub { margin:0; font-size:12px; color:var(--dsw-alias-label-secondary); line-height:1.5; }
-.at-muted { color:var(--dsw-alias-label-secondary); }
-.at-small { font-size:11px; }
-.at-mono { font-family:ui-monospace,monospace; font-size:11px; overflow-wrap:anywhere; }
-.at-headActions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
-.at-selectedCount { font-size:11px; }
-.at-filterRow { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.at-chips { display:flex; flex-wrap:wrap; gap:6px; }
-.at-filterChip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--at-border); background:var(--at-card-bg); color:var(--dsw-alias-label-secondary); border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
-.at-filterChip:hover { border-color:var(--at-blue); color:var(--at-blue); }
-.at-filterChip.isActive { background:var(--at-blue); border-color:var(--at-blue); color:#fff; }
-.at-chipCount { font-size:10px; opacity:.72; }
-.at-filterHint { font-size:11px; }
-.at-cardGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
-.at-deviceCard { position:relative; display:flex; flex-direction:column; gap:9px; padding:12px; border:1px solid var(--at-border); border-radius:14px; background:var(--at-card-bg); box-shadow:0 1px 2px rgba(15,23,42,.025); transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
-.at-deviceCard:hover { transform:translateY(-2px); border-color:var(--at-border-strong); box-shadow:0 10px 24px rgba(15,23,42,.08); }
-.at-deviceCard.isSelected { border-color:var(--at-blue); box-shadow:0 0 0 1px var(--at-blue), 0 8px 20px rgba(37,99,235,.10); }
-.at-cardTop { display:flex; align-items:center; gap:8px; }
-.at-checkbox { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; cursor:pointer; }
-.at-checkbox input { position:absolute; opacity:0; width:1px; height:1px; }
-.at-checkboxUi { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid var(--at-border-strong); border-radius:5px; background:var(--dsw-alias-bg-base); font-size:12px; line-height:1; color:#fff; }
-.at-checkbox input:checked + .at-checkboxUi { background:var(--at-blue); border-color:var(--at-blue); }
-.at-checkbox input:disabled + .at-checkboxUi { opacity:.35; cursor:not-allowed; }
-.at-checkbox input:focus-visible + .at-checkboxUi { outline:2px solid var(--at-blue); outline-offset:2px; }
-.at-kindIcon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:var(--at-blue-soft); color:var(--at-blue); flex:0 0 auto; }
-.at-kindIcon[data-kind="web"] { background:color-mix(in srgb, #7c3aed 10%, transparent); color:#7c3aed; }
-.at-kindIcon[data-kind="webview"] { background:color-mix(in srgb, #0891b2 10%, transparent); color:#0891b2; }
-.at-kindIcon[data-kind="harmony"] { background:color-mix(in srgb, #e11d48 10%, transparent); color:#e11d48; }
-.at-badge { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:2px 8px; font-size:11px; line-height:1.5; border:1px solid transparent; white-space:nowrap; }
-.at-statusDot { width:6px; height:6px; border-radius:50%; background:currentColor; display:inline-block; flex:0 0 auto; }
-.at-status-idle, .at-status-ready, .at-status-passed, .at-status-completed { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
-.at-status-running { color:var(--at-blue); background:var(--at-blue-soft); }
-.at-status-leased { color:#7c3aed; background:color-mix(in srgb, #7c3aed 11%, transparent); }
-.at-status-fault, .at-status-cancelled { color:var(--dsw-alias-state-warn-primary); background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); }
-.at-status-offline, .at-status-failed, .at-status-stopped { color:var(--dsw-alias-label-secondary); background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); }
-.at-status-failed { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, transparent); }
-.at-cardTop .at-badge { margin-left:auto; }
-.at-cardBody { display:flex; flex-direction:column; gap:6px; width:100%; border:0; background:transparent; padding:0; text-align:left; cursor:pointer; min-width:0; }
-.at-deviceName { font-size:14px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
-.at-deviceSub { font-size:11px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
-.at-cardMetaGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:2px; }
-.at-metaItem { display:flex; flex-direction:column; gap:1px; min-width:0; padding:5px 6px; border-radius:7px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 72%, transparent); border:1px solid color-mix(in srgb, var(--at-border) 72%, transparent); }
-.at-metaLabel { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-metaValue { font-size:11px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.at-channel { font-size:10px; color:var(--at-blue); background:var(--at-blue-soft); border-radius:6px; padding:2px 6px; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-cardProgress { display:flex; flex-direction:column; gap:3px; }
-.at-progressTrack { width:100%; height:6px; border-radius:999px; overflow:hidden; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 14%, transparent); }
-.at-progressFill { height:100%; border-radius:999px; background:linear-gradient(90deg,#2563eb,#60a5fa); transition:width .25s linear; }
-.at-progressFill.isQueued { background:var(--at-border-strong); }
-.at-progressLabel { font-size:10px; color:var(--dsw-alias-label-secondary); }
-.at-cardActions { display:flex; gap:6px; justify-content:flex-end; opacity:0; max-height:0; overflow:hidden; transition:opacity .16s ease, max-height .16s ease; }
-.at-deviceCard:hover .at-cardActions, .at-deviceCard:focus-within .at-cardActions { opacity:1; max-height:34px; }
-.at-cardActions .at-btnSmall { flex:1; }
-.at-panel { background:var(--at-card-bg); border:1px solid var(--at-border); border-radius:14px; padding:13px 14px; min-width:0; }
-.at-panelHead { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
-.at-panelHead > div:first-child { min-width:0; }
-.at-count { display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:20px; border-radius:999px; font-size:11px; font-weight:650; color:var(--at-blue); background:var(--at-blue-soft); padding:0 7px; }
-.at-emptyPanel { display:flex; flex-direction:column; align-items:center; gap:5px; padding:34px 18px; text-align:center; }
-.at-emptyTitle { margin:0; font-size:14px; font-weight:650; color:var(--dsw-alias-label-secondary); }
-.at-empty { margin:0; }
-.at-smallEmpty { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dsw-alias-label-secondary); padding:8px 0; }
-.at-right { display:flex; flex-direction:column; gap:12px; min-width:0; }
-.at-selectedList { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:5px; max-height:210px; overflow:auto; }
-.at-selectedItem { display:flex; align-items:center; gap:4px; border:1px solid var(--at-border); border-radius:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); }
-.at-selectedMain { flex:1; display:flex; align-items:center; gap:7px; min-width:0; border:0; background:transparent; padding:6px 7px; cursor:pointer; text-align:left; }
-.at-selectedMain:hover .at-selectedName { color:var(--at-blue); }
-.at-selectedName { flex:1; min-width:0; font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-selectedMeta { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-removeBtn { border:0; background:transparent; cursor:pointer; color:var(--dsw-alias-label-secondary); font-size:17px; line-height:1; padding:4px 7px; border-radius:6px; }
-.at-removeBtn:hover { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
-.at-runActions { display:flex; gap:7px; margin-top:10px; }
-.at-runBtn { flex:1; padding:8px 8px; }
-.at-activeList { margin-top:10px; border-top:1px solid var(--at-border); padding-top:9px; display:flex; flex-direction:column; gap:8px; }
-.at-activeTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
-.at-activeItem { display:flex; flex-direction:column; gap:4px; }
-.at-activeHead { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; }
-.at-activeName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.at-metaChip { display:inline-flex; align-items:center; border-radius:6px; padding:2px 6px; font-size:10px; color:var(--dsw-alias-label-secondary); background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); white-space:nowrap; }
-.at-logList { max-height:330px; overflow:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; }
-.at-logLine { display:flex; align-items:flex-start; gap:5px; font-size:11px; line-height:1.45; }
-.at-logTime { flex:0 0 auto; color:var(--dsw-alias-label-secondary); font-family:ui-monospace,monospace; font-size:10px; padding-top:1px; }
-.at-logDot { flex:0 0 auto; width:6px; height:6px; border-radius:50%; margin-top:5px; background:var(--at-blue); }
-.at-log-success .at-logDot { background:#16a34a; } .at-log-warn .at-logDot { background:#d97706; } .at-log-error .at-logDot { background:var(--dsw-alias-state-error-primary); } .at-log-error .at-logText { color:var(--dsw-alias-state-error-primary); }
-.at-logText { min-width:0; overflow-wrap:anywhere; }
-.at-detailTitle { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.at-backBtn { margin-bottom:4px; }
-.at-viewerHead { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:9px; }
-.at-viewerSummary { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
-.at-viewerControls { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
-.at-zoomValue, .at-rotationValue { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; min-width:44px; text-align:center; }
-.at-toolbarDivider { width:1px; height:18px; background:var(--at-border); margin:0 2px; }
-.at-tier { display:inline-flex; align-items:center; border-radius:999px; padding:3px 9px; font-size:11px; font-weight:650; background:var(--at-blue-soft); color:var(--at-blue); white-space:nowrap; }
-.at-tier-quasi_static { background:color-mix(in srgb, #0ea5e9 12%, transparent); color:#0369a1; }
-.at-tier-changing { background:color-mix(in srgb, #f59e0b 13%, transparent); color:#b45309; }
-.at-readonlyChip { background:color-mix(in srgb, #0ea5e9 9%, transparent); color:#0369a1; border-color:color-mix(in srgb, #0ea5e9 24%, transparent); white-space:normal; line-height:1.45; }
-.at-executableChip { background:color-mix(in srgb, #10b981 11%, transparent); color:#047857; border-color:color-mix(in srgb, #10b981 28%, transparent); white-space:normal; line-height:1.45; }
-.at-readonlyHint { margin:2px 0 0; color:var(--dsw-alias-label-secondary); line-height:1.5; }
-.at-tier-pending { background:color-mix(in srgb, var(--dsw-alias-label-secondary) 10%, transparent); color:var(--dsw-alias-label-secondary); }
-.at-viewport { position:relative; display:flex; align-items:flex-start; justify-content:center; overflow:auto; min-height:360px; max-height:68vh; padding:20px; border-radius:12px; background:radial-gradient(circle at 50% 35%, #1c2638 0%, #0b1220 75%); border:1px solid rgba(148,163,184,.18); }
-.at-stage { position:relative; flex:0 0 auto; max-width:100%; line-height:0; transform-origin:center center; transition:transform .18s ease; }
-.at-stageImg { display:block; width:auto; height:auto; max-width:100%; max-height:64vh; user-select:none; -webkit-user-drag:none; border-radius:5px; box-shadow:0 12px 40px rgba(0,0,0,.35); touch-action:none; }
-.at-stageImg.isActionable { cursor:pointer; }
-.at-stageImg.isInspecting { cursor:copy; }
-.at-box { position:absolute; margin:0; padding:0; border:1px solid #60a5fa; background:rgba(37,99,235,.08); pointer-events:none; border-radius:2px; box-sizing:border-box; }
-.at-box.isSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.16); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
-.at-touchMark { position:absolute; z-index:6; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; border:2px solid #f8fafc; background:rgba(37,99,235,.55); pointer-events:none; box-shadow:0 0 0 4px rgba(96,165,250,.35); animation:at-touchPulse .5s ease-out; }
-.at-touchMark-swipe { border-radius:8px; background:rgba(124,58,237,.55); box-shadow:0 0 0 4px rgba(167,139,250,.3); }
-@keyframes at-touchPulse { from { transform:scale(.55); opacity:.55; } to { transform:scale(1); opacity:1; } }
-.at-stageEmpty { min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#cbd5e1; font-size:12px; line-height:1.5; text-align:center; }
-.at-stageEmpty .at-errorText { color:#fca5a5; max-width:500px; overflow-wrap:anywhere; }
-.at-stageImg.at-webDebugImg.isActionable { cursor:grab; }
-.at-stageImg.at-webDebugImg.isActionable:active { cursor:grabbing; }
-.at-webDebugNav { display:flex; flex-direction:column; gap:8px; margin:8px 0 4px; min-width:0; }
-.at-webDebugAddress { display:flex; align-items:center; gap:6px; min-width:0; }
-.at-webDebugAddress .at-textInput { flex:1 1 auto; min-width:0; font-size:12px; }
-.at-webDebugTabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
-.at-webDebugTab { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--at-border); background:transparent; color:var(--dsw-alias-label-secondary); border-radius:8px; padding:4px 8px; font-size:11px; cursor:pointer; }
-.at-webDebugTab.isActive { background:var(--at-blue-soft); color:var(--at-blue); border-color:color-mix(in srgb,var(--at-blue) 40%,transparent); font-weight:650; }
-.at-webDebugTab:disabled { opacity:.6; cursor:default; }
-.at-webDebugTabIndex { font-weight:700; flex:0 0 auto; }
-.at-spinner { display:inline-block; width:15px; height:15px; border-radius:50%; border:2px solid rgba(148,163,184,.35); border-top-color:currentColor; animation:at-spin .9s linear infinite; flex:0 0 auto; }
-@keyframes at-spin { to { transform:rotate(360deg); } }
-.at-previewFoot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; }
-.at-hint { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.5; margin:0; }
-.at-detailPage { gap:12px; }
-.at-detailHero { align-items:flex-start; }
-.at-detailIdentity { display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1; }
-.at-detailIdentityMain { min-width:0; }
-.at-detailIdentity .at-backBtn { margin:1px 0 0; flex:0 0 auto; }
-.at-detailMetaRow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:4px; min-width:0; }
-.at-detailMetaRow .at-metaChip { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-.at-detailWorkbench { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:12px; align-items:start; }
-.at-controlPanel { display:flex; flex-direction:column; gap:8px; min-width:0; }
-.at-controlSection { display:flex; flex-direction:column; gap:6px; min-width:0; padding-top:7px; border-top:1px solid color-mix(in srgb,var(--at-border) 70%,transparent); }
-.at-controlSection:first-of-type { padding-top:0; border-top:0; }
-.at-controlSectionTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
-.at-gestureRow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
-.at-inspectorPanel { display:flex; flex-direction:column; gap:10px; }
-.at-inspectorHead { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
-.at-inspectorTabs { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--at-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); flex-wrap:wrap; }
-.at-inspectorTab { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; border-radius:7px; padding:5px 9px; font-size:12px; cursor:pointer; color:var(--dsw-alias-label-secondary); }
-.at-inspectorTab:hover { color:var(--at-blue); }
-.at-inspectorTab.isActive { background:var(--at-blue-soft); color:var(--at-blue); font-weight:650; }
-.at-tabCount { display:inline-flex; align-items:center; min-width:18px; justify-content:center; font-size:10px; border-radius:999px; padding:0 5px; background:color-mix(in srgb,var(--at-blue) 11%,transparent); color:var(--at-blue); }
-.at-inspectorBody { min-height:180px; }
-.at-elementsPanel { display:flex; flex-direction:column; gap:6px; }
-.at-elementsPanel .at-elementList { max-height:330px; overflow:auto; }
-.at-infoGrid { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; }
-.at-element { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:7px; border:1px solid transparent; background:transparent; border-radius:7px; padding:6px 7px; text-align:left; cursor:pointer; font-size:12px; width:100%; }
-.at-element:hover { background:var(--at-blue-soft); }
-.at-element.isSelected { border-color:color-mix(in srgb, var(--at-blue) 36%, var(--at-border)); background:var(--at-blue-soft); }
-.at-elementRole { font-size:10px; font-weight:700; color:var(--at-blue); background:color-mix(in srgb, var(--at-blue) 10%, transparent); border-radius:5px; padding:1px 5px; max-width:95px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-elementText { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-elementMeta { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-infoList { margin:0; display:grid; grid-template-columns:1fr; gap:0; }
-.at-infoList > div { display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid color-mix(in srgb, var(--at-border) 72%, transparent); padding:5px 0; font-size:12px; }
-.at-infoList > div:last-child { border-bottom:0; }
-.at-infoList dt { color:var(--dsw-alias-label-secondary); font-size:11px; }
-.at-infoList dd { margin:0; font-weight:600; text-align:right; overflow-wrap:anywhere; }
-.at-controlPanel { display:flex; flex-direction:column; gap:8px; }
-.at-controlDivider { border-top:1px solid var(--at-border); margin:3px 0; }
-.at-inlineActions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.at-leaseBox { display:flex; flex-direction:column; gap:7px; }
-.at-okText { margin:0; font-size:12px; color:var(--dsw-alias-state-success-primary); }
-.at-warnText { margin:0; font-size:11px; color:var(--dsw-alias-state-warn-primary); line-height:1.5; }
-.at-checkRow { display:flex; align-items:flex-start; gap:6px; font-size:11px; color:var(--dsw-alias-label-secondary); cursor:pointer; line-height:1.45; }
-.at-leaseList { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--dsw-alias-label-secondary); }
-.at-leaseList li { display:flex; justify-content:space-between; gap:8px; }
-.at-fieldLabel { display:block; font-size:11px; color:var(--dsw-alias-label-secondary); margin-top:2px; }
-.at-textInput { display:block; width:100%; resize:vertical; min-height:48px; border:1px solid var(--at-border); border-radius:8px; background:var(--dsw-alias-bg-base); color:inherit; padding:7px 8px; font:inherit; font-size:12px; line-height:1.4; }
-.at-keyGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
-.at-keyBtn { border:1px solid var(--at-border); background:var(--at-card-bg); border-radius:7px; padding:5px 4px; font-size:11px; cursor:pointer; white-space:nowrap; }
-.at-keyBtn:hover:not(:disabled) { border-color:var(--at-blue); color:var(--at-blue); }
-.at-keyBtn:disabled { opacity:.42; cursor:not-allowed; }
-.at-controlFoot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:2px; }
-.at-selectedElement { font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
-.at-runList { display:flex; flex-direction:column; gap:10px; }
-.at-runCard { display:flex; flex-direction:column; gap:9px; }
-.at-runHead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
-.at-runProgress { display:flex; align-items:center; gap:8px; }
-.at-runProgress .at-progressTrack { flex:1; height:7px; }
-.at-runItems { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px; }
-.at-runItem { border:1px solid var(--at-border); border-radius:8px; padding:7px 8px; display:flex; flex-direction:column; gap:4px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent); }
-.at-runItemHead { display:flex; justify-content:space-between; gap:8px; font-size:11px; }
-.at-runItemName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-runItemState { color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-reportStats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.at-miniStat { display:flex; flex-direction:column; gap:2px; border:1px solid var(--at-border); border-radius:10px; padding:9px 11px; background:var(--at-card-bg); }
-.at-miniStatValue { font-size:19px; line-height:1.2; font-weight:700; }
-.at-miniStatLabel { font-size:11px; color:var(--dsw-alias-label-secondary); }
-.at-chartLegend { display:flex; gap:12px; align-items:center; font-size:11px; color:var(--dsw-alias-label-secondary); flex-wrap:wrap; }
-.at-legendDot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:3px; }
-.at-legendDot.isPassed { background:#2563eb; } .at-legendDot.isFailed { background:#93c5fd; }
-.at-chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; align-items:end; min-height:220px; padding:6px 4px 0; }
-.at-chartCol { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
-.at-chartValue { min-height:15px; font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-chartTrack { height:150px; width:100%; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--at-border); }
-.at-chartBar { width:min(32px,54%); display:flex; flex-direction:column-reverse; border-radius:6px 6px 2px 2px; overflow:hidden; background:#93c5fd; min-height:4px; transition:height .25s ease; }
-.at-chartBarPassed { width:100%; background:#2563eb; }
-.at-chartLabel { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-chartEmpty { min-height:210px; display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); font-size:12px; border:1px dashed var(--at-border); border-radius:10px; }
-.at-casePanel, .at-evidencePanel { min-height:280px; }
-.at-casePanelWide { min-height:0; }
-.at-caseList { display:flex; flex-direction:column; gap:5px; max-height:520px; overflow:auto; }
-.at-caseListWide { max-height:none; }
-.at-caseItem { display:flex; align-items:center; gap:8px; width:100%; text-align:left; border:1px solid transparent; background:transparent; border-radius:8px; padding:7px 8px; cursor:pointer; }
-.at-caseItem:hover { background:var(--at-blue-soft); }
-.at-caseItem.isSelected { background:var(--at-blue-soft); border-color:color-mix(in srgb, var(--at-blue) 26%, var(--at-border)); }
-.at-caseDot { width:8px; height:8px; border-radius:50%; background:var(--dsw-alias-label-secondary); flex:0 0 auto; }
-.at-caseDot-passed { background:#16a34a; } .at-caseDot-failed { background:var(--dsw-alias-state-error-primary); } .at-caseDot-cancelled { background:#d97706; } .at-caseDot-running { background:var(--at-blue); }
-.at-caseMain { flex:1; display:flex; flex-direction:column; gap:1px; min-width:0; }
-.at-caseName { font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.at-caseMeta { font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
-.at-caseBadge { font-size:10px; border-radius:999px; padding:2px 7px; white-space:nowrap; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); color:var(--dsw-alias-label-secondary); }
-.at-caseBadge-passed { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
-.at-caseBadge-failed { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
-.at-caseBadge-running { color:var(--at-blue); background:var(--at-blue-soft); }
-.at-evidenceName { font-size:14px; font-weight:700; margin-bottom:7px; overflow-wrap:anywhere; }
-.at-evidenceMetaGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
-.at-evidenceMetaGrid > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
-.at-summaryText { margin:0 0 8px; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
-.at-integrity { display:flex; gap:8px; align-items:center; font-size:11px; padding:6px 8px; border-radius:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent); margin-bottom:2px; }
-.at-artifactList { display:flex; flex-direction:column; gap:4px; max-height:170px; overflow:auto; }
-.at-artifactItem { display:flex; align-items:center; justify-content:space-between; gap:8px; border:1px solid transparent; background:transparent; border-radius:7px; padding:5px 7px; text-align:left; cursor:pointer; font-size:11px; }
-.at-artifactItem:hover { background:var(--at-blue-soft); }
-.at-artifactItem.isSelected { border-color:color-mix(in srgb, var(--at-blue) 26%, var(--at-border)); background:var(--at-blue-soft); }
-.at-artifactPath { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.at-artifactMeta { flex:0 0 auto; color:var(--dsw-alias-label-secondary); font-size:10px; white-space:nowrap; }
-.at-artifactView { margin-top:8px; border:1px solid var(--at-border); border-radius:10px; padding:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); max-height:420px; overflow:auto; }
-.at-artifactView.at-artifactLoading { display:flex; align-items:center; gap:7px; color:var(--dsw-alias-label-secondary); font-size:12px; }
-.at-artifactHead { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:6px; }
-.at-artifactImage { display:block; max-width:100%; height:auto; border-radius:6px; cursor:zoom-in; }
-.at-evidenceImageStage { position:relative; display:block; width:fit-content; max-width:100%; margin:0 auto; line-height:0; }
-.at-evidenceImageStage .at-artifactImage { display:block; max-width:100%; height:auto; margin:0; }
-.at-actionOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
-.at-actionOverlayLegend { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:6px; font-size:11px; color:var(--dsw-alias-label-secondary); text-align:center; }
-.at-pre { margin:6px 0 0; padding:8px; border-radius:7px; background:var(--dsw-alias-bg-base); border:1px solid var(--at-border); max-height:300px; overflow:auto; font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
-.at-body.isFocus { grid-template-columns:188px minmax(0,1fr); }
-.at-right.isDrawer { position:fixed; z-index:1500; top:84px; right:16px; bottom:16px; width:min(352px,92vw); overflow:auto; padding:10px; border:1px solid var(--at-border-strong); border-radius:14px; background:var(--dsw-alias-bg-base); box-shadow:0 24px 64px rgba(2,6,23,.32); }
-.at-drawerHead { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 4px 8px; }
-.at-root.isFocus .at-detailTitle { overflow-wrap:anywhere; }
-.at-runTagRow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:5px; }
-.at-runItem.is-failed { border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 32%,var(--at-border)); }
-.at-runItem.is-passed { border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 28%,var(--at-border)); }
-.at-runItemMeta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:10px; color:var(--dsw-alias-label-secondary); }
-.at-runItemMeta .at-linkBtn { padding:0; font-size:10px; }
-.at-scheduleCard.isEnabled { border-color:color-mix(in srgb,var(--at-blue) 24%,var(--at-border)); }
-.at-scheduleSourceRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:5px; max-width:560px; }
-.at-scheduleSourceRow .at-fieldLabel { margin:0; white-space:nowrap; }
-.at-scheduleSource { flex:1; min-width:190px; min-height:30px; }
-.at-evidencePage { gap:12px; }
-.at-evidenceTopbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-.at-evidenceTopbar .at-backBtn { margin:0; }
-.at-evidenceHero { display:flex; flex-direction:column; gap:8px; background:linear-gradient(115deg,color-mix(in srgb,var(--at-blue) 7%,var(--at-card-bg)),var(--at-card-bg) 58%); }
-.at-evidenceHeroHead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
-.at-evidenceHeroMain { min-width:0; }
-.at-evidenceTitle { margin:0 0 2px; overflow-wrap:anywhere; }
-.at-evidenceTabs { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-.at-evidenceTabs .at-segment { padding:5px 16px; font-size:12px; }
-.at-evidenceTimelineArea { display:flex; flex-direction:column; gap:10px; }
-.at-timelineToolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-.at-evidenceLayout { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,.95fr); gap:12px; align-items:start; }
-.at-timelinePanel { min-width:0; }
-.at-timelineList { list-style:none; margin:0; padding:0 3px 0 0; display:flex; flex-direction:column; gap:6px; max-height:min(72vh,760px); overflow:auto; }
-.at-timelineGroup { list-style:none; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin:5px 2px 0; padding:5px 8px; border-radius:7px; border:1px solid color-mix(in srgb,var(--at-blue) 22%,var(--at-border)); background:color-mix(in srgb,var(--at-blue) 5%,var(--dsw-alias-bg-base)); font-size:11px; line-height:1.35; }
-.at-timelineGroup:first-child { margin-top:0; }
-.at-timelineGroup.isRun { border-color:var(--at-border); background:color-mix(in srgb,var(--dsw-alias-bg-base) 70%,transparent); }
-.at-timelineGroupTitle { font-weight:700; color:var(--dsw-alias-label-primary); }
-.at-timelineGroupFlow { color:var(--dsw-alias-label-secondary); font-size:10px; }
-.at-timelineEntry { min-width:0; }
-.at-timelineItem { display:grid; grid-template-columns:78px 20px minmax(0,1fr); gap:6px; align-items:stretch; width:100%; border:1px solid transparent; background:transparent; border-radius:9px; padding:2px 3px; text-align:left; cursor:pointer; }
-.at-timelineItem:hover { background:var(--at-blue-soft); }
-.at-timelineItem.isSelected { border-color:color-mix(in srgb,var(--at-blue) 30%,var(--at-border)); background:var(--at-blue-soft); }
-.at-timelineTime { font-family:ui-monospace,monospace; font-size:10px; color:var(--dsw-alias-label-secondary); padding-top:9px; white-space:nowrap; }
-.at-timelineRail { position:relative; display:flex; justify-content:center; }
-.at-timelineRail::before { content:''; position:absolute; top:0; bottom:-8px; left:50%; width:1px; background:var(--at-border); }
-.at-timelineEntry:last-child .at-timelineRail::before { bottom:50%; }
-.at-timelineDot { position:relative; z-index:1; margin-top:11px; width:9px; height:9px; border-radius:50%; background:var(--at-blue); box-shadow:0 0 0 3px var(--at-blue-soft); }
-.at-timelineEntry.is-image .at-timelineDot { background:#7c3aed; box-shadow:0 0 0 3px color-mix(in srgb,#7c3aed 15%,transparent); }
-.at-timelineEntry.is-log .at-timelineDot { background:#0891b2; box-shadow:0 0 0 3px color-mix(in srgb,#0891b2 15%,transparent); }
-.at-timelineCard { display:flex; flex-direction:column; gap:3px; min-width:0; padding:6px 8px; border:1px solid var(--at-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 52%,transparent); }
-.at-timelineItem.isSelected .at-timelineCard { border-color:color-mix(in srgb,var(--at-blue) 36%,var(--at-border)); background:var(--at-blue-soft); }
-.at-timelineTitleRow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
-.at-timelineGlyph { font-size:12px; color:var(--at-blue); flex:0 0 auto; }
-.at-timelineEntry.is-image .at-timelineGlyph { color:#7c3aed; }
-.at-timelineKind { font-size:10px; font-weight:650; color:var(--at-blue); white-space:nowrap; }
-.at-timelineEntry.is-image .at-timelineKind { color:#7c3aed; }
-.at-timelineTitle { flex:1; min-width:0; font-size:12px; font-weight:650; overflow-wrap:anywhere; }
-.at-timelineSummary { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.45; overflow-wrap:anywhere; }
-.at-timelinePath { font-family:ui-monospace,monospace; font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
-.at-timelineViewer { position:sticky; top:10px; display:flex; flex-direction:column; gap:8px; min-height:300px; min-width:0; }
-.at-evidenceArtifactView { margin-top:0; max-height:72vh; overflow:auto; }
-.at-evidenceArtifactView .at-evidenceImageStage { max-width:100%; }
-.at-evidenceArtifactView .at-artifactImage { max-height:66vh; width:auto; max-width:100%; margin:0 auto; }
-.at-evidenceStepDetail { display:flex; flex-direction:column; gap:8px; min-width:0; }
-.at-evidenceOverview { display:flex; flex-direction:column; gap:4px; }
-.at-evidenceOverview .at-pre { max-height:44vh; }
-.at-scheduleList { display:flex; flex-direction:column; gap:10px; }
-.at-scheduleCard { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
-.at-scheduleEditor { display:flex; flex-direction:column; gap:10px; }
-.at-scheduleFormGrid { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); align-items:end; }
-.at-scheduleDescriptionField { grid-column:1 / -1; }
-.at-scheduleMain { flex:1; min-width:220px; display:flex; flex-direction:column; gap:3px; }
-.at-scheduleTitleRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.at-scheduleMeta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px; }
-.at-scheduleActions { display:flex; align-items:center; gap:10px; }
-.at-note { border:1px dashed color-mix(in srgb, var(--at-blue) 35%, var(--at-border)); background:var(--at-blue-soft); color:var(--dsw-alias-label-secondary); border-radius:10px; padding:8px 11px; font-size:11px; line-height:1.5; }
-.at-switch { position:relative; width:48px; height:27px; padding:0; border:0; border-radius:999px; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 26%, transparent); cursor:pointer; transition:background .18s ease; flex:0 0 auto; }
-.at-switch.isOn { background:var(--at-blue); }
-.at-switchKnob { position:absolute; top:3px; left:3px; width:21px; height:21px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.22); transition:transform .18s ease; }
-.at-switch.isOn .at-switchKnob { transform:translateX(21px); }
-.at-templateCard { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; border-color:color-mix(in srgb, var(--at-blue) 20%, var(--at-border)); background:linear-gradient(115deg, var(--at-blue-soft), var(--at-card-bg)); }
-.at-templateGrid { display:flex; flex-direction:column; gap:10px; }
-.at-templateGrid .at-templateCard { margin-top:0; }
-.at-templateHint { margin-top:4px; font-size:12px; }
-.at-templateTitleRow { display:flex; align-items:center; gap:7px; margin-bottom:3px; }
-.at-chip { display:inline-flex; align-items:center; border-radius:999px; padding:2px 8px; font-size:10px; white-space:nowrap; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); color:var(--dsw-alias-label-secondary); }
-.at-chipBlue { color:var(--at-blue); background:color-mix(in srgb, var(--at-blue) 12%, transparent); }
-.at-settingsGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.at-settingsGroup { grid-column:1/-1; padding:6px 2px 0; border-top:1px solid var(--at-border); }
-.at-settingsGroup:first-child { border-top:0; padding-top:0; }
-.at-groupReadonly { order:1; } .at-envReadonly { order:2; }
-.at-groupEditable { order:3; } .at-envEditable { order:4; }
-.at-settingsCard { display:flex; flex-direction:column; gap:8px; }
-.at-settingsAbout, .at-safetyCard { grid-column:1 / -1; }
-.at-policyTerminals { display:flex; flex-direction:column; gap:10px; }
-.at-policyTerminal { display:flex; flex-direction:column; gap:5px; padding:10px 12px; border:1px solid var(--at-border); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.at-policyTerminal .at-h4 { margin:0; }
-.at-policyLists { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.at-policyList { display:flex; flex-direction:column; gap:6px; min-width:0; padding:8px; border:1px solid color-mix(in srgb,var(--at-border) 75%,transparent); border-radius:8px; }
-.at-policyListHead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.at-policyChips { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:26px; }
-.at-policyChip { display:inline-flex; align-items:center; gap:4px; max-width:100%; padding:2px 4px 2px 9px; border:1px solid color-mix(in srgb,var(--at-blue) 28%,var(--at-border)); border-radius:999px; background:var(--at-blue-soft); font-size:11px; line-height:1.5; }
-.at-policyChip > span { min-width:0; overflow-wrap:anywhere; }
-.at-policyChip > button { flex:0 0 auto; width:18px; height:18px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--dsw-alias-label-secondary); font-size:14px; line-height:1; cursor:pointer; }
-.at-policyChip > button:hover { background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent); color:var(--dsw-alias-label-primary); }
-.at-policyList-blacklist .at-policyChip { border-color:color-mix(in srgb,#dc2626 35%,var(--at-border)); background:color-mix(in srgb,#dc2626 9%,transparent); }
-.at-policyAdd { display:flex; align-items:center; gap:6px; }
-.at-policyAdd .at-input { flex:1; min-width:0; }
-.at-envStatusRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.at-segmentControl { display:inline-flex; border:1px solid var(--at-border); border-radius:8px; overflow:hidden; width:fit-content; }
-.at-segment { border:0; border-right:1px solid var(--at-border); background:var(--at-card-bg); padding:6px 15px; cursor:pointer; font-size:12px; }
-.at-segment:last-child { border-right:0; }
-.at-segment.isActive { background:var(--at-blue); color:#fff; }
-.at-perfWindowControl { flex-wrap:wrap; gap:4px; max-width:100%; border:0; border-radius:0; overflow:visible; background:transparent; }
-.at-perfWindowControl .at-segment { flex:1 0 auto; border:1px solid var(--at-border); border-radius:8px; padding:5px 10px; background:color-mix(in srgb,var(--at-card-bg) 82%,transparent); transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease; }
-.at-perfWindowControl .at-segment:hover:not(.isActive) { border-color:color-mix(in srgb,var(--at-blue) 45%,var(--at-border)); background:var(--at-card-bg); }
-.at-perfWindowControl .at-segment.isActive { border-color:var(--at-blue); background:var(--at-blue); color:#fff; font-weight:600; box-shadow:0 2px 8px color-mix(in srgb,var(--at-blue) 26%,transparent); }
-.at-perfWindowControl .at-segment:focus-visible { outline:2px solid color-mix(in srgb,var(--at-blue) 58%,transparent); outline-offset:1px; }
-.at-modalBackdrop { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; background:rgba(2,6,23,.62); backdrop-filter:blur(4px); padding:24px; }
-.at-mirrorBox { display:flex; flex-direction:column; gap:10px; width:min(1120px,94vw); max-height:92vh; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); border:1px solid var(--at-border-strong); border-radius:16px; padding:14px; box-shadow:0 30px 80px rgba(0,0,0,.4); overflow:auto; }
-.at-mirrorHead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
-.at-mirrorTitle { margin-bottom:3px; }
-.at-mirrorViewport { min-height:420px; max-height:72vh; }
-.at-mirrorImg { max-height:66vh; }
-.at-mirrorFoot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.at-lightbox { position:fixed; inset:0; z-index:2100; background:rgba(2,6,23,.82); display:flex; align-items:center; justify-content:center; padding:28px; }
-.at-lightboxClose { position:absolute; top:16px; right:18px; width:36px; height:36px; border-radius:50%; border:1px solid rgba(255,255,255,.4); background:rgba(0,0,0,.45); color:#fff; font-size:22px; cursor:pointer; z-index:1; }
-.at-lightboxScroll { max-width:94vw; max-height:92vh; overflow:auto; border-radius:8px; background:#0b1220; }
-.at-lightboxStage { position:relative; display:inline-block; line-height:0; max-width:none; }
-.at-lightboxImg { display:block; max-width:none; max-height:none; }
-.at-toast { position:fixed; right:20px; bottom:20px; z-index:2200; display:flex; align-items:center; gap:10px; max-width:min(480px,90vw); border:1px solid color-mix(in srgb, var(--at-blue) 30%, var(--at-border)); background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); border-radius:10px; padding:9px 12px; box-shadow:0 12px 30px rgba(15,23,42,.18); font-size:12px; line-height:1.45; }
-.at-toastError { border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--at-border)); }
-.at-toastClose { border:0; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; font-size:16px; line-height:1; }
+.autotest-root { --autotest-blue:#2563eb; --autotest-blue-dark:#1d4ed8; --autotest-blue-soft:#eff6ff; --autotest-card-bg:var(--dsw-alias-bg-layer-1); --autotest-border:var(--dsw-alias-border-l1); --autotest-border-strong:var(--dsw-alias-border-l2); color:var(--dsw-alias-label-primary); display:flex; flex-direction:column; gap:14px; width:100%; height:100%; min-height:0; max-height:100%; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; padding:16px 18px 22px; box-sizing:border-box; font-family:inherit; container-type:inline-size; text-align:left; line-height:1.45; }
+.autotest-root > * { flex-shrink:0; }
+.autotest-root * { box-sizing:border-box; }
+.autotest-root button { font:inherit; color:inherit; }
+.autotest-root button:focus-visible, .autotest-root input:focus-visible, .autotest-root textarea:focus-visible { outline:2px solid var(--autotest-blue); outline-offset:2px; }
+.autotest-title { margin:0; font-size:26px; line-height:1.15; letter-spacing:-0.02em; font-weight:750; }
+.autotest-subtitle { margin:2px 0 0; font-size:13px; color:var(--dsw-alias-label-secondary); }
+.autotest-topbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+.autotest-brand { display:flex; align-items:center; gap:11px; min-width:240px; border:0; padding:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; border-radius:10px; }
+.autotest-brand:hover .autotest-title { color:var(--autotest-blue); }
+.autotest-brand:focus-visible { outline:2px solid var(--autotest-blue); outline-offset:3px; }
+.autotest-brandMark { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; color:#fff; background:linear-gradient(135deg,#2563eb,#4f46e5); box-shadow:0 6px 18px rgba(37,99,235,.25); }
+.autotest-envChips { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.autotest-envChip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--autotest-border); background:var(--autotest-card-bg); color:var(--dsw-alias-label-secondary); border-radius:999px; padding:4px 9px; font-size:11px; white-space:nowrap; }
+.autotest-envDot { width:7px; height:7px; border-radius:50%; background:#22c55e; display:inline-block; }
+.autotest-topActions { display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap; }
+.autotest-search { display:flex; align-items:center; gap:6px; min-width:230px; background:var(--autotest-card-bg); border:1px solid var(--autotest-border); border-radius:9px; padding:0 10px; height:36px; }
+.autotest-search:focus-within { border-color:var(--autotest-blue); box-shadow:0 0 0 3px color-mix(in srgb, var(--autotest-blue) 16%, transparent); }
+.autotest-searchIcon { font-size:19px; color:var(--dsw-alias-label-secondary); line-height:1; }
+.autotest-search input { border:0; outline:0; background:transparent; color:inherit; font-size:13px; width:100%; padding:0; }
+.autotest-search input::placeholder { color:var(--dsw-alias-label-secondary); opacity:.8; }
+.autotest-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid var(--autotest-border-strong); background:var(--autotest-card-bg); color:inherit; border-radius:9px; padding:7px 12px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s, transform .15s; }
+.autotest-btn:hover:not(:disabled) { border-color:var(--autotest-blue); color:var(--autotest-blue); }
+.autotest-btn:disabled { opacity:.45; cursor:not-allowed; }
+.autotest-btnPrimary { background:var(--autotest-blue); border-color:var(--autotest-blue); color:#fff !important; }
+.autotest-btnPrimary:hover:not(:disabled) { background:var(--autotest-blue-dark); border-color:var(--autotest-blue-dark); color:#fff !important; }
+.autotest-btnDanger { color:var(--dsw-alias-state-error-primary); border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 38%, var(--autotest-border)); }
+.autotest-btnDanger:hover:not(:disabled) { background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, transparent); border-color:var(--dsw-alias-state-error-primary); color:var(--dsw-alias-state-error-primary); }
+.autotest-btnSmall { display:inline-flex; align-items:center; justify-content:center; gap:4px; border:1px solid var(--autotest-border); background:var(--autotest-card-bg); color:inherit; border-radius:7px; padding:4px 9px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.autotest-btnSmall:hover:not(:disabled) { border-color:var(--autotest-blue); color:var(--autotest-blue); }
+.autotest-btnSmall:disabled { opacity:.45; cursor:not-allowed; }
+.autotest-btnSmall.autotest-btnQuickAllow { background:var(--autotest-blue); border-color:var(--autotest-blue); color:#fff; font-weight:650; box-shadow:0 3px 10px color-mix(in srgb,var(--autotest-blue) 24%,transparent); }
+.autotest-btnSmall.autotest-btnQuickAllow:hover:not(:disabled) { background:color-mix(in srgb,var(--autotest-blue) 88%,#fff); border-color:var(--autotest-blue); color:#fff; transform:translateY(-1px); }
+.autotest-btnSmallPrimary { background:var(--autotest-blue-soft); color:var(--autotest-blue); border-color:color-mix(in srgb, var(--autotest-blue) 30%, var(--autotest-border)); }
+.autotest-iconBtn { display:inline-flex; align-items:center; justify-content:center; min-width:30px; height:30px; border:1px solid var(--autotest-border); background:var(--autotest-card-bg); border-radius:8px; font-size:17px; cursor:pointer; line-height:1; }
+.autotest-iconBtn:hover:not(:disabled) { border-color:var(--autotest-blue); color:var(--autotest-blue); }
+.autotest-iconBtn:disabled { opacity:.4; cursor:not-allowed; }
+.autotest-settingsBtn { min-width:36px; height:36px; }
+.autotest-linkBtn { border:0; background:transparent; color:var(--autotest-blue); font-size:12px; cursor:pointer; padding:2px 4px; }
+.autotest-linkBtn:disabled { opacity:.45; cursor:not-allowed; }
+.autotest-connectBtn { height:36px; }
+.autotest-banner { display:flex; align-items:flex-start; justify-content:space-between; gap:10px 12px; flex-wrap:wrap; border-radius:10px; padding:10px 12px; font-size:12px; line-height:1.55; border:1px solid var(--autotest-border); background:var(--autotest-card-bg); }
+.autotest-bannerContent { display:flex; flex-direction:column; gap:4px; flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
+.autotest-bannerDetail { color:var(--dsw-alias-state-error-primary); font-size:11.5px; }
+.autotest-bannerActions { flex:0 0 auto; margin-left:auto; }
+.autotest-bannerError { border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--autotest-border)); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 7%, var(--autotest-card-bg)); }
+.autotest-bannerWarn { border-color:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 42%, var(--autotest-border)); background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 7%, var(--autotest-card-bg)); }
+.autotest-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.autotest-kpi { position:relative; overflow:hidden; background:var(--autotest-card-bg); border:1px solid var(--autotest-border); border-radius:14px; padding:12px 14px; min-height:92px; box-shadow:0 1px 2px rgba(15,23,42,.03); }
+.autotest-kpi::after { content:''; position:absolute; right:-28px; top:-34px; width:90px; height:90px; border-radius:50%; background:var(--autotest-blue-soft); opacity:.55; }
+.autotest-kpiTop { display:flex; align-items:center; justify-content:space-between; position:relative; z-index:1; }
+.autotest-kpiLabel { font-size:12px; color:var(--dsw-alias-label-secondary); }
+.autotest-kpiPulse { width:7px; height:7px; border-radius:50%; background:var(--autotest-blue); opacity:.75; }
+.autotest-kpiValue { position:relative; z-index:1; font-size:28px; line-height:1.15; font-weight:750; margin-top:4px; letter-spacing:-.02em; }
+.autotest-kpiHint { position:relative; z-index:1; margin-top:3px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.autotest-kpi-green .autotest-kpiPulse { background:#16a34a; } .autotest-kpi-violet .autotest-kpiPulse { background:#7c3aed; } .autotest-kpi-amber .autotest-kpiPulse { background:#d97706; }
+.autotest-body { display:grid; grid-template-columns:188px minmax(0,1fr) 310px; gap:14px; align-items:start; }
+.autotest-sideNav { display:flex; flex-direction:column; gap:12px; background:var(--autotest-card-bg); border:1px solid var(--autotest-border); border-radius:14px; padding:10px; position:sticky; top:10px; }
+.autotest-navGroup { display:flex; flex-direction:column; gap:2px; }
+.autotest-navGroupTitle { padding:2px 9px 5px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--dsw-alias-label-secondary); font-weight:700; }
+.autotest-navItem { display:flex; align-items:center; gap:9px; width:100%; text-align:left; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--dsw-alias-label-secondary); padding:7px 9px; cursor:pointer; font-size:13px; }
+.autotest-navItem:hover { background:var(--autotest-blue-soft); color:var(--autotest-blue); }
+.autotest-navItem.isActive { background:var(--autotest-blue-soft); border-color:color-mix(in srgb, var(--autotest-blue) 16%, var(--autotest-border)); color:var(--autotest-blue); font-weight:650; }
+.autotest-navItem svg { flex:0 0 auto; }
+.autotest-navLabel { flex:1; min-width:0; }
+.autotest-navCount { min-width:18px; text-align:center; border-radius:999px; padding:0 5px; font-size:10px; background:color-mix(in srgb, var(--autotest-blue) 12%, transparent); color:var(--autotest-blue); }
+.autotest-navFoot { margin-top:4px; border-top:1px solid var(--autotest-border); padding:9px 8px 2px; display:flex; align-items:center; gap:6px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.autotest-liveDot { width:7px; height:7px; border-radius:50%; background:var(--dsw-alias-label-secondary); opacity:.4; }
+.autotest-liveDot.isOn { background:#22c55e; opacity:1; box-shadow:0 0 0 3px rgba(34,197,94,.15); }
+.autotest-main { min-width:0; }
+.autotest-page { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.autotest-pageHead { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.autotest-pageHead > div:first-child { min-width:0; }
+.autotest-h2 { margin:0 0 2px; font-size:20px; line-height:1.25; font-weight:720; letter-spacing:-.01em; }
+.autotest-h3 { margin:0; font-size:13px; line-height:1.3; font-weight:700; }
+.autotest-h4 { margin:10px 0 6px; font-size:12px; font-weight:700; }
+.autotest-pageSub { margin:0; font-size:12px; color:var(--dsw-alias-label-secondary); line-height:1.5; }
+.autotest-muted { color:var(--dsw-alias-label-secondary); }
+.autotest-small { font-size:11px; }
+.autotest-mono { font-family:ui-monospace,monospace; font-size:11px; overflow-wrap:anywhere; }
+.autotest-headActions { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.autotest-selectedCount { font-size:11px; }
+.autotest-filterRow { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.autotest-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.autotest-filterChip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--autotest-border); background:var(--autotest-card-bg); color:var(--dsw-alias-label-secondary); border-radius:999px; padding:4px 10px; font-size:12px; cursor:pointer; }
+.autotest-filterChip:hover { border-color:var(--autotest-blue); color:var(--autotest-blue); }
+.autotest-filterChip.isActive { background:var(--autotest-blue); border-color:var(--autotest-blue); color:#fff; }
+.autotest-chipCount { font-size:10px; opacity:.72; }
+.autotest-filterHint { font-size:11px; }
+.autotest-cardGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+.autotest-deviceCard { position:relative; display:flex; flex-direction:column; gap:9px; padding:12px; border:1px solid var(--autotest-border); border-radius:14px; background:var(--autotest-card-bg); box-shadow:0 1px 2px rgba(15,23,42,.025); transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+.autotest-deviceCard:hover { transform:translateY(-2px); border-color:var(--autotest-border-strong); box-shadow:0 10px 24px rgba(15,23,42,.08); }
+.autotest-deviceCard.isSelected { border-color:var(--autotest-blue); box-shadow:0 0 0 1px var(--autotest-blue), 0 8px 20px rgba(37,99,235,.10); }
+.autotest-cardTop { display:flex; align-items:center; gap:8px; }
+.autotest-checkbox { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; cursor:pointer; }
+.autotest-checkbox input { position:absolute; opacity:0; width:1px; height:1px; }
+.autotest-checkboxUi { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid var(--autotest-border-strong); border-radius:5px; background:var(--dsw-alias-bg-base); font-size:12px; line-height:1; color:#fff; }
+.autotest-checkbox input:checked + .autotest-checkboxUi { background:var(--autotest-blue); border-color:var(--autotest-blue); }
+.autotest-checkbox input:disabled + .autotest-checkboxUi { opacity:.35; cursor:not-allowed; }
+.autotest-checkbox input:focus-visible + .autotest-checkboxUi { outline:2px solid var(--autotest-blue); outline-offset:2px; }
+.autotest-kindIcon { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:10px; background:var(--autotest-blue-soft); color:var(--autotest-blue); flex:0 0 auto; }
+.autotest-kindIcon[data-kind="web"] { background:color-mix(in srgb, #7c3aed 10%, transparent); color:#7c3aed; }
+.autotest-kindIcon[data-kind="webview"] { background:color-mix(in srgb, #0891b2 10%, transparent); color:#0891b2; }
+.autotest-kindIcon[data-kind="harmony"] { background:color-mix(in srgb, #e11d48 10%, transparent); color:#e11d48; }
+.autotest-badge { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:2px 8px; font-size:11px; line-height:1.5; border:1px solid transparent; white-space:nowrap; }
+.autotest-statusDot { width:6px; height:6px; border-radius:50%; background:currentColor; display:inline-block; flex:0 0 auto; }
+.autotest-status-idle, .autotest-status-ready, .autotest-status-passed, .autotest-status-completed { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
+.autotest-status-running { color:var(--autotest-blue); background:var(--autotest-blue-soft); }
+.autotest-status-leased { color:#7c3aed; background:color-mix(in srgb, #7c3aed 11%, transparent); }
+.autotest-status-fault, .autotest-status-cancelled { color:var(--dsw-alias-state-warn-primary); background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); }
+.autotest-status-offline, .autotest-status-failed, .autotest-status-stopped { color:var(--dsw-alias-label-secondary); background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); }
+.autotest-status-failed { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 9%, transparent); }
+.autotest-cardTop .autotest-badge { margin-left:auto; }
+.autotest-cardBody { display:flex; flex-direction:column; gap:6px; width:100%; border:0; background:transparent; padding:0; text-align:left; cursor:pointer; min-width:0; }
+.autotest-deviceName { font-size:14px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+.autotest-deviceSub { font-size:11px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.autotest-cardMetaGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin-top:2px; }
+.autotest-metaItem { display:flex; flex-direction:column; gap:1px; min-width:0; padding:5px 6px; border-radius:7px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 72%, transparent); border:1px solid color-mix(in srgb, var(--autotest-border) 72%, transparent); }
+.autotest-metaLabel { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-metaValue { font-size:11px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.autotest-channel { font-size:10px; color:var(--autotest-blue); background:var(--autotest-blue-soft); border-radius:6px; padding:2px 6px; align-self:flex-start; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-cardProgress { display:flex; flex-direction:column; gap:3px; }
+.autotest-progressTrack { width:100%; height:6px; border-radius:999px; overflow:hidden; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 14%, transparent); }
+.autotest-progressFill { height:100%; border-radius:999px; background:linear-gradient(90deg,#2563eb,#60a5fa); transition:width .25s linear; }
+.autotest-progressFill.isQueued { background:var(--autotest-border-strong); }
+.autotest-progressLabel { font-size:10px; color:var(--dsw-alias-label-secondary); }
+.autotest-cardActions { display:flex; gap:6px; justify-content:flex-end; opacity:0; max-height:0; overflow:hidden; transition:opacity .16s ease, max-height .16s ease; }
+.autotest-deviceCard:hover .autotest-cardActions, .autotest-deviceCard:focus-within .autotest-cardActions { opacity:1; max-height:34px; }
+.autotest-cardActions .autotest-btnSmall { flex:1; }
+.autotest-panel { background:var(--autotest-card-bg); border:1px solid var(--autotest-border); border-radius:14px; padding:13px 14px; min-width:0; }
+.autotest-panelHead { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:9px; }
+.autotest-panelHead > div:first-child { min-width:0; }
+.autotest-count { display:inline-flex; align-items:center; justify-content:center; min-width:22px; height:20px; border-radius:999px; font-size:11px; font-weight:650; color:var(--autotest-blue); background:var(--autotest-blue-soft); padding:0 7px; }
+.autotest-emptyPanel { display:flex; flex-direction:column; align-items:center; gap:5px; padding:34px 18px; text-align:center; }
+.autotest-emptyTitle { margin:0; font-size:14px; font-weight:650; color:var(--dsw-alias-label-secondary); }
+.autotest-empty { margin:0; }
+.autotest-smallEmpty { display:flex; align-items:center; gap:7px; font-size:12px; color:var(--dsw-alias-label-secondary); padding:8px 0; }
+.autotest-right { display:flex; flex-direction:column; gap:12px; min-width:0; }
+.autotest-selectedList { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:5px; max-height:210px; overflow:auto; }
+.autotest-selectedItem { display:flex; align-items:center; gap:4px; border:1px solid var(--autotest-border); border-radius:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); }
+.autotest-selectedMain { flex:1; display:flex; align-items:center; gap:7px; min-width:0; border:0; background:transparent; padding:6px 7px; cursor:pointer; text-align:left; }
+.autotest-selectedMain:hover .autotest-selectedName { color:var(--autotest-blue); }
+.autotest-selectedName { flex:1; min-width:0; font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-selectedMeta { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-removeBtn { border:0; background:transparent; cursor:pointer; color:var(--dsw-alias-label-secondary); font-size:17px; line-height:1; padding:4px 7px; border-radius:6px; }
+.autotest-removeBtn:hover { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent); }
+.autotest-runActions { display:flex; gap:7px; margin-top:10px; }
+.autotest-runBtn { flex:1; padding:8px 8px; }
+.autotest-activeList { margin-top:10px; border-top:1px solid var(--autotest-border); padding-top:9px; display:flex; flex-direction:column; gap:8px; }
+.autotest-activeTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
+.autotest-activeItem { display:flex; flex-direction:column; gap:4px; }
+.autotest-activeHead { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:11px; }
+.autotest-activeName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.autotest-metaChip { display:inline-flex; align-items:center; border-radius:6px; padding:2px 6px; font-size:10px; color:var(--dsw-alias-label-secondary); background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); white-space:nowrap; }
+.autotest-logList { max-height:330px; overflow:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; }
+.autotest-logLine { display:flex; align-items:flex-start; gap:5px; font-size:11px; line-height:1.45; }
+.autotest-logTime { flex:0 0 auto; color:var(--dsw-alias-label-secondary); font-family:ui-monospace,monospace; font-size:10px; padding-top:1px; }
+.autotest-logDot { flex:0 0 auto; width:6px; height:6px; border-radius:50%; margin-top:5px; background:var(--autotest-blue); }
+.autotest-log-success .autotest-logDot { background:#16a34a; } .autotest-log-warn .autotest-logDot { background:#d97706; } .autotest-log-error .autotest-logDot { background:var(--dsw-alias-state-error-primary); } .autotest-log-error .autotest-logText { color:var(--dsw-alias-state-error-primary); }
+.autotest-logText { min-width:0; overflow-wrap:anywhere; }
+.autotest-detailTitle { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.autotest-backBtn { margin-bottom:4px; }
+.autotest-viewerHead { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:9px; }
+.autotest-viewerSummary { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.autotest-viewerControls { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.autotest-zoomValue, .autotest-rotationValue { font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; min-width:44px; text-align:center; }
+.autotest-toolbarDivider { width:1px; height:18px; background:var(--autotest-border); margin:0 2px; }
+.autotest-tier { display:inline-flex; align-items:center; border-radius:999px; padding:3px 9px; font-size:11px; font-weight:650; background:var(--autotest-blue-soft); color:var(--autotest-blue); white-space:nowrap; }
+.autotest-tier-quasi_static { background:color-mix(in srgb, #0ea5e9 12%, transparent); color:#0369a1; }
+.autotest-tier-changing { background:color-mix(in srgb, #f59e0b 13%, transparent); color:#b45309; }
+.autotest-readonlyChip { background:color-mix(in srgb, #0ea5e9 9%, transparent); color:#0369a1; border-color:color-mix(in srgb, #0ea5e9 24%, transparent); white-space:normal; line-height:1.45; }
+.autotest-executableChip { background:color-mix(in srgb, #10b981 11%, transparent); color:#047857; border-color:color-mix(in srgb, #10b981 28%, transparent); white-space:normal; line-height:1.45; }
+.autotest-readonlyHint { margin:2px 0 0; color:var(--dsw-alias-label-secondary); line-height:1.5; }
+.autotest-tier-pending { background:color-mix(in srgb, var(--dsw-alias-label-secondary) 10%, transparent); color:var(--dsw-alias-label-secondary); }
+.autotest-viewport { position:relative; display:flex; align-items:flex-start; justify-content:center; overflow:auto; min-height:360px; max-height:68vh; padding:20px; border-radius:12px; background:radial-gradient(circle at 50% 35%, #1c2638 0%, #0b1220 75%); border:1px solid rgba(148,163,184,.18); }
+.autotest-stage { position:relative; flex:0 0 auto; max-width:100%; line-height:0; transform-origin:center center; transition:transform .18s ease; }
+.autotest-stageImg { display:block; width:auto; height:auto; max-width:100%; max-height:64vh; user-select:none; -webkit-user-drag:none; border-radius:5px; box-shadow:0 12px 40px rgba(0,0,0,.35); touch-action:none; }
+.autotest-stageImg.isActionable { cursor:pointer; }
+.autotest-stageImg.isInspecting { cursor:copy; }
+.autotest-box { position:absolute; margin:0; padding:0; border:1px solid #60a5fa; background:rgba(37,99,235,.08); pointer-events:none; border-radius:2px; box-sizing:border-box; }
+.autotest-box.isSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.16); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
+.autotest-touchMark { position:absolute; z-index:6; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; border:2px solid #f8fafc; background:rgba(37,99,235,.55); pointer-events:none; box-shadow:0 0 0 4px rgba(96,165,250,.35); animation:autotest-touchPulse .5s ease-out; }
+.autotest-touchMark-swipe { border-radius:8px; background:rgba(124,58,237,.55); box-shadow:0 0 0 4px rgba(167,139,250,.3); }
+@keyframes autotest-touchPulse { from { transform:scale(.55); opacity:.55; } to { transform:scale(1); opacity:1; } }
+.autotest-stageEmpty { min-height:280px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:#cbd5e1; font-size:12px; line-height:1.5; text-align:center; }
+.autotest-stageEmpty .autotest-errorText { color:#fca5a5; max-width:500px; overflow-wrap:anywhere; }
+.autotest-stageImg.autotest-webDebugImg.isActionable { cursor:grab; }
+.autotest-stageImg.autotest-webDebugImg.isActionable:active { cursor:grabbing; }
+.autotest-webDebugNav { display:flex; flex-direction:column; gap:8px; margin:8px 0 4px; min-width:0; }
+.autotest-webDebugAddress { display:flex; align-items:center; gap:6px; min-width:0; }
+.autotest-webDebugAddress .autotest-textInput { flex:1 1 auto; min-width:0; font-size:12px; }
+.autotest-webDebugTabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.autotest-webDebugTab { display:inline-flex; align-items:center; gap:5px; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--autotest-border); background:transparent; color:var(--dsw-alias-label-secondary); border-radius:8px; padding:4px 8px; font-size:11px; cursor:pointer; }
+.autotest-webDebugTab.isActive { background:var(--autotest-blue-soft); color:var(--autotest-blue); border-color:color-mix(in srgb,var(--autotest-blue) 40%,transparent); font-weight:650; }
+.autotest-webDebugTab:disabled { opacity:.6; cursor:default; }
+.autotest-webDebugTabIndex { font-weight:700; flex:0 0 auto; }
+.autotest-spinner { display:inline-block; width:15px; height:15px; border-radius:50%; border:2px solid rgba(148,163,184,.35); border-top-color:currentColor; animation:autotest-spin .9s linear infinite; flex:0 0 auto; }
+@keyframes autotest-spin { to { transform:rotate(360deg); } }
+.autotest-previewFoot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:8px; }
+.autotest-hint { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.5; margin:0; }
+.autotest-detailPage { gap:12px; }
+.autotest-detailHero { align-items:flex-start; }
+.autotest-detailIdentity { display:flex; align-items:flex-start; gap:10px; min-width:0; flex:1; }
+.autotest-detailIdentityMain { min-width:0; }
+.autotest-detailIdentity .autotest-backBtn { margin:1px 0 0; flex:0 0 auto; }
+.autotest-detailMetaRow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:4px; min-width:0; }
+.autotest-detailMetaRow .autotest-metaChip { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.autotest-detailWorkbench { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:12px; align-items:start; }
+.autotest-controlPanel { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.autotest-controlSection { display:flex; flex-direction:column; gap:6px; min-width:0; padding-top:7px; border-top:1px solid color-mix(in srgb,var(--autotest-border) 70%,transparent); }
+.autotest-controlSection:first-of-type { padding-top:0; border-top:0; }
+.autotest-controlSectionTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
+.autotest-gestureRow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+.autotest-inspectorPanel { display:flex; flex-direction:column; gap:10px; }
+.autotest-inspectorHead { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+.autotest-inspectorTabs { display:inline-flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--autotest-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); flex-wrap:wrap; }
+.autotest-inspectorTab { display:inline-flex; align-items:center; gap:5px; border:0; background:transparent; border-radius:7px; padding:5px 9px; font-size:12px; cursor:pointer; color:var(--dsw-alias-label-secondary); }
+.autotest-inspectorTab:hover { color:var(--autotest-blue); }
+.autotest-inspectorTab.isActive { background:var(--autotest-blue-soft); color:var(--autotest-blue); font-weight:650; }
+.autotest-tabCount { display:inline-flex; align-items:center; min-width:18px; justify-content:center; font-size:10px; border-radius:999px; padding:0 5px; background:color-mix(in srgb,var(--autotest-blue) 11%,transparent); color:var(--autotest-blue); }
+.autotest-inspectorBody { min-height:180px; }
+.autotest-elementsPanel { display:flex; flex-direction:column; gap:6px; }
+.autotest-elementsPanel .autotest-elementList { max-height:330px; overflow:auto; }
+.autotest-infoGrid { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; }
+.autotest-element { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:7px; border:1px solid transparent; background:transparent; border-radius:7px; padding:6px 7px; text-align:left; cursor:pointer; font-size:12px; width:100%; }
+.autotest-element:hover { background:var(--autotest-blue-soft); }
+.autotest-element.isSelected { border-color:color-mix(in srgb, var(--autotest-blue) 36%, var(--autotest-border)); background:var(--autotest-blue-soft); }
+.autotest-elementRole { font-size:10px; font-weight:700; color:var(--autotest-blue); background:color-mix(in srgb, var(--autotest-blue) 10%, transparent); border-radius:5px; padding:1px 5px; max-width:95px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-elementText { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-elementMeta { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-infoList { margin:0; display:grid; grid-template-columns:1fr; gap:0; }
+.autotest-infoList > div { display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid color-mix(in srgb, var(--autotest-border) 72%, transparent); padding:5px 0; font-size:12px; }
+.autotest-infoList > div:last-child { border-bottom:0; }
+.autotest-infoList dt { color:var(--dsw-alias-label-secondary); font-size:11px; }
+.autotest-infoList dd { margin:0; font-weight:600; text-align:right; overflow-wrap:anywhere; }
+.autotest-controlPanel { display:flex; flex-direction:column; gap:8px; }
+.autotest-controlDivider { border-top:1px solid var(--autotest-border); margin:3px 0; }
+.autotest-inlineActions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.autotest-leaseBox { display:flex; flex-direction:column; gap:7px; }
+.autotest-okText { margin:0; font-size:12px; color:var(--dsw-alias-state-success-primary); }
+.autotest-warnText { margin:0; font-size:11px; color:var(--dsw-alias-state-warn-primary); line-height:1.5; }
+.autotest-checkRow { display:flex; align-items:flex-start; gap:6px; font-size:11px; color:var(--dsw-alias-label-secondary); cursor:pointer; line-height:1.45; }
+.autotest-leaseList { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.autotest-leaseList li { display:flex; justify-content:space-between; gap:8px; }
+.autotest-fieldLabel { display:block; font-size:11px; color:var(--dsw-alias-label-secondary); margin-top:2px; }
+.autotest-textInput { display:block; width:100%; resize:vertical; min-height:48px; border:1px solid var(--autotest-border); border-radius:8px; background:var(--dsw-alias-bg-base); color:inherit; padding:7px 8px; font:inherit; font-size:12px; line-height:1.4; }
+.autotest-keyGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.autotest-keyBtn { border:1px solid var(--autotest-border); background:var(--autotest-card-bg); border-radius:7px; padding:5px 4px; font-size:11px; cursor:pointer; white-space:nowrap; }
+.autotest-keyBtn:hover:not(:disabled) { border-color:var(--autotest-blue); color:var(--autotest-blue); }
+.autotest-keyBtn:disabled { opacity:.42; cursor:not-allowed; }
+.autotest-controlFoot { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:2px; }
+.autotest-selectedElement { font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.autotest-runList { display:flex; flex-direction:column; gap:10px; }
+.autotest-runCard { display:flex; flex-direction:column; gap:9px; }
+.autotest-runHead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
+.autotest-runProgress { display:flex; align-items:center; gap:8px; }
+.autotest-runProgress .autotest-progressTrack { flex:1; height:7px; }
+.autotest-runItems { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px; }
+.autotest-runItem { border:1px solid var(--autotest-border); border-radius:8px; padding:7px 8px; display:flex; flex-direction:column; gap:4px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent); }
+.autotest-runItemHead { display:flex; justify-content:space-between; gap:8px; font-size:11px; }
+.autotest-runItemName { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-runItemState { color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-reportStats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.autotest-miniStat { display:flex; flex-direction:column; gap:2px; border:1px solid var(--autotest-border); border-radius:10px; padding:9px 11px; background:var(--autotest-card-bg); }
+.autotest-miniStatValue { font-size:19px; line-height:1.2; font-weight:700; }
+.autotest-miniStatLabel { font-size:11px; color:var(--dsw-alias-label-secondary); }
+.autotest-chartLegend { display:flex; gap:12px; align-items:center; font-size:11px; color:var(--dsw-alias-label-secondary); flex-wrap:wrap; }
+.autotest-legendDot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:3px; }
+.autotest-legendDot.isPassed { background:#2563eb; } .autotest-legendDot.isFailed { background:#93c5fd; }
+.autotest-chart { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:8px; align-items:end; min-height:220px; padding:6px 4px 0; }
+.autotest-chartCol { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
+.autotest-chartValue { min-height:15px; font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-chartTrack { height:150px; width:100%; display:flex; align-items:flex-end; justify-content:center; border-bottom:1px solid var(--autotest-border); }
+.autotest-chartBar { width:min(32px,54%); display:flex; flex-direction:column-reverse; border-radius:6px 6px 2px 2px; overflow:hidden; background:#93c5fd; min-height:4px; transition:height .25s ease; }
+.autotest-chartBarPassed { width:100%; background:#2563eb; }
+.autotest-chartLabel { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-chartEmpty { min-height:210px; display:flex; align-items:center; justify-content:center; color:var(--dsw-alias-label-secondary); font-size:12px; border:1px dashed var(--autotest-border); border-radius:10px; }
+.autotest-casePanel, .autotest-evidencePanel { min-height:280px; }
+.autotest-casePanelWide { min-height:0; }
+.autotest-caseList { display:flex; flex-direction:column; gap:5px; max-height:520px; overflow:auto; }
+.autotest-caseListWide { max-height:none; }
+.autotest-caseItem { display:flex; align-items:center; gap:8px; width:100%; text-align:left; border:1px solid transparent; background:transparent; border-radius:8px; padding:7px 8px; cursor:pointer; }
+.autotest-caseItem:hover { background:var(--autotest-blue-soft); }
+.autotest-caseItem.isSelected { background:var(--autotest-blue-soft); border-color:color-mix(in srgb, var(--autotest-blue) 26%, var(--autotest-border)); }
+.autotest-caseDot { width:8px; height:8px; border-radius:50%; background:var(--dsw-alias-label-secondary); flex:0 0 auto; }
+.autotest-caseDot-passed { background:#16a34a; } .autotest-caseDot-failed { background:var(--dsw-alias-state-error-primary); } .autotest-caseDot-cancelled { background:#d97706; } .autotest-caseDot-running { background:var(--autotest-blue); }
+.autotest-caseMain { flex:1; display:flex; flex-direction:column; gap:1px; min-width:0; }
+.autotest-caseName { font-size:12px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-caseMeta { font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.autotest-caseBadge { font-size:10px; border-radius:999px; padding:2px 7px; white-space:nowrap; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); color:var(--dsw-alias-label-secondary); }
+.autotest-caseBadge-passed { color:var(--dsw-alias-state-success-primary); background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); }
+.autotest-caseBadge-failed { color:var(--dsw-alias-state-error-primary); background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); }
+.autotest-caseBadge-running { color:var(--autotest-blue); background:var(--autotest-blue-soft); }
+.autotest-evidenceName { font-size:14px; font-weight:700; margin-bottom:7px; overflow-wrap:anywhere; }
+.autotest-evidenceMetaGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-bottom:8px; }
+.autotest-evidenceMetaGrid > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.autotest-summaryText { margin:0 0 8px; font-size:12px; line-height:1.5; color:var(--dsw-alias-label-secondary); white-space:pre-wrap; overflow-wrap:anywhere; }
+.autotest-integrity { display:flex; gap:8px; align-items:center; font-size:11px; padding:6px 8px; border-radius:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent); margin-bottom:2px; }
+.autotest-artifactList { display:flex; flex-direction:column; gap:4px; max-height:170px; overflow:auto; }
+.autotest-artifactItem { display:flex; align-items:center; justify-content:space-between; gap:8px; border:1px solid transparent; background:transparent; border-radius:7px; padding:5px 7px; text-align:left; cursor:pointer; font-size:11px; }
+.autotest-artifactItem:hover { background:var(--autotest-blue-soft); }
+.autotest-artifactItem.isSelected { border-color:color-mix(in srgb, var(--autotest-blue) 26%, var(--autotest-border)); background:var(--autotest-blue-soft); }
+.autotest-artifactPath { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.autotest-artifactMeta { flex:0 0 auto; color:var(--dsw-alias-label-secondary); font-size:10px; white-space:nowrap; }
+.autotest-artifactView { margin-top:8px; border:1px solid var(--autotest-border); border-radius:10px; padding:8px; background:color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent); max-height:420px; overflow:auto; }
+.autotest-artifactView.autotest-artifactLoading { display:flex; align-items:center; gap:7px; color:var(--dsw-alias-label-secondary); font-size:12px; }
+.autotest-artifactHead { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:6px; }
+.autotest-artifactImage { display:block; max-width:100%; height:auto; border-radius:6px; cursor:zoom-in; }
+.autotest-evidenceImageStage { position:relative; display:block; width:fit-content; max-width:100%; margin:0 auto; line-height:0; }
+.autotest-evidenceImageStage .autotest-artifactImage { display:block; max-width:100%; height:auto; margin:0; }
+.autotest-actionOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+.autotest-actionOverlayLegend { display:flex; align-items:center; justify-content:center; gap:6px; margin-top:6px; font-size:11px; color:var(--dsw-alias-label-secondary); text-align:center; }
+.autotest-pre { margin:6px 0 0; padding:8px; border-radius:7px; background:var(--dsw-alias-bg-base); border:1px solid var(--autotest-border); max-height:300px; overflow:auto; font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.autotest-body.isFocus { grid-template-columns:188px minmax(0,1fr); }
+.autotest-right.isDrawer { position:fixed; z-index:1500; top:84px; right:16px; bottom:16px; width:min(352px,92vw); overflow:auto; padding:10px; border:1px solid var(--autotest-border-strong); border-radius:14px; background:var(--dsw-alias-bg-base); box-shadow:0 24px 64px rgba(2,6,23,.32); }
+.autotest-drawerHead { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 4px 8px; }
+.autotest-root.isFocus .autotest-detailTitle { overflow-wrap:anywhere; }
+.autotest-runTagRow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:5px; }
+.autotest-runItem.is-failed { border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 32%,var(--autotest-border)); }
+.autotest-runItem.is-passed { border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 28%,var(--autotest-border)); }
+.autotest-runItemMeta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:10px; color:var(--dsw-alias-label-secondary); }
+.autotest-runItemMeta .autotest-linkBtn { padding:0; font-size:10px; }
+.autotest-scheduleCard.isEnabled { border-color:color-mix(in srgb,var(--autotest-blue) 24%,var(--autotest-border)); }
+.autotest-scheduleSourceRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:5px; max-width:560px; }
+.autotest-scheduleSourceRow .autotest-fieldLabel { margin:0; white-space:nowrap; }
+.autotest-scheduleSource { flex:1; min-width:190px; min-height:30px; }
+.autotest-evidencePage { gap:12px; }
+.autotest-evidenceTopbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.autotest-evidenceTopbar .autotest-backBtn { margin:0; }
+.autotest-evidenceHero { display:flex; flex-direction:column; gap:8px; background:linear-gradient(115deg,color-mix(in srgb,var(--autotest-blue) 7%,var(--autotest-card-bg)),var(--autotest-card-bg) 58%); }
+.autotest-evidenceHeroHead { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
+.autotest-evidenceHeroMain { min-width:0; }
+.autotest-evidenceTitle { margin:0 0 2px; overflow-wrap:anywhere; }
+.autotest-evidenceTabs { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.autotest-evidenceTabs .autotest-segment { padding:5px 16px; font-size:12px; }
+.autotest-evidenceTimelineArea { display:flex; flex-direction:column; gap:10px; }
+.autotest-timelineToolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.autotest-evidenceLayout { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,.95fr); gap:12px; align-items:start; }
+.autotest-timelinePanel { min-width:0; }
+.autotest-timelineList { list-style:none; margin:0; padding:0 3px 0 0; display:flex; flex-direction:column; gap:6px; max-height:min(72vh,760px); overflow:auto; }
+.autotest-timelineGroup { list-style:none; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin:5px 2px 0; padding:5px 8px; border-radius:7px; border:1px solid color-mix(in srgb,var(--autotest-blue) 22%,var(--autotest-border)); background:color-mix(in srgb,var(--autotest-blue) 5%,var(--dsw-alias-bg-base)); font-size:11px; line-height:1.35; }
+.autotest-timelineGroup:first-child { margin-top:0; }
+.autotest-timelineGroup.isRun { border-color:var(--autotest-border); background:color-mix(in srgb,var(--dsw-alias-bg-base) 70%,transparent); }
+.autotest-timelineGroupTitle { font-weight:700; color:var(--dsw-alias-label-primary); }
+.autotest-timelineGroupFlow { color:var(--dsw-alias-label-secondary); font-size:10px; }
+.autotest-timelineEntry { min-width:0; }
+.autotest-timelineItem { display:grid; grid-template-columns:78px 20px minmax(0,1fr); gap:6px; align-items:stretch; width:100%; border:1px solid transparent; background:transparent; border-radius:9px; padding:2px 3px; text-align:left; cursor:pointer; }
+.autotest-timelineItem:hover { background:var(--autotest-blue-soft); }
+.autotest-timelineItem.isSelected { border-color:color-mix(in srgb,var(--autotest-blue) 30%,var(--autotest-border)); background:var(--autotest-blue-soft); }
+.autotest-timelineTime { font-family:ui-monospace,monospace; font-size:10px; color:var(--dsw-alias-label-secondary); padding-top:9px; white-space:nowrap; }
+.autotest-timelineRail { position:relative; display:flex; justify-content:center; }
+.autotest-timelineRail::before { content:''; position:absolute; top:0; bottom:-8px; left:50%; width:1px; background:var(--autotest-border); }
+.autotest-timelineEntry:last-child .autotest-timelineRail::before { bottom:50%; }
+.autotest-timelineDot { position:relative; z-index:1; margin-top:11px; width:9px; height:9px; border-radius:50%; background:var(--autotest-blue); box-shadow:0 0 0 3px var(--autotest-blue-soft); }
+.autotest-timelineEntry.is-image .autotest-timelineDot { background:#7c3aed; box-shadow:0 0 0 3px color-mix(in srgb,#7c3aed 15%,transparent); }
+.autotest-timelineEntry.is-log .autotest-timelineDot { background:#0891b2; box-shadow:0 0 0 3px color-mix(in srgb,#0891b2 15%,transparent); }
+.autotest-timelineCard { display:flex; flex-direction:column; gap:3px; min-width:0; padding:6px 8px; border:1px solid var(--autotest-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 52%,transparent); }
+.autotest-timelineItem.isSelected .autotest-timelineCard { border-color:color-mix(in srgb,var(--autotest-blue) 36%,var(--autotest-border)); background:var(--autotest-blue-soft); }
+.autotest-timelineTitleRow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
+.autotest-timelineGlyph { font-size:12px; color:var(--autotest-blue); flex:0 0 auto; }
+.autotest-timelineEntry.is-image .autotest-timelineGlyph { color:#7c3aed; }
+.autotest-timelineKind { font-size:10px; font-weight:650; color:var(--autotest-blue); white-space:nowrap; }
+.autotest-timelineEntry.is-image .autotest-timelineKind { color:#7c3aed; }
+.autotest-timelineTitle { flex:1; min-width:0; font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+.autotest-timelineSummary { font-size:11px; color:var(--dsw-alias-label-secondary); line-height:1.45; overflow-wrap:anywhere; }
+.autotest-timelinePath { font-family:ui-monospace,monospace; font-size:10px; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.autotest-timelineViewer { position:sticky; top:10px; display:flex; flex-direction:column; gap:8px; min-height:300px; min-width:0; }
+.autotest-evidenceArtifactView { margin-top:0; max-height:72vh; overflow:auto; }
+.autotest-evidenceArtifactView .autotest-evidenceImageStage { max-width:100%; }
+.autotest-evidenceArtifactView .autotest-artifactImage { max-height:66vh; width:auto; max-width:100%; margin:0 auto; }
+.autotest-evidenceStepDetail { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.autotest-evidenceOverview { display:flex; flex-direction:column; gap:4px; }
+.autotest-evidenceOverview .autotest-pre { max-height:44vh; }
+.autotest-scheduleList { display:flex; flex-direction:column; gap:10px; }
+.autotest-scheduleCard { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.autotest-scheduleEditor { display:flex; flex-direction:column; gap:10px; }
+.autotest-scheduleFormGrid { grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); align-items:end; }
+.autotest-scheduleDescriptionField { grid-column:1 / -1; }
+.autotest-scheduleMain { flex:1; min-width:220px; display:flex; flex-direction:column; gap:3px; }
+.autotest-scheduleTitleRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.autotest-scheduleMeta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:3px; }
+.autotest-scheduleActions { display:flex; align-items:center; gap:10px; }
+.autotest-note { border:1px dashed color-mix(in srgb, var(--autotest-blue) 35%, var(--autotest-border)); background:var(--autotest-blue-soft); color:var(--dsw-alias-label-secondary); border-radius:10px; padding:8px 11px; font-size:11px; line-height:1.5; }
+.autotest-switch { position:relative; width:48px; height:27px; padding:0; border:0; border-radius:999px; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 26%, transparent); cursor:pointer; transition:background .18s ease; flex:0 0 auto; }
+.autotest-switch.isOn { background:var(--autotest-blue); }
+.autotest-switchKnob { position:absolute; top:3px; left:3px; width:21px; height:21px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.22); transition:transform .18s ease; }
+.autotest-switch.isOn .autotest-switchKnob { transform:translateX(21px); }
+.autotest-templateCard { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; border-color:color-mix(in srgb, var(--autotest-blue) 20%, var(--autotest-border)); background:linear-gradient(115deg, var(--autotest-blue-soft), var(--autotest-card-bg)); }
+.autotest-templateGrid { display:flex; flex-direction:column; gap:10px; }
+.autotest-templateGrid .autotest-templateCard { margin-top:0; }
+.autotest-templateHint { margin-top:4px; font-size:12px; }
+.autotest-templateTitleRow { display:flex; align-items:center; gap:7px; margin-bottom:3px; }
+.autotest-chip { display:inline-flex; align-items:center; border-radius:999px; padding:2px 8px; font-size:10px; white-space:nowrap; background:color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); color:var(--dsw-alias-label-secondary); }
+.autotest-chipBlue { color:var(--autotest-blue); background:color-mix(in srgb, var(--autotest-blue) 12%, transparent); }
+.autotest-settingsGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.autotest-settingsGroup { grid-column:1/-1; padding:6px 2px 0; border-top:1px solid var(--autotest-border); }
+.autotest-settingsGroup:first-child { border-top:0; padding-top:0; }
+.autotest-groupReadonly { order:1; } .autotest-envReadonly { order:2; }
+.autotest-groupEditable { order:3; } .autotest-envEditable { order:4; }
+.autotest-settingsCard { display:flex; flex-direction:column; gap:8px; }
+.autotest-settingsAbout, .autotest-safetyCard { grid-column:1 / -1; }
+.autotest-policyTerminals { display:flex; flex-direction:column; gap:10px; }
+.autotest-policyTerminal { display:flex; flex-direction:column; gap:5px; padding:10px 12px; border:1px solid var(--autotest-border); border-radius:10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
+.autotest-policyTerminal .autotest-h4 { margin:0; }
+.autotest-policyLists { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.autotest-policyList { display:flex; flex-direction:column; gap:6px; min-width:0; padding:8px; border:1px solid color-mix(in srgb,var(--autotest-border) 75%,transparent); border-radius:8px; }
+.autotest-policyListHead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.autotest-policyChips { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-height:26px; }
+.autotest-policyChip { display:inline-flex; align-items:center; gap:4px; max-width:100%; padding:2px 4px 2px 9px; border:1px solid color-mix(in srgb,var(--autotest-blue) 28%,var(--autotest-border)); border-radius:999px; background:var(--autotest-blue-soft); font-size:11px; line-height:1.5; }
+.autotest-policyChip > span { min-width:0; overflow-wrap:anywhere; }
+.autotest-policyChip > button { flex:0 0 auto; width:18px; height:18px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--dsw-alias-label-secondary); font-size:14px; line-height:1; cursor:pointer; }
+.autotest-policyChip > button:hover { background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent); color:var(--dsw-alias-label-primary); }
+.autotest-policyList-blacklist .autotest-policyChip { border-color:color-mix(in srgb,#dc2626 35%,var(--autotest-border)); background:color-mix(in srgb,#dc2626 9%,transparent); }
+.autotest-policyAdd { display:flex; align-items:center; gap:6px; }
+.autotest-policyAdd .autotest-input { flex:1; min-width:0; }
+.autotest-envStatusRow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.autotest-segmentControl { display:inline-flex; border:1px solid var(--autotest-border); border-radius:8px; overflow:hidden; width:fit-content; }
+.autotest-segment { border:0; border-right:1px solid var(--autotest-border); background:var(--autotest-card-bg); padding:6px 15px; cursor:pointer; font-size:12px; }
+.autotest-segment:last-child { border-right:0; }
+.autotest-segment.isActive { background:var(--autotest-blue); color:#fff; }
+.autotest-perfWindowControl { flex-wrap:wrap; gap:4px; max-width:100%; border:0; border-radius:0; overflow:visible; background:transparent; }
+.autotest-perfWindowControl .autotest-segment { flex:1 0 auto; border:1px solid var(--autotest-border); border-radius:8px; padding:5px 10px; background:color-mix(in srgb,var(--autotest-card-bg) 82%,transparent); transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease; }
+.autotest-perfWindowControl .autotest-segment:hover:not(.isActive) { border-color:color-mix(in srgb,var(--autotest-blue) 45%,var(--autotest-border)); background:var(--autotest-card-bg); }
+.autotest-perfWindowControl .autotest-segment.isActive { border-color:var(--autotest-blue); background:var(--autotest-blue); color:#fff; font-weight:600; box-shadow:0 2px 8px color-mix(in srgb,var(--autotest-blue) 26%,transparent); }
+.autotest-perfWindowControl .autotest-segment:focus-visible { outline:2px solid color-mix(in srgb,var(--autotest-blue) 58%,transparent); outline-offset:1px; }
+.autotest-modalBackdrop { position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center; background:rgba(2,6,23,.62); backdrop-filter:blur(4px); padding:24px; }
+.autotest-mirrorBox { display:flex; flex-direction:column; gap:10px; width:min(1120px,94vw); max-height:92vh; background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); border:1px solid var(--autotest-border-strong); border-radius:16px; padding:14px; box-shadow:0 30px 80px rgba(0,0,0,.4); overflow:auto; }
+.autotest-mirrorHead { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+.autotest-mirrorTitle { margin-bottom:3px; }
+.autotest-mirrorViewport { min-height:420px; max-height:72vh; }
+.autotest-mirrorImg { max-height:66vh; }
+.autotest-mirrorFoot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.autotest-lightbox { position:fixed; inset:0; z-index:2100; background:rgba(2,6,23,.82); display:flex; align-items:center; justify-content:center; padding:28px; }
+.autotest-lightboxClose { position:absolute; top:16px; right:18px; width:36px; height:36px; border-radius:50%; border:1px solid rgba(255,255,255,.4); background:rgba(0,0,0,.45); color:#fff; font-size:22px; cursor:pointer; z-index:1; }
+.autotest-lightboxScroll { max-width:94vw; max-height:92vh; overflow:auto; border-radius:8px; background:#0b1220; }
+.autotest-lightboxStage { position:relative; display:inline-block; line-height:0; max-width:none; }
+.autotest-lightboxImg { display:block; max-width:none; max-height:none; }
+.autotest-toast { position:fixed; right:20px; bottom:20px; z-index:2200; display:flex; align-items:center; gap:10px; max-width:min(480px,90vw); border:1px solid color-mix(in srgb, var(--autotest-blue) 30%, var(--autotest-border)); background:var(--dsw-alias-bg-base); color:var(--dsw-alias-label-primary); border-radius:10px; padding:9px 12px; box-shadow:0 12px 30px rgba(15,23,42,.18); font-size:12px; line-height:1.45; }
+.autotest-toastError { border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, var(--autotest-border)); }
+.autotest-toastClose { border:0; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; font-size:16px; line-height:1; }
 @container (max-width: 1080px) {
-  .at-root { padding:12px 14px 18px; gap:12px; }
+  .autotest-root { padding:12px 14px 18px; gap:12px; }
   /* 保留三栏结构：窄屏把左侧导航收成图标栏，右侧确认区仍贴近主区。 */
-  .at-body { grid-template-columns:54px minmax(0,1fr) 264px; gap:10px; }
-  .at-body.isFocus { grid-template-columns:54px minmax(0,1fr); }
-  .at-sideNav { align-items:center; padding:8px 6px; }
-  .at-navGroup { align-items:center; width:100%; }
-  .at-navGroupTitle { display:none; }
-  .at-navItem { justify-content:center; padding:8px 6px; }
-  .at-navLabel, .at-navCount { display:none; }
-  .at-navFoot { display:none; }
-  .at-detailWorkbench { grid-template-columns:minmax(0,1fr) 300px; }
-  .at-evidenceLayout { grid-template-columns:1fr; }
-  .at-timelineViewer { position:static; }
-  .at-settingsGrid { grid-template-columns:1fr; }
-  .at-cardGrid { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
-  .at-kpiValue { font-size:24px; }
+  .autotest-body { grid-template-columns:54px minmax(0,1fr) 264px; gap:10px; }
+  .autotest-body.isFocus { grid-template-columns:54px minmax(0,1fr); }
+  .autotest-sideNav { align-items:center; padding:8px 6px; }
+  .autotest-navGroup { align-items:center; width:100%; }
+  .autotest-navGroupTitle { display:none; }
+  .autotest-navItem { justify-content:center; padding:8px 6px; }
+  .autotest-navLabel, .autotest-navCount { display:none; }
+  .autotest-navFoot { display:none; }
+  .autotest-detailWorkbench { grid-template-columns:minmax(0,1fr) 300px; }
+  .autotest-evidenceLayout { grid-template-columns:1fr; }
+  .autotest-timelineViewer { position:static; }
+  .autotest-settingsGrid { grid-template-columns:1fr; }
+  .autotest-cardGrid { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+  .autotest-kpiValue { font-size:24px; }
 }
 @container (max-width: 720px) {
-  .at-root { padding:12px; }
-  .at-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .at-reportStats { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .at-body { grid-template-columns:1fr; }
-  .at-body.isFocus { grid-template-columns:1fr; }
-  .at-sideNav { flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-start; padding:8px; position:static; }
-  .at-navGroup { flex-direction:row; flex-wrap:wrap; align-items:center; width:auto; }
-  .at-navItem { width:auto; justify-content:flex-start; padding:7px 9px; }
-  .at-navLabel, .at-navCount { display:inline; }
-  .at-right { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
-  .at-topActions { margin-left:0; }
-  .at-search { min-width:180px; flex:1; }
-  .at-chart { gap:4px; }
-  .at-chartValue { font-size:9px; }
-  .at-scheduleActions { width:100%; justify-content:flex-end; }
-  .at-detailIdentity { flex-wrap:wrap; }
-  .at-detailWorkbench { grid-template-columns:1fr; }
-  .at-inspectorHead { align-items:flex-start; }
-  .at-infoGrid { grid-template-columns:1fr; }
-  .at-timelineItem { grid-template-columns:66px 16px minmax(0,1fr); }
+  .autotest-root { padding:12px; }
+  .autotest-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .autotest-reportStats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .autotest-body { grid-template-columns:1fr; }
+  .autotest-body.isFocus { grid-template-columns:1fr; }
+  .autotest-sideNav { flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:flex-start; padding:8px; position:static; }
+  .autotest-navGroup { flex-direction:row; flex-wrap:wrap; align-items:center; width:auto; }
+  .autotest-navItem { width:auto; justify-content:flex-start; padding:7px 9px; }
+  .autotest-navLabel, .autotest-navCount { display:inline; }
+  .autotest-right { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+  .autotest-topActions { margin-left:0; }
+  .autotest-search { min-width:180px; flex:1; }
+  .autotest-chart { gap:4px; }
+  .autotest-chartValue { font-size:9px; }
+  .autotest-scheduleActions { width:100%; justify-content:flex-end; }
+  .autotest-detailIdentity { flex-wrap:wrap; }
+  .autotest-detailWorkbench { grid-template-columns:1fr; }
+  .autotest-inspectorHead { align-items:flex-start; }
+  .autotest-infoGrid { grid-template-columns:1fr; }
+  .autotest-timelineItem { grid-template-columns:66px 16px minmax(0,1fr); }
 }
 @container (max-width: 560px) {
-  .at-right { grid-template-columns:1fr; }
-  .at-cardGrid { grid-template-columns:1fr; }
-  .at-settingsGrid { grid-template-columns:1fr; }
+  .autotest-right { grid-template-columns:1fr; }
+  .autotest-cardGrid { grid-template-columns:1fr; }
+  .autotest-settingsGrid { grid-template-columns:1fr; }
 }
 @media (hover: none) {
-  .at-cardActions { opacity:1; max-height:34px; }
+  .autotest-cardActions { opacity:1; max-height:34px; }
 }
-.at-input, .at-select { display:block; width:100%; min-height:32px; border:1px solid var(--at-border); border-radius:8px; background:var(--dsw-alias-bg-base); color:inherit; padding:5px 8px; font:inherit; font-size:12px; line-height:1.4; }
-.at-input:focus-visible, .at-select:focus-visible { outline:2px solid var(--at-blue); outline-offset:1px; }
-.at-formGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; align-items:end; }
-.at-formGrid > div { min-width:0; }
-.at-formActionCell { display:flex; align-items:flex-end; }
-.at-formActions { margin-top:9px; justify-content:flex-end; }
-.at-candidateHead { margin-top:10px; }
-.at-candidateList { display:flex; flex-direction:column; gap:6px; }
-.at-candidateRow { display:grid; grid-template-columns:130px minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:center; }
-.at-candidateRow:has(.at-candidateType + .at-input:last-of-type) { grid-template-columns:130px minmax(0,1fr) auto; }
-.at-candidateType { min-width:0; }
-.at-caseLibraryPanel { display:flex; flex-direction:column; gap:9px; }
-.at-caseEditor { border:1px dashed color-mix(in srgb,var(--at-blue) 35%,var(--at-border)); border-radius:10px; padding:10px; background:var(--at-blue-soft); display:flex; flex-direction:column; gap:4px; }
-.at-caseDslInput { font-family:ui-monospace,monospace; font-size:11px; min-height:230px; line-height:1.5; }
-.at-caseDefList, .at-memoryList { display:flex; flex-direction:column; gap:6px; }
-.at-caseDefItem, .at-memoryItem { display:flex; align-items:flex-start; gap:10px; justify-content:space-between; border:1px solid var(--at-border); border-radius:10px; padding:8px 10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 52%,transparent); flex-wrap:wrap; }
-.at-caseDefMain { display:flex; flex-direction:column; gap:3px; min-width:min(280px,100%); flex:1; }
-.at-caseDefTitleRow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.at-caseDefActions { margin-left:auto; }
-.at-memoryToolbar, .at-memoryEditor { display:flex; flex-direction:column; gap:8px; }
-.at-memoryPanel { display:flex; flex-direction:column; gap:6px; }
-.at-evidenceMetaGridWide { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:4px; }
-.at-stepsTableWrap { overflow:auto; max-height:280px; border:1px solid var(--at-border); border-radius:8px; }
-.at-stepsTable { width:100%; border-collapse:collapse; font-size:11px; }
-.at-stepsTable th { text-align:left; color:var(--dsw-alias-label-secondary); font-weight:600; padding:6px 7px; border-bottom:1px solid var(--at-border); background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); white-space:nowrap; }
-.at-stepsTable td { padding:6px 7px; border-bottom:1px solid color-mix(in srgb,var(--at-border) 65%,transparent); vertical-align:top; overflow-wrap:anywhere; }
-.at-stepsTable tr:last-child td { border-bottom:0; }
-.at-stepsTable tr.isFailed { background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5%,transparent); }
-.at-actionChain { margin:0; padding-left:20px; font-size:11px; color:var(--dsw-alias-label-secondary); display:flex; flex-direction:column; gap:3px; }
-.at-modeSwitch { display:inline-flex; align-items:center; border:1px solid var(--at-border); border-radius:8px; padding:2px; background:var(--dsw-alias-bg-base); gap:2px; }
-.at-modeSwitch .at-segment { padding:3px 8px; font-size:11px; }
-.at-stage.isInspecting .at-box { pointer-events:none; }
-.at-stageImg.isInspecting { cursor:copy; }
-.at-inspectPanel { margin-top:10px; border:1px solid var(--at-border); border-radius:10px; padding:10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); display:flex; flex-direction:column; gap:7px; }
-.at-inspectSummary { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:12px; }
-.at-colorSwatch { width:22px; height:22px; border-radius:6px; border:1px solid var(--at-border-strong); display:inline-block; flex:0 0 auto; box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
-.at-inspectGrid { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:12px; align-items:start; }
-.at-hierarchyList { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; }
-.at-hierarchyList li { display:flex; align-items:center; gap:7px; padding:4px 6px; border:1px solid transparent; border-left:2px solid var(--at-border); border-radius:4px; font-size:11px; }
-.at-hierarchyList li.isDeepest { background:var(--at-blue-soft); border-left-color:var(--at-blue); font-weight:600; }
-.at-nodeSummary { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11px; margin-bottom:3px; }
-.at-nodeFlags { display:flex; gap:5px; flex-wrap:wrap; margin-top:5px; }
-.at-treePanel { display:flex; flex-direction:column; gap:8px; }
-.at-treeFilters { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.at-treeFilters .at-checkRow { white-space:nowrap; }
-.at-treePx { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-pxInput { width:76px; min-height:28px; padding:3px 6px; }
-.at-treeSearch { flex:1; min-width:180px; min-height:28px; }
-.at-treeList { display:flex; flex-direction:column; gap:2px; max-height:380px; overflow:auto; border:1px solid var(--at-border); border-radius:9px; padding:5px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
-.at-treeRow { display:grid; grid-template-columns:auto auto minmax(120px,1fr) auto auto; align-items:center; gap:7px; padding:4px 6px; border-radius:6px; font-size:11px; cursor:pointer; border:1px solid transparent; outline:none; }
-.at-treeRow:hover { background:var(--at-blue-soft); }
-.at-treeRow:focus-visible { box-shadow:inset 0 0 0 2px var(--at-blue); }
-.at-treeRow.isSelected { background:color-mix(in srgb,var(--at-blue) 13%,transparent); border-color:color-mix(in srgb,var(--at-blue) 42%,var(--at-border)); }
-.at-treeRow.isContext { opacity:.68; }
-.at-treeToggle { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; font-size:12px; line-height:1; }
-.at-treeToggle:hover { background:color-mix(in srgb,var(--at-blue) 12%,transparent); color:var(--at-blue); }
-.at-treeToggleSpacer { display:inline-block; width:18px; height:18px; }
-.at-treeRow.isHidden { opacity:.65; border-left:2px solid var(--dsw-alias-state-warn-primary); }
-.at-treeRow.isSensitive { background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 6%,transparent); }
-.at-treeLabel { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.at-treeNodeId { color:var(--dsw-alias-label-secondary); }
-.at-treeFlags { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
-.at-terminalPanel { display:flex; flex-direction:column; gap:7px; }
-.at-terminalInput { min-height:56px; font-family:ui-monospace,monospace; font-size:11px; }
-.at-terminalOutput { display:flex; flex-direction:column; gap:7px; max-height:320px; overflow:auto; }
-.at-terminalEntry { border:1px solid var(--at-border); border-radius:8px; overflow:hidden; background:#0b1220; color:#e2e8f0; }
-.at-terminalCommand { font-family:ui-monospace,monospace; font-size:11px; padding:5px 7px; color:#93c5fd; background:rgba(148,163,184,.08); overflow-wrap:anywhere; }
-.at-terminalPre { margin:0; padding:7px; font-family:ui-monospace,monospace; font-size:11px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; color:#e2e8f0; }
-.at-terminalPre.isStderr { color:#fca5a5; border-top:1px solid rgba(148,163,184,.12); }
-.at-terminalMeta { display:flex; gap:8px; flex-wrap:wrap; font-size:10px; color:#94a3b8; padding:4px 7px 6px; border-top:1px solid rgba(148,163,184,.12); }
-.at-terminalEntry .at-warnText { color:#fca5a5; padding:6px 7px; }
-.at-terminalEntry .at-empty { padding:6px 7px; }
-.at-remoteBox { width:min(560px,94vw); }
-.at-remoteSuccess { border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 42%,var(--at-border)); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 7%,var(--at-card-bg)); }
+.autotest-input, .autotest-select { display:block; width:100%; min-height:32px; border:1px solid var(--autotest-border); border-radius:8px; background:var(--dsw-alias-bg-base); color:inherit; padding:5px 8px; font:inherit; font-size:12px; line-height:1.4; }
+.autotest-input:focus-visible, .autotest-select:focus-visible { outline:2px solid var(--autotest-blue); outline-offset:1px; }
+.autotest-formGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; align-items:end; }
+.autotest-formGrid > div { min-width:0; }
+.autotest-formActionCell { display:flex; align-items:flex-end; }
+.autotest-formActions { margin-top:9px; justify-content:flex-end; }
+.autotest-candidateHead { margin-top:10px; }
+.autotest-candidateList { display:flex; flex-direction:column; gap:6px; }
+.autotest-candidateRow { display:grid; grid-template-columns:130px minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:center; }
+.autotest-candidateRow:has(.autotest-candidateType + .autotest-input:last-of-type) { grid-template-columns:130px minmax(0,1fr) auto; }
+.autotest-candidateType { min-width:0; }
+.autotest-caseLibraryPanel { display:flex; flex-direction:column; gap:9px; }
+.autotest-caseEditor { border:1px dashed color-mix(in srgb,var(--autotest-blue) 35%,var(--autotest-border)); border-radius:10px; padding:10px; background:var(--autotest-blue-soft); display:flex; flex-direction:column; gap:4px; }
+.autotest-caseDslInput { font-family:ui-monospace,monospace; font-size:11px; min-height:230px; line-height:1.5; }
+.autotest-caseDefList, .autotest-memoryList { display:flex; flex-direction:column; gap:6px; }
+.autotest-caseDefItem, .autotest-memoryItem { display:flex; align-items:flex-start; gap:10px; justify-content:space-between; border:1px solid var(--autotest-border); border-radius:10px; padding:8px 10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 52%,transparent); flex-wrap:wrap; }
+.autotest-caseDefMain { display:flex; flex-direction:column; gap:3px; min-width:min(280px,100%); flex:1; }
+.autotest-caseDefTitleRow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.autotest-caseDefActions { margin-left:auto; }
+.autotest-memoryToolbar, .autotest-memoryEditor { display:flex; flex-direction:column; gap:8px; }
+.autotest-memoryPanel { display:flex; flex-direction:column; gap:6px; }
+.autotest-evidenceMetaGridWide { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:4px; }
+.autotest-stepsTableWrap { overflow:auto; max-height:280px; border:1px solid var(--autotest-border); border-radius:8px; }
+.autotest-stepsTable { width:100%; border-collapse:collapse; font-size:11px; }
+.autotest-stepsTable th { text-align:left; color:var(--dsw-alias-label-secondary); font-weight:600; padding:6px 7px; border-bottom:1px solid var(--autotest-border); background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); white-space:nowrap; }
+.autotest-stepsTable td { padding:6px 7px; border-bottom:1px solid color-mix(in srgb,var(--autotest-border) 65%,transparent); vertical-align:top; overflow-wrap:anywhere; }
+.autotest-stepsTable tr:last-child td { border-bottom:0; }
+.autotest-stepsTable tr.isFailed { background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 5%,transparent); }
+.autotest-actionChain { margin:0; padding-left:20px; font-size:11px; color:var(--dsw-alias-label-secondary); display:flex; flex-direction:column; gap:3px; }
+.autotest-modeSwitch { display:inline-flex; align-items:center; border:1px solid var(--autotest-border); border-radius:8px; padding:2px; background:var(--dsw-alias-bg-base); gap:2px; }
+.autotest-modeSwitch .autotest-segment { padding:3px 8px; font-size:11px; }
+.autotest-stage.isInspecting .autotest-box { pointer-events:none; }
+.autotest-stageImg.isInspecting { cursor:copy; }
+.autotest-inspectPanel { margin-top:10px; border:1px solid var(--autotest-border); border-radius:10px; padding:10px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); display:flex; flex-direction:column; gap:7px; }
+.autotest-inspectSummary { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:12px; }
+.autotest-colorSwatch { width:22px; height:22px; border-radius:6px; border:1px solid var(--autotest-border-strong); display:inline-block; flex:0 0 auto; box-shadow:inset 0 0 0 1px rgba(255,255,255,.25); }
+.autotest-inspectGrid { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:12px; align-items:start; }
+.autotest-hierarchyList { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; }
+.autotest-hierarchyList li { display:flex; align-items:center; gap:7px; padding:4px 6px; border:1px solid transparent; border-left:2px solid var(--autotest-border); border-radius:4px; font-size:11px; }
+.autotest-hierarchyList li.isDeepest { background:var(--autotest-blue-soft); border-left-color:var(--autotest-blue); font-weight:600; }
+.autotest-nodeSummary { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11px; margin-bottom:3px; }
+.autotest-nodeFlags { display:flex; gap:5px; flex-wrap:wrap; margin-top:5px; }
+.autotest-treePanel { display:flex; flex-direction:column; gap:8px; }
+.autotest-treeFilters { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.autotest-treeFilters .autotest-checkRow { white-space:nowrap; }
+.autotest-treePx { display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-pxInput { width:76px; min-height:28px; padding:3px 6px; }
+.autotest-treeSearch { flex:1; min-width:180px; min-height:28px; }
+.autotest-treeList { display:flex; flex-direction:column; gap:2px; max-height:380px; overflow:auto; border:1px solid var(--autotest-border); border-radius:9px; padding:5px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.autotest-treeRow { display:grid; grid-template-columns:auto auto minmax(120px,1fr) auto auto; align-items:center; gap:7px; padding:4px 6px; border-radius:6px; font-size:11px; cursor:pointer; border:1px solid transparent; outline:none; }
+.autotest-treeRow:hover { background:var(--autotest-blue-soft); }
+.autotest-treeRow:focus-visible { box-shadow:inset 0 0 0 2px var(--autotest-blue); }
+.autotest-treeRow.isSelected { background:color-mix(in srgb,var(--autotest-blue) 13%,transparent); border-color:color-mix(in srgb,var(--autotest-blue) 42%,var(--autotest-border)); }
+.autotest-treeRow.isContext { opacity:.68; }
+.autotest-treeToggle { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; border:0; border-radius:5px; background:transparent; color:var(--dsw-alias-label-secondary); cursor:pointer; font-size:12px; line-height:1; }
+.autotest-treeToggle:hover { background:color-mix(in srgb,var(--autotest-blue) 12%,transparent); color:var(--autotest-blue); }
+.autotest-treeToggleSpacer { display:inline-block; width:18px; height:18px; }
+.autotest-treeRow.isHidden { opacity:.65; border-left:2px solid var(--dsw-alias-state-warn-primary); }
+.autotest-treeRow.isSensitive { background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 6%,transparent); }
+.autotest-treeLabel { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.autotest-treeNodeId { color:var(--dsw-alias-label-secondary); }
+.autotest-treeFlags { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+.autotest-terminalPanel { display:flex; flex-direction:column; gap:7px; }
+.autotest-terminalInput { min-height:56px; font-family:ui-monospace,monospace; font-size:11px; }
+.autotest-terminalOutput { display:flex; flex-direction:column; gap:7px; max-height:320px; overflow:auto; }
+.autotest-terminalEntry { border:1px solid var(--autotest-border); border-radius:8px; overflow:hidden; background:#0b1220; color:#e2e8f0; }
+.autotest-terminalCommand { font-family:ui-monospace,monospace; font-size:11px; padding:5px 7px; color:#93c5fd; background:rgba(148,163,184,.08); overflow-wrap:anywhere; }
+.autotest-terminalPre { margin:0; padding:7px; font-family:ui-monospace,monospace; font-size:11px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; color:#e2e8f0; }
+.autotest-terminalPre.isStderr { color:#fca5a5; border-top:1px solid rgba(148,163,184,.12); }
+.autotest-terminalMeta { display:flex; gap:8px; flex-wrap:wrap; font-size:10px; color:#94a3b8; padding:4px 7px 6px; border-top:1px solid rgba(148,163,184,.12); }
+.autotest-terminalEntry .autotest-warnText { color:#fca5a5; padding:6px 7px; }
+.autotest-terminalEntry .autotest-empty { padding:6px 7px; }
+.autotest-remoteBox { width:min(560px,94vw); }
+.autotest-remoteSuccess { border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 42%,var(--autotest-border)); background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 7%,var(--autotest-card-bg)); }
 @container (max-width: 720px) {
-  .at-formGrid { grid-template-columns:1fr; }
-  .at-inspectGrid { grid-template-columns:1fr; }
-  .at-evidenceMetaGridWide { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .at-treeRow { grid-template-columns:auto auto minmax(0,1fr) auto; }
-  .at-treeRow .at-treeFlags { grid-column:3 / -1; justify-content:flex-start; }
-  .at-candidateRow { grid-template-columns:1fr; }
+  .autotest-formGrid { grid-template-columns:1fr; }
+  .autotest-inspectGrid { grid-template-columns:1fr; }
+  .autotest-evidenceMetaGridWide { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .autotest-treeRow { grid-template-columns:auto auto minmax(0,1fr) auto; }
+  .autotest-treeRow .autotest-treeFlags { grid-column:3 / -1; justify-content:flex-start; }
+  .autotest-candidateRow { grid-template-columns:1fr; }
 }
 /* 可调界面密度：标准已收紧常用按钮，紧凑/宽松再按桌面或移动端偏好调整。 */
-.at-root .at-btn { padding:6px 11px; font-size:12px; border-radius:8px; }
-.at-root .at-btnSmall { padding:3px 8px; font-size:11px; }
-.at-root .at-iconBtn { min-width:28px; height:28px; font-size:15px; border-radius:7px; }
-.at-root .at-settingsBtn { min-width:32px; height:32px; }
-.at-root .at-connectBtn, .at-root .at-densityBtn { height:32px; }
-.at-root .at-search { height:32px; min-width:210px; }
-.at-root .at-navItem { padding:6px 9px; font-size:12.5px; }
-.at-root .at-filterChip { padding:3px 9px; font-size:11.5px; }
-.at-root .at-runBtn { padding:6px 8px; }
-.at-root .at-segment { padding:5px 12px; font-size:11.5px; }
-.at-root .at-inspectorTab { padding:4px 8px; font-size:11.5px; }
-.at-root .at-keyBtn { padding:4px 4px; font-size:10.5px; }
-.at-root[data-density="compact"] { gap:10px; padding:10px 12px 14px; }
-.at-root[data-density="compact"] .at-btn { padding:4px 8px; font-size:11px; gap:4px; border-radius:7px; }
-.at-root[data-density="compact"] .at-btnSmall { padding:2px 6px; font-size:10.5px; gap:3px; }
-.at-root[data-density="compact"] .at-iconBtn { min-width:24px; height:24px; font-size:13px; }
-.at-root[data-density="compact"] .at-settingsBtn { min-width:28px; height:28px; }
-.at-root[data-density="compact"] .at-connectBtn,
-.at-root[data-density="compact"] .at-densityBtn,
-.at-root[data-density="compact"] .at-search { height:28px; }
-.at-root[data-density="compact"] .at-search { min-width:180px; }
-.at-root[data-density="compact"] .at-title { font-size:22px; }
-.at-root[data-density="compact"] .at-subtitle { font-size:12px; }
-.at-root[data-density="compact"] .at-brandMark { width:36px; height:36px; border-radius:10px; }
-.at-root[data-density="compact"] .at-panel { padding:10px 11px; border-radius:12px; }
-.at-root[data-density="compact"] .at-kpi { min-height:76px; padding:9px 11px; }
-.at-root[data-density="compact"] .at-kpiValue { font-size:22px; }
-.at-root[data-density="compact"] .at-navItem { padding:5px 8px; font-size:11.5px; gap:7px; }
-.at-root[data-density="compact"] .at-filterChip { padding:2px 8px; font-size:10.5px; }
-.at-root[data-density="compact"] .at-runBtn { padding:5px 6px; }
-.at-root[data-density="compact"] .at-segment { padding:4px 9px; font-size:11px; }
-.at-root[data-density="compact"] .at-inspectorTab { padding:3px 6px; font-size:11px; }
-.at-root[data-density="compact"] .at-keyBtn { padding:3px 3px; font-size:10px; }
-.at-root[data-density="relaxed"] { gap:16px; padding:20px 22px 26px; }
-.at-root[data-density="relaxed"] .at-btn { padding:9px 15px; font-size:13px; border-radius:10px; }
-.at-root[data-density="relaxed"] .at-btnSmall { padding:5px 10px; font-size:12px; }
-.at-root[data-density="relaxed"] .at-iconBtn { min-width:34px; height:34px; font-size:18px; }
-.at-root[data-density="relaxed"] .at-settingsBtn { min-width:38px; height:38px; }
-.at-root[data-density="relaxed"] .at-connectBtn,
-.at-root[data-density="relaxed"] .at-densityBtn,
-.at-root[data-density="relaxed"] .at-search { height:38px; }
-.at-root[data-density="relaxed"] .at-title { font-size:28px; }
-.at-root[data-density="relaxed"] .at-panel { padding:16px; }
-.at-root[data-density="relaxed"] .at-navItem { padding:8px 10px; font-size:13px; }
-.at-root[data-density="relaxed"] .at-filterChip { padding:5px 12px; font-size:12.5px; }
-.at-root[data-density="relaxed"] .at-runBtn { padding:9px 9px; }
-.at-root[data-density="relaxed"] .at-segment { padding:7px 16px; font-size:12.5px; }
-.at-root[data-density="relaxed"] .at-inspectorTab { padding:6px 10px; font-size:12px; }
-.at-root[data-density="relaxed"] .at-keyBtn { padding:7px 5px; font-size:12px; }
-.at-box.isTreeSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.2); box-shadow:0 0 0 2px rgba(251,191,36,.32), inset 0 0 0 1px rgba(0,0,0,.22); }
-.at-copyPanel { display:flex; flex-direction:column; gap:6px; border:1px solid var(--at-border); border-radius:9px; padding:8px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.at-elementsPanel .at-copyPanel { margin-top:2px; }
-.at-copyTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
-.at-copyGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:5px; }
-.at-copyField { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px; min-width:0; border:1px solid color-mix(in srgb,var(--at-border) 78%,transparent); border-radius:7px; padding:4px 6px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 68%,transparent); }
-.at-copyLabel { font-size:10px; font-weight:700; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
-.at-copyValue { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-family:ui-monospace,monospace; font-size:10.5px; }
-.at-copyBtn { padding:2px 7px; font-size:10.5px; }
-.at-copyBtn.isCopied { color:var(--dsw-alias-state-success-primary); border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 38%,var(--at-border)); }
-.at-infoPanel { display:flex; flex-direction:column; gap:10px; }
-.at-infoSectionTitle { margin:0; }
-.at-batteryCard { display:flex; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid var(--at-border); border-radius:10px; padding:10px 12px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.at-batteryGauge { position:relative; flex:1 1 180px; min-width:120px; height:14px; border-radius:999px; overflow:hidden; border:1px solid var(--at-border); background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent); }
-.at-batteryFill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#16a34a,#4ade80); transition:width .25s ease; }
-.at-batteryGauge.isLow .at-batteryFill { background:linear-gradient(90deg,#dc2626,#f97316); }
-.at-batteryInfo { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 240px; }
-.at-batteryLabel { font-size:11px; font-weight:600; color:var(--dsw-alias-label-secondary); }
-.at-batteryValue { font-size:22px; line-height:1.2; font-weight:750; font-variant-numeric:tabular-nums; }
-.at-perfHead { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-.at-perfHead .at-h4 { margin:0; }
-.at-perfChartsSection { display:flex; flex-direction:column; gap:6px; }
-.at-perfChartsHead .at-h4 { margin:0; }
-.at-perfChartsHead .at-hint { margin:2px 0 0; }
-.at-perfCharts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:12px; }
-.at-perfChartCard { display:flex; flex-direction:column; gap:6px; min-width:0; padding:10px 12px 8px; border:1px solid var(--at-border); border-radius:12px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.at-perfChartCard.isExpanded { grid-column:1 / -1; border-color:color-mix(in srgb,var(--at-blue) 35%,var(--at-border)); box-shadow:0 4px 18px color-mix(in srgb,#0f172a 10%,transparent); }
-.at-perfChartMeta { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; min-height:24px; font-size:11px; color:var(--dsw-alias-label-secondary); }
-.at-perfChartToggle { margin-left:auto; }
-.at-perfGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:7px; }
-.at-perfStat { display:flex; flex-direction:column; gap:2px; min-width:0; padding:8px 10px; border:1px solid var(--at-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.at-perfLabel { font-size:10.5px; font-weight:600; color:var(--dsw-alias-label-secondary); }
-.at-perfValue { font-size:18px; line-height:1.25; font-weight:700; font-variant-numeric:tabular-nums; }
-.at-perfSub { font-size:10.5px; line-height:1.4; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
-.at-perfQueueRow { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border:1px solid var(--at-border); border-radius:9px; padding:7px 10px; }
-.at-metricList { display:flex; flex-direction:column; gap:4px; border-top:1px solid var(--at-border); padding-top:6px; }
-.at-metricList .at-h4 { margin:0 0 2px; }
-.at-metricRow { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; font-size:11px; padding:3px 0; border-bottom:1px solid color-mix(in srgb,var(--at-border) 55%,transparent); }
-.at-metricRow:last-child { border-bottom:0; }
+.autotest-root .autotest-btn { padding:6px 11px; font-size:12px; border-radius:8px; }
+.autotest-root .autotest-btnSmall { padding:3px 8px; font-size:11px; }
+.autotest-root .autotest-iconBtn { min-width:28px; height:28px; font-size:15px; border-radius:7px; }
+.autotest-root .autotest-settingsBtn { min-width:32px; height:32px; }
+.autotest-root .autotest-connectBtn, .autotest-root .autotest-densityBtn { height:32px; }
+.autotest-root .autotest-search { height:32px; min-width:210px; }
+.autotest-root .autotest-navItem { padding:6px 9px; font-size:12.5px; }
+.autotest-root .autotest-filterChip { padding:3px 9px; font-size:11.5px; }
+.autotest-root .autotest-runBtn { padding:6px 8px; }
+.autotest-root .autotest-segment { padding:5px 12px; font-size:11.5px; }
+.autotest-root .autotest-inspectorTab { padding:4px 8px; font-size:11.5px; }
+.autotest-root .autotest-keyBtn { padding:4px 4px; font-size:10.5px; }
+.autotest-root[data-density="compact"] { gap:10px; padding:10px 12px 14px; }
+.autotest-root[data-density="compact"] .autotest-btn { padding:4px 8px; font-size:11px; gap:4px; border-radius:7px; }
+.autotest-root[data-density="compact"] .autotest-btnSmall { padding:2px 6px; font-size:10.5px; gap:3px; }
+.autotest-root[data-density="compact"] .autotest-iconBtn { min-width:24px; height:24px; font-size:13px; }
+.autotest-root[data-density="compact"] .autotest-settingsBtn { min-width:28px; height:28px; }
+.autotest-root[data-density="compact"] .autotest-connectBtn,
+.autotest-root[data-density="compact"] .autotest-densityBtn,
+.autotest-root[data-density="compact"] .autotest-search { height:28px; }
+.autotest-root[data-density="compact"] .autotest-search { min-width:180px; }
+.autotest-root[data-density="compact"] .autotest-title { font-size:22px; }
+.autotest-root[data-density="compact"] .autotest-subtitle { font-size:12px; }
+.autotest-root[data-density="compact"] .autotest-brandMark { width:36px; height:36px; border-radius:10px; }
+.autotest-root[data-density="compact"] .autotest-panel { padding:10px 11px; border-radius:12px; }
+.autotest-root[data-density="compact"] .autotest-kpi { min-height:76px; padding:9px 11px; }
+.autotest-root[data-density="compact"] .autotest-kpiValue { font-size:22px; }
+.autotest-root[data-density="compact"] .autotest-navItem { padding:5px 8px; font-size:11.5px; gap:7px; }
+.autotest-root[data-density="compact"] .autotest-filterChip { padding:2px 8px; font-size:10.5px; }
+.autotest-root[data-density="compact"] .autotest-runBtn { padding:5px 6px; }
+.autotest-root[data-density="compact"] .autotest-segment { padding:4px 9px; font-size:11px; }
+.autotest-root[data-density="compact"] .autotest-inspectorTab { padding:3px 6px; font-size:11px; }
+.autotest-root[data-density="compact"] .autotest-keyBtn { padding:3px 3px; font-size:10px; }
+.autotest-root[data-density="relaxed"] { gap:16px; padding:20px 22px 26px; }
+.autotest-root[data-density="relaxed"] .autotest-btn { padding:9px 15px; font-size:13px; border-radius:10px; }
+.autotest-root[data-density="relaxed"] .autotest-btnSmall { padding:5px 10px; font-size:12px; }
+.autotest-root[data-density="relaxed"] .autotest-iconBtn { min-width:34px; height:34px; font-size:18px; }
+.autotest-root[data-density="relaxed"] .autotest-settingsBtn { min-width:38px; height:38px; }
+.autotest-root[data-density="relaxed"] .autotest-connectBtn,
+.autotest-root[data-density="relaxed"] .autotest-densityBtn,
+.autotest-root[data-density="relaxed"] .autotest-search { height:38px; }
+.autotest-root[data-density="relaxed"] .autotest-title { font-size:28px; }
+.autotest-root[data-density="relaxed"] .autotest-panel { padding:16px; }
+.autotest-root[data-density="relaxed"] .autotest-navItem { padding:8px 10px; font-size:13px; }
+.autotest-root[data-density="relaxed"] .autotest-filterChip { padding:5px 12px; font-size:12.5px; }
+.autotest-root[data-density="relaxed"] .autotest-runBtn { padding:9px 9px; }
+.autotest-root[data-density="relaxed"] .autotest-segment { padding:7px 16px; font-size:12.5px; }
+.autotest-root[data-density="relaxed"] .autotest-inspectorTab { padding:6px 10px; font-size:12px; }
+.autotest-root[data-density="relaxed"] .autotest-keyBtn { padding:7px 5px; font-size:12px; }
+.autotest-box.isTreeSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.2); box-shadow:0 0 0 2px rgba(251,191,36,.32), inset 0 0 0 1px rgba(0,0,0,.22); }
+.autotest-copyPanel { display:flex; flex-direction:column; gap:6px; border:1px solid var(--autotest-border); border-radius:9px; padding:8px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
+.autotest-elementsPanel .autotest-copyPanel { margin-top:2px; }
+.autotest-copyTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
+.autotest-copyGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:5px; }
+.autotest-copyField { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px; min-width:0; border:1px solid color-mix(in srgb,var(--autotest-border) 78%,transparent); border-radius:7px; padding:4px 6px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 68%,transparent); }
+.autotest-copyLabel { font-size:10px; font-weight:700; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
+.autotest-copyValue { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-family:ui-monospace,monospace; font-size:10.5px; }
+.autotest-copyBtn { padding:2px 7px; font-size:10.5px; }
+.autotest-copyBtn.isCopied { color:var(--dsw-alias-state-success-primary); border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 38%,var(--autotest-border)); }
+.autotest-infoPanel { display:flex; flex-direction:column; gap:10px; }
+.autotest-infoSectionTitle { margin:0; }
+.autotest-batteryCard { display:flex; align-items:center; gap:12px; flex-wrap:wrap; border:1px solid var(--autotest-border); border-radius:10px; padding:10px 12px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
+.autotest-batteryGauge { position:relative; flex:1 1 180px; min-width:120px; height:14px; border-radius:999px; overflow:hidden; border:1px solid var(--autotest-border); background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent); }
+.autotest-batteryFill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#16a34a,#4ade80); transition:width .25s ease; }
+.autotest-batteryGauge.isLow .autotest-batteryFill { background:linear-gradient(90deg,#dc2626,#f97316); }
+.autotest-batteryInfo { display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 240px; }
+.autotest-batteryLabel { font-size:11px; font-weight:600; color:var(--dsw-alias-label-secondary); }
+.autotest-batteryValue { font-size:22px; line-height:1.2; font-weight:750; font-variant-numeric:tabular-nums; }
+.autotest-perfHead { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.autotest-perfHead .autotest-h4 { margin:0; }
+.autotest-perfChartsSection { display:flex; flex-direction:column; gap:6px; }
+.autotest-perfChartsHead .autotest-h4 { margin:0; }
+.autotest-perfChartsHead .autotest-hint { margin:2px 0 0; }
+.autotest-perfCharts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); gap:12px; }
+.autotest-perfChartCard { display:flex; flex-direction:column; gap:6px; min-width:0; padding:10px 12px 8px; border:1px solid var(--autotest-border); border-radius:12px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
+.autotest-perfChartCard.isExpanded { grid-column:1 / -1; border-color:color-mix(in srgb,var(--autotest-blue) 35%,var(--autotest-border)); box-shadow:0 4px 18px color-mix(in srgb,#0f172a 10%,transparent); }
+.autotest-perfChartMeta { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; min-height:24px; font-size:11px; color:var(--dsw-alias-label-secondary); }
+.autotest-perfChartToggle { margin-left:auto; }
+.autotest-perfGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:7px; }
+.autotest-perfStat { display:flex; flex-direction:column; gap:2px; min-width:0; padding:8px 10px; border:1px solid var(--autotest-border); border-radius:9px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
+.autotest-perfLabel { font-size:10.5px; font-weight:600; color:var(--dsw-alias-label-secondary); }
+.autotest-perfValue { font-size:18px; line-height:1.25; font-weight:700; font-variant-numeric:tabular-nums; }
+.autotest-perfSub { font-size:10.5px; line-height:1.4; color:var(--dsw-alias-label-secondary); overflow-wrap:anywhere; }
+.autotest-perfQueueRow { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; border:1px solid var(--autotest-border); border-radius:9px; padding:7px 10px; }
+.autotest-metricList { display:flex; flex-direction:column; gap:4px; border-top:1px solid var(--autotest-border); padding-top:6px; }
+.autotest-metricList .autotest-h4 { margin:0 0 2px; }
+.autotest-metricRow { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; font-size:11px; padding:3px 0; border-bottom:1px solid color-mix(in srgb,var(--autotest-border) 55%,transparent); }
+.autotest-metricRow:last-child { border-bottom:0; }
 @container (max-width: 560px) {
-  .at-brand { min-width:0; }
-  .at-topbar { gap:10px; }
-  .at-topActions { width:100%; margin-left:0; }
-  .at-search { flex:1 1 150px; min-width:0; }
-  .at-densityBtn { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-  .at-detailHero .at-headActions { width:100%; }
-  .at-infoGrid { grid-template-columns:1fr; }
-  .at-copyGrid { grid-template-columns:1fr; }
-  .at-perfHead .at-inlineActions { width:100%; }
-  .at-perfGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .at-policyLists { grid-template-columns:1fr; }
-  .at-modalBackdrop { padding:8px; }
+  .autotest-brand { min-width:0; }
+  .autotest-topbar { gap:10px; }
+  .autotest-topActions { width:100%; margin-left:0; }
+  .autotest-search { flex:1 1 150px; min-width:0; }
+  .autotest-densityBtn { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+  .autotest-detailHero .autotest-headActions { width:100%; }
+  .autotest-infoGrid { grid-template-columns:1fr; }
+  .autotest-copyGrid { grid-template-columns:1fr; }
+  .autotest-perfHead .autotest-inlineActions { width:100%; }
+  .autotest-perfGrid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .autotest-policyLists { grid-template-columns:1fr; }
+  .autotest-modalBackdrop { padding:8px; }
 }
 `;
 

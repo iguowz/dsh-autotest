@@ -20,6 +20,7 @@ import { AdbAdapter } from '../adapters/adb/index.js';
 import { WebViewCdpAdapter } from '../adapters/webview-cdp/index.js';
 import { UIAutodevAdapter } from '../adapters/uiautodev/index.js';
 import { UIAutomator2Adapter } from '../adapters/uiautomator2/index.js';
+import { IphoneControlAdapter } from '../adapters/iphone-control/index.js';
 import { OpenAICompatibleLocalAIPort } from '../optional/local-ai/openai-compatible-client.js';
 import { DshLlmLocalAIPort, type DshLlmRuntimeLike } from '../optional/local-ai/dsh-llm-port.js';
 import { DshLocalModelCatalog, type DshSettingsLike } from '../optional/local-ai/dsh-model-catalog.js';
@@ -168,6 +169,15 @@ export async function createLocalRuntime(
         adapters.push(new UIAutomator2Adapter({ config, host }));
       } catch (error) {
         logger.log('warn', 'adapter.uiautomator2.init_failed', { code: toAutomationError(error).safe.code });
+      }
+    }
+    if (config.targets.iphone_control.enabled) {
+      try {
+        adapters.push(new IphoneControlAdapter({ config, host }));
+      } catch (error) {
+        logger.log('warn', 'adapter.iphone_control.init_failed', {
+          code: toAutomationError(error).safe.code,
+        });
       }
     }
   }

@@ -40,7 +40,8 @@ export interface Affine2D {
 }
 
 export type TargetKind = 'android' | 'ios' | 'harmony' | 'web' | 'webview';
-export type Transport = 'adb' | 'playwright' | 'cdp' | 'appium' | 'uiautodev' | 'uiautomator2';
+export type Transport =
+  'adb' | 'playwright' | 'cdp' | 'appium' | 'uiautodev' | 'uiautomator2' | 'iphone-control';
 export type FrameKind = 'static' | 'dynamic';
 
 export type CapabilityName =
@@ -239,7 +240,7 @@ export interface ElementRef {
   frame_seq: number;
   tree_hash: string;
   frame_path: FramePath;
-  backend: 'uiautomator' | 'dom-aria' | 'cdp-dom' | 'wda';
+  backend: 'uiautomator' | 'dom-aria' | 'cdp-dom' | 'wda' | 'iphone-control';
   locator: Exclude<Locator, { type: 'point' }>;
   role: string;
   name?: string;

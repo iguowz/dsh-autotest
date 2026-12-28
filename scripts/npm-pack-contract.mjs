@@ -30,6 +30,7 @@ export function evaluatePackContents(files, pkg) {
     'package.json',
     'LICENSE',
     'README.md',
+    'README.en.md',
     'cordis.patch.yml',
     'skills/dsh-autotest/SKILL.md',
     'assets/readme/workbench-overview.png',

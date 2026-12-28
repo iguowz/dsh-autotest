@@ -46,6 +46,7 @@ export const fakeDependencyOptions: DependencyServiceOptions = {
   probeAdb: () => true,
   probeModule: () => true,
   probeService: async () => true,
+  probeIphoneControl: () => true,
 };
 
 export class FakeClock implements Clock {

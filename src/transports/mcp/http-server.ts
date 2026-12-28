@@ -8,7 +8,7 @@ import { PLUGIN_VERSION } from '../../contracts/constants.js';
 import { isAutomationError, type SafeError } from '../../contracts/errors.js';
 import { ToolTransportError, listAutomationTools } from '../dsh-tools/register.js';
 import {
-  AUTOMATION_MCP_INSTRUCTIONS,
+  automationMcpInstructions,
   automationMcpToolDefinition,
   passthroughInputSchema,
   type AutomationMcpAnnotations,
@@ -45,7 +45,7 @@ function createServer(
 ): McpServer {
   const server = new McpServer(
     { name: 'dsh-autotest', version: PLUGIN_VERSION, title: 'DSH AutoTest' },
-    { instructions: AUTOMATION_MCP_INSTRUCTIONS },
+    { instructions: automationMcpInstructions(config.tool_prefix) },
   );
   // The SDK's overload types require its branded Standard Schema generic; the
   // runtime contract used here is deliberately small and shared with stdio.

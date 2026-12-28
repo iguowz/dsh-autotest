@@ -937,4 +937,57 @@ describe('Redactor structural hierarchy and copyable locator metadata', () => {
     expect(hierarchy.nodes[1]).toMatchObject({ parent_index: 0, depth: 1 });
     expect(flat.nodes[1]).toMatchObject({ depth: 0 });
   });
+
+  it('reuses stored raw fingerprints only for adapters that record the canonical structure fingerprint', () => {
+    const redactor = makeRedactor();
+    const base = makeCapture({ nodes: [rawNode({ node_id: 'fp-1' })] });
+    const domStructure = { ...base.structure!, backend: 'dom-aria' as const };
+    const domFingerprint = redactor.rawFingerprint(domStructure);
+    domStructure.raw_sha256 = domFingerprint;
+    expect(redactor.redactCapture({ ...base, structure: domStructure }, []).rawFingerprint).toBe(
+      domFingerprint,
+    );
+
+    // uiautomator 的 raw_sha256 是 XML 摘要而非结构指纹，即使值形似指纹也不能复用。
+    const spoofed = { ...base.structure!, raw_sha256: `sha256:${'0'.repeat(64)}` };
+    const expected = redactor.rawFingerprint(spoofed);
+    const result = redactor.redactCapture({ ...base, structure: spoofed }, []);
+    expect(result.rawFingerprint).toBe(expected);
+    expect(result.rawFingerprint).not.toBe(spoofed.raw_sha256);
+  });
+
+  it('caches redacted images by content and invalidates when sensitive regions change', () => {
+    const redactor = makeRedactor();
+    const image = makeRawImage(twoColorRgba(40, 30), 40, 30);
+    const safeCapture = makeCapture({
+      image,
+      nodes: [rawNode({ node_id: 'plain-node', bounds: rect(2, 2, 10, 10) })],
+    });
+    const first = redactor.redactCapture(safeCapture, []);
+    const second = redactor.redactCapture(safeCapture, []);
+    expect(second.safeImage!.sha256).toBe(first.safeImage!.sha256);
+    expect(second.safeImage!.masks).toBe(0);
+    // 命中缓存时返回副本：调用方改动结果不会污染后续样本或哈希一致性。
+    const savedSha = second.safeImage!.sha256;
+    second.safeImage!.bytes[0] = (second.safeImage!.bytes[0] ?? 0) ^ 0xff;
+    const third = redactor.redactCapture(safeCapture, []);
+    expect(third.safeImage!.sha256).toBe(savedSha);
+    expect(sha256(third.safeImage!.bytes)).toBe(savedSha);
+
+    const maskedCapture = makeCapture({
+      image,
+      nodes: [
+        rawNode({
+          node_id: 'masked-node',
+          sensitive: true,
+          bounds: rect(2, 2, 20, 20),
+        }),
+      ],
+    });
+    const masked = redactor.redactCapture(maskedCapture, []);
+    expect(masked.safeImage!.masks).toBeGreaterThan(0);
+    expect(masked.safeImage!.sha256).not.toBe(savedSha);
+    // 敏感区域恢复后重新命中非敏感版本缓存，不与上一条敏感版本串用。
+    expect(redactor.redactCapture(safeCapture, []).safeImage!.sha256).toBe(savedSha);
+  });
 });

@@ -17,6 +17,7 @@ const validFiles = [
   'package/package.json',
   'package/LICENSE',
   'package/README.md',
+  'package/README.en.md',
   'package/cordis.patch.yml',
   'package/icon.svg',
   'package/locale/en.json',
@@ -82,6 +83,14 @@ describe('npm pack contract', () => {
         expect.stringContaining('发布包包含不应发布的文件：test-results/run.log'),
       ]),
     );
+  });
+
+  it('requires the English README shipped by npm alongside README.md', () => {
+    const result = evaluatePackContents(
+      validFiles.filter((file) => file !== 'package/README.en.md'),
+      pkg,
+    );
+    expect(result.problems).toContain('发布包缺少必要文件：README.en.md');
   });
 
   it('publishes the runtime skill and never declares local-only README as mandatory', () => {

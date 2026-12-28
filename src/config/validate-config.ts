@@ -43,6 +43,12 @@ const DEFAULTS: RawConfig = {
       device_port: 9008,
       default_timeout_ms: 15_000,
     },
+    iphone_control: {
+      enabled: false,
+      command: 'iphone-control',
+      args: ['mcp'],
+      default_timeout_ms: 30_000,
+    },
   },
   frame: {
     static_quiet_ms: 300,
@@ -397,6 +403,21 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
   u2.default_timeout_ms = int(
     u2.default_timeout_ms,
     ['targets', 'uiautomator2', 'default_timeout_ms'],
+    1_000,
+    180_000,
+  );
+
+  const ic = cfg.targets.iphone_control;
+  ic.enabled = bool(ic.enabled, ['targets', 'iphone_control', 'enabled']);
+  ic.command = str(ic.command, ['targets', 'iphone_control', 'command'], { min: 1, max: 256 });
+  if (!Array.isArray(ic.args) || ic.args.length > 32)
+    fail(['targets', 'iphone_control', 'args'], 'args 必须是字符串数组，最多 32 项');
+  ic.args = ic.args.map((item, index) =>
+    str(item, ['targets', 'iphone_control', 'args', index], { max: 256 }),
+  );
+  ic.default_timeout_ms = int(
+    ic.default_timeout_ms,
+    ['targets', 'iphone_control', 'default_timeout_ms'],
     1_000,
     180_000,
   );

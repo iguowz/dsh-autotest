@@ -18,13 +18,13 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 
 ## 核心能力
 
-- **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y；同一服务也承载 iOS 与 HarmonyOS 平台）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA。uiautodev 1.26+ 的匿名会话握手自动处理：控制占用前设置昵称（`dsh-autotest`）、读取前建立 presence 会话并按 `session_id` 寻址、idle/detach 时释放占用；iOS Appium 目标在发现阶段无 bundle scope 时，会按 iOS 白名单自动绑定唯一允许项，或在 attach/用例中使用 selector `{"kind":"ios","app":"<bundleId>"}` 显式绑定（多白名单或配置黑名单时必须显式）。
+- **多通道真机与浏览器**：Android ADB、uiautodev（默认 `backend:auto`，优先快速 yadb，不可用时回退 a11y；同一服务也承载 iOS 与 HarmonyOS 平台）、uiautomator2、Playwright Web、Android WebView CDP、可选 Appium/WDA，以及 iOS `iphone-control` CoreDevice MCP 通道（`targets.iphone_control`，通过 stdio 调起 `iphone-control mcp`；提供元素树、点击/滑动、文本输入、`enter`/音量/Home 键与 `launch`，不支持 `back`、安装/卸载、`navigate`/`switch_context`，不提供 `foreground_app` 与 metrics）。uiautodev 1.26+ 的匿名会话握手自动处理：控制占用前设置昵称（`dsh-autotest`）、读取前建立 presence 会话并按 `session_id` 寻址、idle/detach 时释放占用；iOS Appium/iphone-control 目标在发现阶段无 bundle scope 时，会按 iOS 白名单自动绑定唯一允许项，或在 attach/用例中使用 selector `{"kind":"ios","app":"<bundleId>"}` 显式绑定（多白名单或配置黑名单时必须显式）。iphone-control 配对采集采用元素前读→截图→元素后读的 verified 证明，坐标按真实截图与 point 几何换算，输入文本以 `secret` 交给服务端且不回显。
 - **AI 友好元素查找**：`auto_find_element` 在完整脱敏安全树中确定性模糊匹配，只返回少量紧凑候选、短 selector 与匹配原因；`auto_state` / `auto_query` 默认 `compact=true`，不把整棵树或冗长 XPath 塞给模型。
-- **元素记忆可纠错、可跨渠道查询**：只保存安全稳定定位器，记录写入时的真实平台与 transport（旧记录缺省、context_hash 不变）；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。工作台元素记忆支持“全部设备/终端”与 Android（ADB/uiautodev/uiautomator2）、iOS（Appium/WDA/uiautodev）、HarmonyOS、Web（Playwright）、WebView（CDP）渠道筛选、离线搜索、分页与带渠道列的 HTML/CSV/Excel/JSON 导出；MCP `auto_memory(action:"search")` 可无需在线目标查询全部渠道。
+- **元素记忆可纠错、可跨渠道查询**：只保存安全稳定定位器，记录写入时的真实平台与 transport（旧记录缺省、context_hash 不变）；成功命中刷新候选并计数，连续失败软隔离；重新确认或显式回退成功即可恢复。敏感元素、坐标、ref、XPath/CSS 永不入库。工作台元素记忆支持“全部设备/终端”与 Android（ADB/uiautodev/uiautomator2）、iOS（Appium/WDA/uiautodev/iphone-control）、HarmonyOS、Web（Playwright）、WebView（CDP）渠道筛选、离线搜索、分页与带渠道列的 HTML/CSV/Excel/JSON 导出；MCP `auto_memory(action:"search")` 可无需在线目标查询全部渠道。
 - **安全写入与退出**：本人有效租约、唯一 `cmd_id`、幂等命令账本、`ACTION_UNCERTAIN` 永不自动重放；结束时释放租约与控制附件。白名单为空时视为无限制（黑名单仍优先）；配置白名单后仅清单内条目允许，白名单内软件（或白名单为空）可直接安装/卸载，但仍受 `allow_install`/`allow_uninstall`、`allowed_apk_dirs` 与 APK 包名校验约束。高风险包/来源/共享写受策略约束，系统按键/导航键默认启用（可显式关闭）；白名单与系统键授权经 `auto_authorize` 用户显式确认后持久化并热生效，黑名单/脱敏不可放宽。
 - **线性 DSL 用例与证据**：支持等待、断言、click/input/swipe/key 等动作、指标采集、步骤重试与脱敏证据包；报告记录每步耗时、错误码、元素记忆结果与可追溯时间线。动作步骤内置**智能等待**：派发后立即触发非配对快速采样，检测到界面变化并静默 `quiet_ms` 即在同一步骤内结束，无变化动作也不空等整个超时；快速采样在 ADB、uiautodev、uiautomator2 与 iOS Appium/WDA 上并行获取图像与 UI 树/窗口信息，并在剩余静默窗口不足以完成下一帧时避免重复触发采集，进一步缩短动作后等待并减少设备争抢。断言与查询复用实时可执行帧，不再重复等待数秒的配对静止帧。用例中显式设置的 `wait_stable` 等等待动作完整保留并照常执行。证据时间线的操作前截图会按图片像素坐标叠加已确认的点击落点或滑动路径（含滑动起止点、时长与双击次数），并支持灯箱查看；该叠加对 Android、Web（Playwright）与 WebView 等通道一致生效，操作后/失败截图与旧证据保持原样。已执行动作即使动作后稳定等待超时、没有新的静止帧，也会从新鲜实时脱敏帧（含安全图与安全树）补齐 `steps/NNN_after.jpg`，避免成功动作缺少操作后证据。
 - **工作台与任务**：设备总览、实时预览、结构树/元素检查、用例库、报告中心、元素记忆、定时计划、并发上限与安全策略；中英文切换，环境配置区分只读状态与可编辑项。
-- **MCP 与依赖自检**：stdio / Host 挂载 MCP（DSH 内优先原生 `auto_*`，外部客户端用 MCP 前缀/按需加载）；提供紧凑工具元数据、项目 Skill 与 `auto_doctor` / `dsh-autotest doctor`。`auto_doctor` / `auto_setup_dependency(status)` 只读检测与官方指引；ADB 等依赖安装、其他软件安装建议与启用/启动必须经 `auto_setup_dependency` 显式用户授权（DSH 原生审批对话框或 MCP pending+question→confirm(user_confirmed=true)），安装许可与启用许可分开记录，插件不自动下载/安装/启动软件。
+- **MCP 与依赖自检**：stdio / Host 挂载 MCP（DSH 内优先原生 `auto_*`，外部客户端用 MCP 前缀/按需加载，服务端可按 `tool_prefix` 改写工具名称与共用指引）；提供紧凑工具元数据、项目 Skill 与 `auto_doctor` / `dsh-autotest doctor`。`auto_setup_dependency(status)` 列出 ADB、uiautodev、uiautomator2、Appium、WDA、Playwright 与 iphone-control 的探测/许可状态与官方指引；`auto_doctor` / `dsh-autotest doctor` 只读检查运行时、Node SQLite、MCP SDK、ADB/iphone-control 命令、Playwright 模块、功能开关、生效安全策略与数据目录，不探测所有第三方服务。依赖安装、其他软件安装建议与启用/启动必须经 `auto_setup_dependency` 显式用户授权（DSH 原生审批对话框或 MCP pending+question→confirm(user_confirmed=true)），安装许可与启用许可分开记录，插件不自动下载/安装/启动软件。只有目标通道需要的依赖会阻断该通道：ADB 缺失仍可发现并操作 Web（Playwright）等其它通道目标。
 
 ## 环境要求与相关依赖地址
 
@@ -32,7 +32,7 @@ DSH 宿主侧直驱的多通道 UI 自动化插件、CLI 与 MCP 工具集。覆
 - pnpm `10.28.0`（开发与锁文件）
 - DSH `^0.4.0-rc.1`（Host 插件、原生 `auto_*` 工具与客户端面板）
 - 可选 peer：`@deepseek-ai/dsh-tools`、`playwright`
-- Android 通道需要 ADB/uiautodev/uiautomator2 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务；HarmonyOS 通道经启用 harmony 驱动的 uiautodev 服务接入（hdc/uitest 由 uiautodev 管理）。
+- Android 通道需要 ADB/uiautodev/uiautomator2 与可用设备/模拟器；Web 通道按需安装 Playwright 浏览器；iOS 通道需外部 Appium/WDA 服务，或配置 `targets.iphone_control` 并提供 `iphone-control` CLI 及其 CoreDevice daemon（见 iphone-control 项目平台要求）；HarmonyOS 通道经启用 harmony 驱动的 uiautodev 服务接入（hdc/uitest 由 uiautodev 管理）。
 
 运行时关键依赖：`@modelcontextprotocol/server`（MIT）。
 
@@ -73,6 +73,12 @@ pnpm add dsh-autotest
             enabled: true
             endpoint: http://127.0.0.1:33299
             backend: auto
+          # iOS CoreDevice MCP 渠道（默认关闭，按需启用；命令需在 PATH 中或写绝对路径）
+          iphone_control:
+            enabled: false
+            command: iphone-control
+            args: ["mcp"]
+            default_timeout_ms: 30000
 ```
 
 启用后重载插件，确认 `auto_doctor` 或 `dsh-autotest doctor` 检查通过。
@@ -213,7 +219,7 @@ dsh-autotest run-case examples/cases/web-navigation-iframe.dsl.json --config ./b
 
 - **用例报告**：通过 `auto_case`、工作台用例/任务、计划或 CLI `run-case` 执行的每个真实用例都会写入插件 StateStore 的 `case_runs`，并在证据根目录生成 `report.json`/`manifest.json`/`summary.md` 与步骤附件；工作台“报告中心/用例库最近执行”读取同一份数据。数据目录优先级为 `DSH_AUTOTEST_DATA_DIR` > `$DSH_PROFILE_DIR/data/dsh-autotest`（DSH profile 缺省）> `$DSH_HOME/data/dsh-autotest` > `~/.dsh/data/dsh-autotest`；证据根为 `evidence.root_dir` 或 DSH 工作区下的 `automation-evidence/<case_id>/`。
 - **动作留痕**：`auto_act`、Explorer 设备操作、用例步骤等所有受控写动作都会进入命令账本并自动追加 `audit_records` 审计：`command.accepted` 与 `command.applied`/`failed`/`uncertain`/`cancelled_before_dispatch`（只记录动作、结果、耗时、目标/租约/命令 ID、输入长度、来源 origin、包名等安全投影，不写输入原文、选择器值、URL path/query 或输出）；用例追加 `case.started`、`case.finished`、`evidence.completed`/`incomplete`。Android 设备终端（`action:"terminal"`）与内嵌浏览器调试输入（`action:"browser_debug.*"`）同样自动留痕。
-- **通道一致性**：Android ADB / uiautodev / uiautomator2、iOS Appium/WDA / uiautodev、HarmonyOS uiautodev、Web Playwright、WebView CDP 共用 `ActionService`/`CaseService`/`StateStore`，审计按 `target_id` 关联真实通道，不存在按 transport 分叉的旁路。审计写入失败只降级健康（`AUDIT_DEGRADED`），不回滚已发生的动作或已生成的报告；`audit_records` 为追加写、独立保留（30 天/30000 行上限）。
+- **通道一致性**：Android ADB / uiautodev / uiautomator2、iOS Appium/WDA / uiautodev / iphone-control、HarmonyOS uiautodev、Web Playwright、WebView CDP 共用 `ActionService`/`CaseService`/`StateStore`，审计按 `target_id` 关联真实通道，不存在按 transport 分叉的旁路。审计写入失败只降级健康（`AUDIT_DEGRADED`），不回滚已发生的动作或已生成的报告；`audit_records` 为追加写、独立保留（30 天/30000 行上限）。
 - **隔离测试与真实运行**：自动化测试/E2E 使用临时 `data_dir`/`evidence_root` 并在结束时清理，属于隔离环境，不会出现在你的工作台；请不要把真实运行的 `--data-dir` 指向临时目录后删除。真实插件运行、MCP 工具与未显式覆盖数据目录的 CLI 都会落在上述默认位置。
 
 ### 工作台
@@ -269,8 +275,8 @@ node scripts/npm-pack-contract.mjs pack-list.txt
 ```
 
 - `.github/workflows/ci.yml`：push/PR 执行验证、打包、契约校验并上传 tarball 与覆盖率 artifact。
-- `.github/workflows/publish-npm.yml`：`v<version>` 标签发布；手动 `workflow_dispatch` 默认 `publish=false` 仅演练打包，`publish=true` 才发布。
-- 发布前在仓库 Secrets 配置 `NPM_TOKEN`，标签必须与 `package.json` version 一致。
+- `.github/workflows/ci.yml` 的 `release` job：`main` 分支 push 或手动 `workflow_dispatch` 且 `verify-and-pack` 成功后，生成发布说明、创建/复用 annotated `v<version>` 标签、创建或更新 GitHub Release，并在该版本尚未上 npm 时发布；已存在同版本则跳过 npm 发布。
+- 发布前在仓库 Secrets 配置 `NPM_TOKEN`；标签与发布均使用 `package.json` 的 version。
 - 发布包仅包含运行时 `dist`、配置补丁、locale、图标、项目 Skill、双语 README、LICENSE、展示图片、声明与 `package.json`；不包含源码、测试、覆盖率、test-results、source map。
 
 ## 问题反馈与贡献

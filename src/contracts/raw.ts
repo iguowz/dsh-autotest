@@ -36,7 +36,7 @@ export interface CoordinateModel {
   local_to_capture: Affine2D;
   capture_to_local: Affine2D;
   action_spaces: Array<{
-    name: 'adb.touch' | 'pw.mouse' | 'pw.keyboard' | 'cdp.input' | 'wda.pointer';
+    name: 'adb.touch' | 'pw.mouse' | 'pw.keyboard' | 'cdp.input' | 'wda.pointer' | 'iphone.points';
     space_id: string;
     capture_to_action: Affine2D;
     bounds?: { width: number; height: number };
@@ -83,7 +83,7 @@ export interface RawNode {
 }
 
 export interface RawStructure {
-  backend: 'uiautomator' | 'dom-aria' | 'cdp-dom' | 'wda';
+  backend: 'uiautomator' | 'dom-aria' | 'cdp-dom' | 'wda' | 'iphone-control';
   structure_schema_version: '1';
   nodes: RawNode[];
   frames: Array<{ frame_path: FramePath; url?: string; title?: string; name?: string; bounds: Rect }>;
@@ -114,7 +114,12 @@ export type CapturePairProof =
       delivered_raw_fingerprint: string;
       captured_at_mono_ms: number;
       span_ms: number;
-      verifier: 'dom-recheck' | 'uiautomator-redump' | 'cdp-dom-recheck' | 'wda-source-redump';
+      verifier:
+        | 'dom-recheck'
+        | 'uiautomator-redump'
+        | 'cdp-dom-recheck'
+        | 'wda-source-redump'
+        | 'iphone-control-redump';
     }
   | { kind: 'unverified'; reason: 'token_changed' | 'hash_changed' | 'span_exceeded' | 'unsupported' };
 

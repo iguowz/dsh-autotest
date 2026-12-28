@@ -3,6 +3,8 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLUGIN_VERSION } from '../../src/contracts/constants.js';
+import { AutomationError } from '../../src/contracts/errors.js';
+import type { Engine } from '../../src/core/engine.js';
 import { runCli } from '../../src/transports/cli/run-case.js';
 import { createTestHarness, waitUntil, type Harness } from '../support/engine-harness.js';
 
@@ -175,5 +177,65 @@ describe('CLI run-case', () => {
     const envelope = JSON.parse(prepared.output.join(''));
     expect(envelope.error.code).toBe('CASE_INVALID');
     expect(envelope.error.details.pointer).toBe('/dsl_version');
+  });
+
+  it('rejects a non-object evidence config before applying --evidence-root', async () => {
+    harness = await createTestHarness();
+    const root = harness.tempRoot;
+    const casePath = path.join(root, 'case.json');
+    await writeFile(
+      casePath,
+      JSON.stringify({ dsl_version: 1, name: 'x', target: 't', steps: [{ action: 'wait_stable' }] }),
+    );
+    const configPath = path.join(root, 'bad-evidence-config.json');
+    await writeFile(configPath, JSON.stringify({ evidence: [] }));
+    const out: string[] = [];
+    let started = false;
+    const code = await runCli(
+      ['run-case', casePath, '--config', configPath, '--evidence-root', path.join(root, 'ev')],
+      {
+        io: { stdout: (t) => out.push(t), stderr: () => undefined },
+        createRuntime: async () => {
+          started = true;
+          throw new Error('must not start');
+        },
+      },
+    );
+    expect(code).toBe(2);
+    expect(started).toBe(false);
+    expect(JSON.parse(out.join('')).error).toMatchObject({
+      code: 'CONFIG_INVALID',
+      details: { pointer: '/evidence' },
+    });
+  });
+
+  it('maps a runtime infrastructure error from cases.run to exit code 4 and closes the runtime', async () => {
+    harness = await createTestHarness();
+    const casePath = path.join(harness.tempRoot, 'case.json');
+    await writeFile(
+      casePath,
+      JSON.stringify({ dsl_version: 1, name: 'x', target: 't', steps: [{ action: 'wait_stable' }] }),
+    );
+    const out: string[] = [];
+    let closed = false;
+    const fakeEngine = {
+      cases: {
+        run: async () => {
+          throw new AutomationError('ADAPTER_UNAVAILABLE', '通道不可用', { retryable: false });
+        },
+      },
+    } as unknown as Engine;
+    const code = await runCli(['run-case', casePath], {
+      io: { stdout: (t) => out.push(t), stderr: () => undefined },
+      createRuntime: async () => ({
+        engine: fakeEngine,
+        close: async () => {
+          closed = true;
+        },
+      }),
+    });
+    expect(code).toBe(4);
+    expect(closed).toBe(true);
+    expect(JSON.parse(out.join('')).error.code).toBe('ADAPTER_UNAVAILABLE');
   });
 });

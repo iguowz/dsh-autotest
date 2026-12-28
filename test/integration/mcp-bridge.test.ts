@@ -271,6 +271,26 @@ describe('optional MCP stdio bridge (P2)', () => {
     );
   });
 
+  it('uses the configured tool prefix in initialize instructions and tools/list', async () => {
+    harness = await createTestHarness({
+      config: { features: { mcp_bridge: true }, tool_prefix: 'qa_' },
+    });
+    const a = mcpClient(harness, 'mcp:test-prefix');
+    clients.push(a);
+    const init = await a.request(1, 'initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'dsh-autotest-test', version: '1.0.0' },
+    });
+    const instructions = (init.result as { instructions: string }).instructions;
+    expect(instructions).toContain('qa_targets');
+    expect(instructions).not.toContain('auto_');
+    const list = await a.request(2, 'tools/list');
+    const names = (list.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name);
+    expect(names).toContain('qa_targets');
+    expect(names.every((name) => name.startsWith('qa_'))).toBe(true);
+  });
+
   it('binds the mcp principal, cannot forge it in arguments, and does not bypass leases or attachment rules', async () => {
     harness = await createTestHarness({ config: { features: { mcp_bridge: true } } });
     const a = mcpClient(harness, 'mcp:client-a');

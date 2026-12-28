@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { listAutomationTools } from '../../src/transports/dsh-tools/register.js';
 import {
   AUTOMATION_MCP_INSTRUCTIONS,
+  automationMcpInstructions,
   automationMcpToolDefinition,
   automationToolOutputSchema,
 } from '../../src/transports/mcp/schema.js';
@@ -77,5 +78,14 @@ describe('MCP tool metadata projection', () => {
       type: 'object',
       properties: { status: { type: 'string' }, idempotent_replay: { type: 'boolean' } },
     });
+  });
+
+  it('rewrites shared MCP instructions to the configured tool prefix', () => {
+    expect(automationMcpInstructions()).toBe(AUTOMATION_MCP_INSTRUCTIONS);
+    const custom = automationMcpInstructions('qa_');
+    expect(custom).toContain('qa_targets');
+    expect(custom).toContain('qa_lease');
+    expect(custom).toContain('mcp__dsh_autotest__qa_state');
+    expect(custom).not.toContain('auto_');
   });
 });

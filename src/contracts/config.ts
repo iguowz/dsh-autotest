@@ -47,6 +47,12 @@ export interface ResolvedConfig {
       device_port: number;
       default_timeout_ms: number;
     };
+    iphone_control: {
+      enabled: boolean;
+      command: string;
+      args: string[];
+      default_timeout_ms: number;
+    };
   };
   frame: {
     static_quiet_ms: number;

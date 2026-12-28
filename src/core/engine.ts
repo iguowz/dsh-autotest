@@ -161,7 +161,7 @@ export class Engine {
       ...(deps.localAI ? { localAI: deps.localAI } : {}),
     });
     this.dependencies = new DependencyService(config, deps.stateStore, deps.clock, deps.dependencyOptions);
-    this.core.dependencyGuard = () => this.dependencies.ensure();
+    this.core.dependencyGuard = (kind, transport) => this.dependencies.ensure(kind, transport);
     this.authorization = new AuthorizationService(this.core, this.dependencies);
     this.memory = new ElementMemoryService(this.core);
     this.observation = new ObservationService(this.core, this.memory);

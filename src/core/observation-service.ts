@@ -79,6 +79,12 @@ export class ObservationService {
   >();
   private static readonly THUMB_CACHE_TTL_MS = 45_000;
   private static readonly THUMB_CACHE_MAX = 128;
+  /**
+   * 静态帧发布后不可变；同一帧的 state/preview 轮询无需反复重排整棵安全树
+   * 生成摘要。缓存最近 32 个帧版本，键包含会话/世代/序号/树哈希防止复用过期内容。
+   */
+  private readonly frameSummaryCache = new Map<string, { text: string; truncated: boolean }>();
+  private static readonly FRAME_SUMMARY_CACHE_MAX = 32;
 
   private get config() {
     return this.core.config;
@@ -122,6 +128,24 @@ export class ObservationService {
     return summary;
   }
 
+  private frameTreeSummary(frame: StaticFrameRecord): { text: string; truncated: boolean } {
+    const key = `${frame.sessionId}\u0000${frame.epoch}\u0000${frame.seq}\u0000${frame.treeHash}\u0000${STATE_SUMMARY_DEFAULT_CHARS}`;
+    const cached = this.frameSummaryCache.get(key);
+    if (cached !== undefined) {
+      // 命中的条目移到末尾，形成有界 LRU，避免长期会话中旧帧摘要无限增长。
+      this.frameSummaryCache.delete(key);
+      this.frameSummaryCache.set(key, cached);
+      return cached;
+    }
+    const summary = this.core.summaryBuilder.frameTreeSummary(frame, STATE_SUMMARY_DEFAULT_CHARS);
+    this.frameSummaryCache.set(key, summary);
+    if (this.frameSummaryCache.size > ObservationService.FRAME_SUMMARY_CACHE_MAX) {
+      const oldest = this.frameSummaryCache.keys().next().value;
+      if (oldest !== undefined) this.frameSummaryCache.delete(oldest);
+    }
+    return summary;
+  }
+
   private async buildStatic(
     runtime: TargetRuntime,
     frame: StaticFrameRecord,
@@ -147,7 +171,7 @@ export class ObservationService {
     for (const index of selectedIndices) {
       elements.push(this.safeElementSummary(frame, index));
     }
-    const summary = this.core.summaryBuilder.frameTreeSummary(frame, STATE_SUMMARY_DEFAULT_CHARS);
+    const summary = this.frameTreeSummary(frame);
     const output: Record<string, unknown> = {
       target_id: runtime.target.target_id,
       session_id: runtime.sessionId,
@@ -940,7 +964,11 @@ export class ObservationService {
       }
       const staleFrame: StaticFrameRecord = frame;
       const live = !stale && runtime.gate.currentStatic() === staleFrame;
-      const framePath: FramePath = explicitPath && explicitPath.length > 0 ? explicitPath : ['main'];
+      // 未显式指定 frame_path 时沿用附件当前上下文（switch_context 切换的
+      // iframe），与 query/findElements/assert 保持一致，而不是固定 main。
+      const attachedFramePath = runtime.attachments.get(principal_id)?.frame_path ?? ['main'];
+      const framePath: FramePath =
+        explicitPath && explicitPath.length > 0 ? explicitPath : [...attachedFramePath];
       const framePathKey = framePath.length === 1 ? (framePath[0] ?? '') : framePath.join('\u0000');
       const indices: number[] = [];
       for (let i = 0; i < staleFrame.nodes.length; i += 1) {

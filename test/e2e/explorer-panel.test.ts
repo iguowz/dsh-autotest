@@ -504,7 +504,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       });
       await page.goto(baseUrl, { waitUntil: 'load' });
       try {
-        await page.waitForSelector('h1.at-title', { timeout: 10_000 });
+        await page.waitForSelector('h1.autotest-title', { timeout: 10_000 });
       } catch (error) {
         throw new Error(
           `AutoTest panel did not render: errors=${JSON.stringify(browserErrors)} body=${JSON.stringify(
@@ -512,7 +512,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
           )} (${String(error)})`,
         );
       }
-      assert.equal(await page.locator('h1.at-title').innerText(), 'AutoTest');
+      assert.equal(await page.locator('h1.autotest-title').innerText(), 'AutoTest');
 
       const harnessMeta = await page.evaluate(
         () => (window as unknown as { __harness: { meta: unknown } }).__harness.meta,
@@ -525,7 +525,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       });
 
       // Modern workbench shell: top bar actions, env chips, KPI strip, navigation.
-      await page.waitForSelector('.at-deviceCard', { timeout: 15_000 });
+      await page.waitForSelector('.autotest-deviceCard', { timeout: 15_000 });
       const spawnedProcesses: Array<{ command: string; args: string[] }> = [];
       const hostProcess = h.host.process as unknown as {
         spawnOwned: (spec: { command: string; args: string[] }) => Promise<ProcessHandle>;
@@ -548,15 +548,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         };
       };
       const shell = await page.evaluate(() => ({
-        navs: [...document.querySelectorAll('.at-navItem')].map((item) => item.textContent ?? ''),
-        kpis: [...document.querySelectorAll('.at-kpi')].map((item) => item.textContent ?? ''),
-        env: document.querySelector('.at-envChips')?.textContent ?? '',
+        navs: [...document.querySelectorAll('.autotest-navItem')].map((item) => item.textContent ?? ''),
+        kpis: [...document.querySelectorAll('.autotest-kpi')].map((item) => item.textContent ?? ''),
+        env: document.querySelector('.autotest-envChips')?.textContent ?? '',
         searchPlaceholder: document.querySelector('input[type="search"]')?.getAttribute('placeholder'),
         hasConnect: [...document.querySelectorAll('button')].some((button) =>
           (button.textContent ?? '').includes('接入设备'),
         ),
-        hasSettings: document.querySelector('.at-settingsBtn') !== null,
-        cardCount: document.querySelectorAll('.at-deviceCard').length,
+        hasSettings: document.querySelector('.autotest-settingsBtn') !== null,
+        cardCount: document.querySelectorAll('.autotest-deviceCard').length,
       }));
       assert.equal(shell.cardCount, 1);
       assert.ok(shell.navs.some((text) => text.includes('设备总览')));
@@ -567,7 +567,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(shell.navs.some((text) => text.includes('元素记忆')));
       assert.ok(shell.navs.some((text) => text.includes('环境配置')));
       // 每个侧边导航项（包括元素记忆）都必须渲染语义图标，不能再出现空白占位。
-      assert.equal(await page.locator('.at-navItem svg').count(), shell.navs.length);
+      assert.equal(await page.locator('.autotest-navItem svg').count(), shell.navs.length);
       assert.ok(shell.kpis.some((text) => text.includes('在线设备')));
       assert.ok(shell.kpis.some((text) => text.includes('运行中任务')));
       assert.ok(shell.kpis.some((text) => text.includes('今日通过率')));
@@ -581,7 +581,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // 按钮密度真实调整：标准→宽松→紧凑→标准，常用主按钮高度随密度改变。
       const rootShell = page.locator('[data-testid="autotest-root"]');
       const connectHeight = async (): Promise<number> =>
-        Math.round((await page.locator('.at-connectBtn').boundingBox())?.height ?? 0);
+        Math.round((await page.locator('.autotest-connectBtn').boundingBox())?.height ?? 0);
       assert.equal(await rootShell.getAttribute('data-density'), 'standard');
       const standardHeight = await connectHeight();
       await page.locator('[data-testid="autotest-density-cycle"]').click();
@@ -597,13 +597,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // 界面语言：显式英文/中文立即切换，再恢复跟随 DSH；偏好写入本地存储。
       const languageSelect = page.locator('[data-testid="autotest-language-select"]');
       await languageSelect.selectOption('en');
-      assert.ok((await page.locator('.at-topActions').innerText()).includes('Interface density'));
+      assert.ok((await page.locator('.autotest-topActions').innerText()).includes('Interface density'));
       await languageSelect.selectOption('zh');
-      assert.ok((await page.locator('.at-topActions').innerText()).includes('界面密度'));
+      assert.ok((await page.locator('.autotest-topActions').innerText()).includes('界面密度'));
       await languageSelect.selectOption('dsh');
       assert.equal(await languageSelect.inputValue(), 'dsh');
       // 项目文档不占导航项：点击左上角品牌区进入，展示项目介绍、API 与 MCP 契约。
-      assert.equal(await page.locator('.at-navItem').filter({ hasText: '项目文档' }).count(), 0);
+      assert.equal(await page.locator('.autotest-navItem').filter({ hasText: '项目文档' }).count(), 0);
       await page.locator('[data-testid="autotest-brand-docs"]').click();
       await page.waitForSelector('[data-testid="autotest-docs"]');
       const docsText = await page.locator('[data-testid="autotest-docs"]').innerText();
@@ -611,23 +611,56 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(docsText.includes('/api/automation/explorer'));
       assert.ok(docsText.includes('auto_find_element'));
       assert.ok(docsText.includes('dsh-autotest mcp-serve'));
-      await page.locator('.at-navItem').filter({ hasText: '设备总览' }).click();
+      await page.locator('.autotest-navItem').filter({ hasText: '设备总览' }).click();
       await page.waitForSelector('[data-testid="autotest-root"]');
       await page.screenshot({ path: 'test-results/autotest-overview-zh.png', fullPage: true });
+      // 其他 DSH 插件可能注入通用 .at-* 全局样式；AutoTest 使用独立命名空间，
+      // 不能被 .at-right{position:fixed} 之类的规则把右侧“已选设备”栏顶出布局。
+      const collisionStyle = await page.addStyleTag({
+        content:
+          '.at-root{contain:layout;overflow:hidden}.at-right{position:fixed;inset:0 0 0 auto;width:min(54%,38rem);height:100%;display:flex;flex-direction:column;overflow:hidden}',
+      });
+      const isolatedLayout = await page.evaluate(() => {
+        const root = document.querySelector('.autotest-root')?.getBoundingClientRect();
+        const body = document.querySelector('.autotest-body')?.getBoundingClientRect();
+        const main = document.querySelector('.autotest-main')?.getBoundingClientRect();
+        const right = document.querySelector('.autotest-right')?.getBoundingClientRect();
+        return {
+          rightPosition: document.querySelector('.autotest-right')
+            ? getComputedStyle(document.querySelector('.autotest-right')!).position
+            : '',
+          rootRight: root?.right ?? 0,
+          bodyBottom: body?.bottom ?? 0,
+          mainRight: main?.right ?? 0,
+          mainTop: main?.top ?? 0,
+          rightLeft: right?.left ?? 0,
+          rightRight: right?.right ?? 0,
+          rightTop: right?.top ?? 0,
+          rightBottom: right?.bottom ?? 0,
+        };
+      });
+      expect(isolatedLayout.rightPosition).not.toBe('fixed');
+      expect(isolatedLayout.rightRight).toBeLessThanOrEqual(isolatedLayout.rootRight + 1);
+      expect(isolatedLayout.rightLeft).toBeGreaterThanOrEqual(isolatedLayout.mainRight);
+      expect(isolatedLayout.rightTop).toBeGreaterThanOrEqual(isolatedLayout.mainTop);
+      expect(isolatedLayout.rightBottom).toBeLessThanOrEqual(isolatedLayout.bodyBottom + 1);
+      await collisionStyle.evaluate((node) => {
+        node.parentNode?.removeChild(node);
+      });
       // Compact workspace (like DSH main column with the right timeline open):
       // keep nav + main + confirmation rail in three columns and collapse nav to icons.
       await page.setViewportSize({ width: 1000, height: 1000 });
       await page.waitForTimeout(200);
       const compactLayout = await page.evaluate(() => {
-        const body = document.querySelector('.at-body');
-        const nav = document.querySelector('.at-sideNav');
-        const right = document.querySelector('.at-right');
+        const body = document.querySelector('.autotest-body');
+        const nav = document.querySelector('.autotest-sideNav');
+        const right = document.querySelector('.autotest-right');
         return {
           columns: body ? getComputedStyle(body).gridTemplateColumns.split(' ').length : 0,
           navWidth: nav ? Math.round(nav.getBoundingClientRect().width) : 0,
           rightVisible: right ? right.getBoundingClientRect().width > 200 : false,
           navLabelDisplay: nav
-            ? getComputedStyle(nav.querySelector('.at-navLabel') ?? nav).display
+            ? getComputedStyle(nav.querySelector('.autotest-navLabel') ?? nav).display
             : 'missing',
         };
       });
@@ -639,50 +672,53 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.setViewportSize({ width: 1440, height: 1000 });
       await page.waitForTimeout(150);
 
-      const card = page.locator('.at-deviceCard').first();
+      const card = page.locator('.autotest-deviceCard').first();
       const cardText = await card.innerText();
       assert.ok(cardText.includes('Fake target'));
       assert.ok(cardText.includes('android-fake-1'));
       assert.ok(cardText.includes('空闲'));
       // Hover-only secondary operations appear on focus/hover.
-      assert.equal(await card.locator('.at-cardActions').count(), 1);
+      assert.equal(await card.locator('.autotest-cardActions').count(), 1);
 
       // Top-bar primary action triggers a fresh discovery and writes the live log.
-      await page.locator('.at-connectBtn').click();
+      await page.locator('.autotest-connectBtn').click();
       await page.waitForFunction(() => document.body.innerText.includes('设备列表已刷新'), null, {
         timeout: 10_000,
       });
 
       // Workflow: check device -> confirm on right -> real queued case -> done.
-      await page.locator('.at-deviceCard input[type="checkbox"]').check();
+      await page.locator('.autotest-deviceCard input[type="checkbox"]').check();
       await page.waitForFunction(() => document.body.innerText.includes('已选 1 / 1 台就绪设备'));
-      const rightText = await page.locator('.at-right').innerText();
+      const rightText = await page.locator('.autotest-right').innerText();
       assert.ok(rightText.includes('Fake target'));
-      await page.locator('.at-runActions .at-btnPrimary').click();
+      await page.locator('.autotest-runActions .autotest-btnPrimary').click();
       await page.waitForFunction(() => document.body.innerText.includes('已分发'), null, {
         timeout: 5_000,
       });
       await page.waitForFunction(() => document.body.innerText.includes('全部完成'), null, {
         timeout: 25_000,
       });
-      await page.locator('.at-navItem').filter({ hasText: '测试任务' }).click();
-      await page.waitForSelector('.at-runCard[data-run-status="completed"]', { timeout: 15_000 });
-      const completedRunText = await page.locator('.at-runCard').first().innerText();
+      await page.locator('.autotest-navItem').filter({ hasText: '测试任务' }).click();
+      await page.waitForSelector('.autotest-runCard[data-run-status="completed"]', { timeout: 15_000 });
+      const completedRunText = await page.locator('.autotest-runCard').first().innerText();
       assert.ok(completedRunText.includes('快速巡检'));
       assert.ok(completedRunText.includes('已完成'));
       assert.ok(completedRunText.includes('手动触发'));
       assert.ok(completedRunText.includes('通过 1'));
-      assert.equal((await page.locator('.at-runCard').first().getAttribute('data-run-id')) !== null, true);
+      assert.equal(
+        (await page.locator('.autotest-runCard').first().getAttribute('data-run-id')) !== null,
+        true,
+      );
       await page.screenshot({ path: 'test-results/autotest-tasks-zh.png', fullPage: true });
 
       // 用例库选定真实用例可下发；长时用例经真实取消路径停止并落库。
-      await page.locator('.at-navItem').filter({ hasText: '用例库' }).click();
-      await page.waitForSelector('.at-caseDefItem[data-definition-id]');
-      const longCaseItem = page.locator('.at-caseDefItem').filter({ hasText: 'E2E 长时任务' });
+      await page.locator('.autotest-navItem').filter({ hasText: '用例库' }).click();
+      await page.waitForSelector('.autotest-caseDefItem[data-definition-id]');
+      const longCaseItem = page.locator('.autotest-caseDefItem').filter({ hasText: 'E2E 长时任务' });
       await longCaseItem.getByRole('button', { name: /^运行 E2E 长时任务$/ }).click();
       await page.waitForFunction(
         () => {
-          const labels = [...document.querySelectorAll('.at-activeItem')].map(
+          const labels = [...document.querySelectorAll('.autotest-activeItem')].map(
             (item) => item.textContent ?? '',
           );
           return labels.length > 0;
@@ -690,30 +726,30 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         null,
         { timeout: 5_000 },
       );
-      await page.locator('.at-navItem').filter({ hasText: '设备总览' }).click();
-      await page.waitForSelector('.at-deviceCard');
-      await page.locator('.at-deviceCard input[type="checkbox"]').check();
-      await page.waitForSelector('.at-right .at-activeItem');
-      await page.locator('.at-runActions .at-btnDanger').click();
+      await page.locator('.autotest-navItem').filter({ hasText: '设备总览' }).click();
+      await page.waitForSelector('.autotest-deviceCard');
+      await page.locator('.autotest-deviceCard input[type="checkbox"]').check();
+      await page.waitForSelector('.autotest-right .autotest-activeItem');
+      await page.locator('.autotest-runActions .autotest-btnDanger').click();
       await page.waitForFunction(() => document.body.innerText.includes('已请求停止'), null, {
         timeout: 5_000,
       });
-      await page.locator('.at-navItem').filter({ hasText: '测试任务' }).click();
-      await page.waitForSelector('.at-runCard[data-run-status="cancelled"]', { timeout: 15_000 });
+      await page.locator('.autotest-navItem').filter({ hasText: '测试任务' }).click();
+      await page.waitForSelector('.autotest-runCard[data-run-status="cancelled"]', { timeout: 15_000 });
 
       // Device detail: live MJPEG image, zoom, rotation, lease, controlled actions.
-      await page.locator('.at-navItem').filter({ hasText: '设备总览' }).click();
-      await page.waitForSelector('.at-deviceCard');
+      await page.locator('.autotest-navItem').filter({ hasText: '设备总览' }).click();
+      await page.waitForSelector('.autotest-deviceCard');
       blockAutoLease = true;
       blockedLeaseAttempts = 0;
       expectForbidden = true;
       // 次级操作仅在卡片悬停/聚焦时展开，先悬停显示再点击“远程调试”。
-      await page.locator('.at-deviceCard').first().hover();
-      await page.locator('.at-cardActions .at-btnSmallPrimary').click();
-      await page.waitForSelector('img.at-stageImg', { timeout: 15_000 });
+      await page.locator('.autotest-deviceCard').first().hover();
+      await page.locator('.autotest-cardActions .autotest-btnSmallPrimary').click();
+      await page.waitForSelector('img.autotest-stageImg', { timeout: 15_000 });
       await page.waitForFunction(
         () => {
-          const image = document.querySelector('img.at-stageImg') as HTMLImageElement | null;
+          const image = document.querySelector('img.autotest-stageImg') as HTMLImageElement | null;
           return image !== null && image.complete && image.naturalWidth > 0;
         },
         null,
@@ -722,9 +758,9 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForFunction(() => document.body.innerText.includes('静止帧'), null, {
         timeout: 15_000,
       });
-      const stageSrc = await page.locator('img.at-stageImg').getAttribute('src');
+      const stageSrc = await page.locator('img.autotest-stageImg').getAttribute('src');
       assert.ok((stageSrc ?? '').includes('/preview/stream?'));
-      assert.ok((await page.locator('.at-detailTitle').innerText()).includes('Fake target'));
+      assert.ok((await page.locator('.autotest-detailTitle').innerText()).includes('Fake target'));
       // 首次自动申请被未授权前台拒绝时，必须给出具体包名与可操作提示；
       // 解锁后由后台退避重试自动拿到租约，不需要用户再点“重新自动申请”。
       await page.waitForFunction(
@@ -764,15 +800,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       });
       await page.waitForTimeout(500);
       expectForbidden = false;
-      await page.waitForSelector('img.at-stageImg.isActionable', { timeout: 15_000 });
-      const autoLeaseTitle = await page.locator('.at-detailTitle').innerText();
+      await page.waitForSelector('img.autotest-stageImg.isActionable', { timeout: 15_000 });
+      const autoLeaseTitle = await page.locator('.autotest-detailTitle').innerText();
       assert.ok(autoLeaseTitle.includes('受控中'), autoLeaseTitle);
       assert.ok(!autoLeaseTitle.includes('空闲'), autoLeaseTitle);
       assert.equal(await quickWhitelist.count(), 0);
       await waitUntil(() => h.engine.core.leaseManager.activeCount('android-fake-1') > 0, 10_000);
       // DSH 面板的真正滚动容器：根元素独立滚动，不能被宿主裁剪后无法上下滑动。
       const scrollMetrics = await page.evaluate(() => {
-        const root = document.querySelector('.at-root') as HTMLElement | null;
+        const root = document.querySelector('.autotest-root') as HTMLElement | null;
         if (!root) return null;
         return {
           overflowY: getComputedStyle(root).overflowY,
@@ -783,14 +819,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(scrollMetrics !== null);
       assert.equal(scrollMetrics!.overflowY, 'auto');
       assert.ok(scrollMetrics!.scrollHeight > scrollMetrics!.clientHeight, JSON.stringify(scrollMetrics));
-      await page.locator('.at-detailHero').hover();
+      await page.locator('.autotest-detailHero').hover();
       await page.mouse.wheel(0, 500);
       await page.waitForTimeout(200);
       const scrolledTop = await page
-        .locator('.at-root')
+        .locator('.autotest-root')
         .evaluate((element) => (element as HTMLElement).scrollTop);
       assert.ok(scrolledTop > 0, `root did not scroll: ${scrolledTop}`);
-      await page.locator('.at-root').evaluate((element) => element.scrollTo(0, 0));
+      await page.locator('.autotest-root').evaluate((element) => element.scrollTo(0, 0));
 
       // 主动释放：立即撤销租约且不自动重申请，状态恢复空闲；手动可再次申请。
       await page.getByRole('button', { name: '释放租约', exact: true }).click();
@@ -799,10 +835,10 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       });
       await waitUntil(() => h.engine.core.leaseManager.activeCount('android-fake-1') === 0, 10_000);
       await page.waitForTimeout(750);
-      assert.equal(await page.locator('.at-leaseBox .at-okText').count(), 0);
+      assert.equal(await page.locator('.autotest-leaseBox .autotest-okText').count(), 0);
       assert.equal(h.engine.core.leaseManager.activeCount('android-fake-1'), 0);
       await page.waitForFunction(
-        () => document.querySelector('.at-detailTitle')?.textContent?.includes('空闲'),
+        () => document.querySelector('.autotest-detailTitle')?.textContent?.includes('空闲'),
         null,
         { timeout: 10_000 },
       );
@@ -810,11 +846,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForFunction(() => document.body.innerText.includes('本页面持有一个有效租约'), null, {
         timeout: 10_000,
       });
-      await page.waitForSelector('img.at-stageImg.isActionable', { timeout: 15_000 });
-      assert.ok((await page.locator('.at-detailTitle').innerText()).includes('受控中'));
+      await page.waitForSelector('img.autotest-stageImg.isActionable', { timeout: 15_000 });
+      assert.ok((await page.locator('.autotest-detailTitle').innerText()).includes('受控中'));
       // 界面内租约长期有效：等待超过一个 25s 自动续期周期，剩余 TTL 必须被续回接近 120s。
       const readOwnLeaseSeconds = async (): Promise<number> => {
-        const text = await page.locator('.at-controlPanel .at-panelHead .at-metaChip').last().innerText();
+        const text = await page
+          .locator('.autotest-controlPanel .autotest-panelHead .autotest-metaChip')
+          .last()
+          .innerText();
         const match = /(\d+(?:\.\d+)?)\s*s/.exec(text);
         return match ? Number(match[1]) : Number.NaN;
       };
@@ -829,70 +868,77 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         leaseSecondsAfterRenew > 100,
         `lease was not renewed automatically: ${leaseSecondsBeforeRenew} -> ${leaseSecondsAfterRenew}`,
       );
-      assert.ok((await page.locator('.at-detailTitle').innerText()).includes('受控中'));
-      assert.ok((await page.locator('.at-zoomValue').innerText()).includes('100%'));
+      assert.ok((await page.locator('.autotest-detailTitle').innerText()).includes('受控中'));
+      assert.ok((await page.locator('.autotest-zoomValue').innerText()).includes('100%'));
       await page.getByRole('button', { name: '放大画面' }).click();
-      assert.ok((await page.locator('.at-zoomValue').innerText()).includes('125%'));
-      const zoomedStyle = await page.locator('.at-stage').getAttribute('style');
+      assert.ok((await page.locator('.autotest-zoomValue').innerText()).includes('125%'));
+      const zoomedStyle = await page.locator('.autotest-stage').getAttribute('style');
       assert.ok((zoomedStyle ?? '').includes('scale(1.25)'));
       await page.getByRole('button', { name: '向右旋转' }).click();
-      const rotatedStyle = await page.locator('.at-stage').getAttribute('style');
+      const rotatedStyle = await page.locator('.autotest-stage').getAttribute('style');
       assert.ok((rotatedStyle ?? '').includes('rotate(90deg)'));
       await page.getByRole('button', { name: '重置视图' }).click();
-      const resetStyle = await page.locator('.at-stage').getAttribute('style');
+      const resetStyle = await page.locator('.autotest-stage').getAttribute('style');
       assert.ok((resetStyle ?? '').includes('scale(1)'));
       assert.ok((resetStyle ?? '').includes('rotate(0deg)'));
       await page.screenshot({ path: 'test-results/autotest-detail-zh.png', fullPage: true });
 
       // 结构树：真实父子层级缩进、搜索保留祖先路径、折叠展开、选中高亮与复制。
       await page.getByRole('tab', { name: /结构树/ }).click();
-      await page.waitForSelector('.at-treeRow', { timeout: 10_000 });
-      assert.equal(await page.locator('.at-treeRow').count(), 4);
+      await page.waitForSelector('.autotest-treeRow', { timeout: 10_000 });
+      assert.equal(await page.locator('.autotest-treeRow').count(), 4);
       assert.deepEqual(
         await page
-          .locator('.at-treeRow')
+          .locator('.autotest-treeRow')
           .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-depth'))),
         ['0', '1', '2', '0'],
       );
-      assert.equal(await page.locator('.at-treeRow [aria-expanded]').count(), 2);
-      assert.equal(await page.locator('.at-treeRow').filter({ hasText: '隐藏浮层' }).count(), 0);
+      assert.equal(await page.locator('.autotest-treeRow [aria-expanded]').count(), 2);
+      assert.equal(await page.locator('.autotest-treeRow').filter({ hasText: '隐藏浮层' }).count(), 0);
       await page
-        .locator('.at-treeFilters label')
+        .locator('.autotest-treeFilters label')
         .filter({ hasText: '隐藏不可见' })
         .locator('input[type="checkbox"]')
         .click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 5);
-      assert.equal(await page.locator('.at-treeRow').filter({ hasText: '隐藏浮层' }).count(), 1);
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 5);
+      assert.equal(await page.locator('.autotest-treeRow').filter({ hasText: '隐藏浮层' }).count(), 1);
       await page
-        .locator('.at-treeFilters label')
+        .locator('.autotest-treeFilters label')
         .filter({ hasText: '隐藏小像素' })
         .locator('input[type="checkbox"]')
         .click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 7);
-      assert.equal(await page.locator('.at-treeRow').filter({ hasText: '小图标' }).count(), 1);
-      assert.equal(await page.locator('.at-treeRow').filter({ hasText: '越界文件夹' }).count(), 1);
-      await page.locator('.at-treeSearch').fill('用户名');
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 2);
-      assert.equal(await page.locator('.at-treeRow[data-matched="true"]').count(), 1);
-      assert.ok((await page.locator('.at-treeRow[data-matched="true"]').innerText()).includes('用户名'));
-      assert.equal(await page.locator('.at-treeRow[data-matched="true"]').getAttribute('data-depth'), '1');
-      assert.ok((await page.locator('.at-treeRow[data-matched="false"]').innerText()).includes('登录按钮'));
-      await page.locator('.at-treeSearch').fill('');
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 7);
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 7);
+      assert.equal(await page.locator('.autotest-treeRow').filter({ hasText: '小图标' }).count(), 1);
+      assert.equal(await page.locator('.autotest-treeRow').filter({ hasText: '越界文件夹' }).count(), 1);
+      await page.locator('.autotest-treeSearch').fill('用户名');
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 2);
+      assert.equal(await page.locator('.autotest-treeRow[data-matched="true"]').count(), 1);
+      assert.ok(
+        (await page.locator('.autotest-treeRow[data-matched="true"]').innerText()).includes('用户名'),
+      );
+      assert.equal(
+        await page.locator('.autotest-treeRow[data-matched="true"]').getAttribute('data-depth'),
+        '1',
+      );
+      assert.ok(
+        (await page.locator('.autotest-treeRow[data-matched="false"]').innerText()).includes('登录按钮'),
+      );
+      await page.locator('.autotest-treeSearch').fill('');
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 7);
       // 折叠隐藏后代；再次展开恢复完整层级。
-      const rootToggle = page.locator('.at-treeRow[data-tree-index="0"] .at-treeToggle');
+      const rootToggle = page.locator('.autotest-treeRow[data-tree-index="0"] .autotest-treeToggle');
       await rootToggle.click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 5);
-      assert.equal(await page.locator('.at-treeRow[data-tree-index="1"]').count(), 0);
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 5);
+      assert.equal(await page.locator('.autotest-treeRow[data-tree-index="1"]').count(), 0);
       await rootToggle.click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-treeRow').length === 7);
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-treeRow').length === 7);
 
-      await page.locator('.at-treeRow[data-tree-index="1"]').click();
-      await page.waitForSelector('.at-treeRow.isSelected[data-tree-index="1"]');
+      await page.locator('.autotest-treeRow[data-tree-index="1"]').click();
+      await page.waitForSelector('.autotest-treeRow.isSelected[data-tree-index="1"]');
       await page.waitForSelector('[data-testid="autotest-tree-copy"]');
       const treeSelectedBox = await page.evaluate(() => {
-        const image = document.querySelector('img.at-stageImg')?.getBoundingClientRect();
-        const box = document.querySelector('.at-box.isSelected')?.getBoundingClientRect();
+        const image = document.querySelector('img.autotest-stageImg')?.getBoundingClientRect();
+        const box = document.querySelector('.autotest-box.isSelected')?.getBoundingClientRect();
         if (!image || !box) return null;
         return {
           x: (box.left - image.left) / image.width,
@@ -932,8 +978,8 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
 
       // 界面元素同样可复制文本、Resource ID 与 XPath，并同步结构树选中。
       await page.getByRole('tab', { name: /界面元素/ }).click();
-      await page.waitForSelector('.at-element', { timeout: 10_000 });
-      await page.locator('.at-element').filter({ hasText: '用户名' }).click();
+      await page.waitForSelector('.autotest-element', { timeout: 10_000 });
+      await page.locator('.autotest-element').filter({ hasText: '用户名' }).click();
       await page.waitForSelector('[data-testid="autotest-element-copy"]');
       const elementCopy = page.locator('[data-testid="autotest-element-copy"]');
       await elementCopy.locator('[data-copy-field="resource_id"]').click();
@@ -952,16 +998,16 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.equal(await readClipboard(), '/node[1]/node[2]');
       await page.screenshot({ path: 'test-results/autotest-element-copy-zh.png', fullPage: true });
       await page.getByRole('tab', { name: /结构树/ }).click();
-      await page.waitForSelector('.at-treeRow.isSelected[data-tree-index="1"]');
+      await page.waitForSelector('.autotest-treeRow.isSelected[data-tree-index="1"]');
       await page.screenshot({ path: 'test-results/autotest-tree-zh.png', fullPage: true });
 
       // 取色/检查模式：点击画面读取颜色、匹配元素与几何层级，且不派发设备动作。
       await page.getByRole('button', { name: '取色/检查' }).click();
-      await page.waitForSelector('.at-inspectPanel');
+      await page.waitForSelector('.autotest-inspectPanel');
       const inspectCallsBefore = h.adapter.actCalls.length;
-      const stageBox = await page.locator('img.at-stageImg').boundingBox();
+      const stageBox = await page.locator('img.autotest-stageImg').boundingBox();
       assert.ok(stageBox !== null && stageBox.width > 0 && stageBox.height > 0);
-      await page.locator('img.at-stageImg').click({
+      await page.locator('img.autotest-stageImg').click({
         position: { x: stageBox!.width * (28 / 64), y: stageBox!.height * (18 / 96) },
       });
       await page.waitForSelector('[data-testid="autotest-hierarchy"] li', { timeout: 10_000 });
@@ -973,17 +1019,19 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.equal(h.adapter.actCalls.length, inspectCallsBefore);
       await page.screenshot({ path: 'test-results/autotest-inspect-zh.png', fullPage: true });
       await page.getByRole('button', { name: '操作模式' }).click();
-      await page.waitForSelector('.at-inspectPanel', { state: 'detached' });
+      await page.waitForSelector('.autotest-inspectPanel', { state: 'detached' });
 
-      assert.ok((await page.locator('.at-controlPanel').innerText()).includes('本页面持有一个有效租约'));
-      await page.waitForSelector('img.at-stageImg.isActionable', { timeout: 10_000 });
+      assert.ok(
+        (await page.locator('.autotest-controlPanel').innerText()).includes('本页面持有一个有效租约'),
+      );
+      await page.waitForSelector('img.autotest-stageImg.isActionable', { timeout: 10_000 });
 
       // 操作模式：直接点击预览屏幕即派发真实点按；overlay 不得拦截指针。
       // 夹具画面为 64x96，点击 (28,18) 应映射到采集空间对应坐标。
-      const directBox = await page.locator('img.at-stageImg').boundingBox();
+      const directBox = await page.locator('img.autotest-stageImg').boundingBox();
       assert.ok(directBox !== null && directBox.width > 0 && directBox.height > 0);
       const directClicksBefore = h.adapter.actCalls.filter((call) => call.action === 'click').length;
-      await page.locator('img.at-stageImg').click({
+      await page.locator('img.autotest-stageImg').click({
         position: {
           x: directBox!.width * (28 / 64),
           y: directBox!.height * (18 / 96),
@@ -1002,8 +1050,8 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       });
 
       // 同一操作模式下按住拖动映射为真实 swipe；仍受同一租约与门闩约束。
-      await page.waitForSelector('img.at-stageImg.isActionable', { timeout: 15_000 });
-      const dragBox = await page.locator('img.at-stageImg').boundingBox();
+      await page.waitForSelector('img.autotest-stageImg.isActionable', { timeout: 15_000 });
+      const dragBox = await page.locator('img.autotest-stageImg').boundingBox();
       assert.ok(dragBox !== null && dragBox.width > 0 && dragBox.height > 0);
       const dragCallsBefore = h.adapter.actCalls.filter((call) => call.action === 'swipe').length;
       await page.mouse.move(dragBox!.x + dragBox!.width * 0.5, dragBox!.y + dragBox!.height * 0.7);
@@ -1021,7 +1069,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(swipeFrom.y > swipeTo.y, JSON.stringify(directSwipe.params));
       await page.waitForFunction(
         () => {
-          const button = [...document.querySelectorAll('.at-keyBtn')].find(
+          const button = [...document.querySelectorAll('.autotest-keyBtn')].find(
             (candidate) => candidate.textContent?.trim() === 'Enter',
           ) as HTMLButtonElement | undefined;
           return button !== undefined && !button.disabled;
@@ -1030,15 +1078,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         { timeout: 15_000 },
       );
       await page.getByRole('tab', { name: /界面元素/ }).click();
-      await page.waitForSelector('.at-element', { timeout: 10_000 });
-      assert.ok((await page.locator('.at-element').count()) > 0);
-      await page.waitForSelector('.at-box', { timeout: 10_000 });
+      await page.waitForSelector('.autotest-element', { timeout: 10_000 });
+      assert.ok((await page.locator('.autotest-element').count()) > 0);
+      await page.waitForSelector('.autotest-box', { timeout: 10_000 });
       // 零宽/越界节点即使拿到稳定 ref，也只能只读查看，不能绘制越界框或
       // 作为元素动作落点；先等它成为稳定的实时元素再验证客户端门控。
-      const outsideFolder = page.locator('.at-element').filter({ hasText: '越界文件夹' });
+      const outsideFolder = page.locator('.autotest-element').filter({ hasText: '越界文件夹' });
       await page.waitForFunction(
         () => {
-          const folder = [...document.querySelectorAll('.at-element')].find((element) =>
+          const folder = [...document.querySelectorAll('.autotest-element')].find((element) =>
             element.textContent?.includes('越界文件夹'),
           );
           return (
@@ -1052,23 +1100,23 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       );
       const outsideFolderRef = await outsideFolder.getAttribute('data-element-ref');
       assert.ok(outsideFolderRef !== null && outsideFolderRef.length > 0);
-      assert.equal(await page.locator(`.at-box[data-element-ref="${outsideFolderRef}"]`).count(), 0);
+      assert.equal(await page.locator(`.autotest-box[data-element-ref="${outsideFolderRef}"]`).count(), 0);
       const hiddenOverlayRef = await page
-        .locator('.at-element')
+        .locator('.autotest-element')
         .filter({ hasText: '隐藏浮层' })
         .getAttribute('data-element-ref');
       if (hiddenOverlayRef !== null && hiddenOverlayRef.length > 0) {
-        assert.equal(await page.locator(`.at-box[data-element-ref="${hiddenOverlayRef}"]`).count(), 0);
+        assert.equal(await page.locator(`.autotest-box[data-element-ref="${hiddenOverlayRef}"]`).count(), 0);
       }
       const overlayBounds = await page.evaluate(() => {
-        const img = document.querySelector('img.at-stageImg')?.getBoundingClientRect();
-        const viewport = document.querySelector('.at-viewport');
+        const img = document.querySelector('img.autotest-stageImg')?.getBoundingClientRect();
+        const viewport = document.querySelector('.autotest-viewport');
         if (!img || !viewport) return null;
         return {
           image: { left: img.left, top: img.top, right: img.right, bottom: img.bottom },
           overflow:
             viewport.scrollWidth > viewport.clientWidth + 1 ? viewport.scrollWidth - viewport.clientWidth : 0,
-          boxes: [...document.querySelectorAll('.at-box')].map((element) => {
+          boxes: [...document.querySelectorAll('.autotest-box')].map((element) => {
             const box = element.getBoundingClientRect();
             return {
               ref: element.getAttribute('data-element-ref') ?? '',
@@ -1101,7 +1149,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         .locator('[data-testid="autotest-element-actions-disabled-hint"]')
         .innerText();
       assert.ok(noAreaHint.includes('没有可见的可点击区域'), noAreaHint);
-      await page.locator('.at-element').filter({ hasText: '用户名' }).click();
+      await page.locator('.autotest-element').filter({ hasText: '用户名' }).click();
 
       await page.getByRole('button', { name: '点击选中元素', exact: true }).click();
       await waitUntil(() => h.adapter.actCalls.some((call) => call.action === 'click'));
@@ -1109,10 +1157,10 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         timeout: 10_000,
       });
 
-      await page.locator('.at-element').filter({ hasText: '用户名' }).click();
+      await page.locator('.autotest-element').filter({ hasText: '用户名' }).click();
       const secretInput = 'auto-test-secret-xyz';
       const seqBeforeInput = await page
-        .locator('.at-viewerSummary .at-metaChip')
+        .locator('.autotest-viewerSummary .autotest-metaChip')
         .filter({ hasText: '序号' })
         .innerText();
       await page.locator('#autotest-input').fill(secretInput);
@@ -1132,32 +1180,35 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         throw new Error(
           `input wait failed: calls=${JSON.stringify(
             h.adapter.actCalls.map((call) => ({ action: call.action, params: call.params })),
-          )} toast=${JSON.stringify(await page.locator('.at-toast').allInnerTexts())} logs=${JSON.stringify(
+          )} toast=${JSON.stringify(await page.locator('.autotest-toast').allInnerTexts())} logs=${JSON.stringify(
             (await page.locator('body').innerText()).slice(-1600),
           )} (${String(error)})`,
         );
       }
       await page.getByRole('button', { name: '实时日志', exact: true }).click();
-      await page.waitForSelector('.at-right.isDrawer .at-logList');
-      const logText = await page.locator('.at-logList').innerText();
+      await page.waitForSelector('.autotest-right.isDrawer .autotest-logList');
+      const logText = await page.locator('.autotest-logList').innerText();
       assert.ok(!logText.includes(secretInput));
       assert.ok(!(await page.locator('body').innerText()).includes(secretInput));
-      await page.locator('.at-right.isDrawer .at-drawerHead').getByRole('button', { name: '关闭' }).click();
-      await page.waitForSelector('.at-right.isDrawer', { state: 'detached' });
+      await page
+        .locator('.autotest-right.isDrawer .autotest-drawerHead')
+        .getByRole('button', { name: '关闭' })
+        .click();
+      await page.waitForSelector('.autotest-right.isDrawer', { state: 'detached' });
 
       // 输入动作会改变界面并立即使旧静止帧失效；等新的静止帧重新发布后
       // 再发送按键，避免真实用户也会遇到的 FRAME_STALE 竞态（日志会提示）。
       await page.waitForFunction(
         (previousSeq) => {
-          const seqChip = [...document.querySelectorAll('.at-viewerSummary .at-metaChip')].find((element) =>
-            element.textContent?.includes('序号'),
+          const seqChip = [...document.querySelectorAll('.autotest-viewerSummary .autotest-metaChip')].find(
+            (element) => element.textContent?.includes('序号'),
           )?.textContent;
-          const tier = document.querySelector('.at-tier')?.textContent ?? '';
+          const tier = document.querySelector('.autotest-tier')?.textContent ?? '';
           return (
             seqChip !== undefined &&
             seqChip !== previousSeq &&
             tier.includes('静止帧') &&
-            document.querySelectorAll('.at-box').length > 0
+            document.querySelectorAll('.autotest-box').length > 0
           );
         },
         seqBeforeInput,
@@ -1165,7 +1216,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       );
       await page.waitForFunction(
         () => {
-          const button = [...document.querySelectorAll('.at-keyBtn')].find(
+          const button = [...document.querySelectorAll('.autotest-keyBtn')].find(
             (candidate) => candidate.textContent?.trim() === 'Enter',
           ) as HTMLButtonElement | undefined;
           return button !== undefined && !button.disabled;
@@ -1174,7 +1225,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         { timeout: 10_000 },
       );
       await page
-        .locator('.at-keyBtn')
+        .locator('.autotest-keyBtn')
         .filter({ hasText: /^Enter$/ })
         .click();
       try {
@@ -1186,7 +1237,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
           `key wait failed: calls=${JSON.stringify(
             h.adapter.actCalls.map((call) => ({ action: call.action, params: call.params })),
           )} logs=${JSON.stringify(
-            (await page.locator('.at-logList').innerText()).slice(-800),
+            (await page.locator('.autotest-logList').innerText()).slice(-800),
           )} body=${JSON.stringify((await page.locator('body').innerText()).slice(-1000))} (${String(error)})`,
         );
       }
@@ -1194,7 +1245,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // 手动上下滑动：经同一租约/ActionService 派发采集坐标 swipe。
       await page.waitForFunction(
         () => {
-          const button = [...document.querySelectorAll('.at-keyBtn')].find((candidate) =>
+          const button = [...document.querySelectorAll('.autotest-keyBtn')].find((candidate) =>
             candidate.textContent?.includes('上滑'),
           ) as HTMLButtonElement | undefined;
           return button !== undefined && !button.disabled;
@@ -1202,7 +1253,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         null,
         { timeout: 15_000 },
       );
-      await page.locator('.at-keyBtn').filter({ hasText: '上滑' }).click();
+      await page.locator('.autotest-keyBtn').filter({ hasText: '上滑' }).click();
       await waitUntil(() =>
         h.adapter.actCalls.some(
           (call) =>
@@ -1210,7 +1261,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
             (call.params.from as { y: number }).y > (call.params.to as { y: number }).y,
         ),
       );
-      await page.locator('.at-keyBtn').filter({ hasText: '下滑' }).click();
+      await page.locator('.autotest-keyBtn').filter({ hasText: '下滑' }).click();
       await waitUntil(() =>
         h.adapter.actCalls.some(
           (call) =>
@@ -1248,7 +1299,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         await page.waitForSelector('[data-testid="autotest-live-elements-executable"]', {
           timeout: 15_000,
         });
-        await page.waitForFunction(() => document.querySelectorAll('.at-box').length > 0, null, {
+        await page.waitForFunction(() => document.querySelectorAll('.autotest-box').length > 0, null, {
           timeout: 10_000,
         });
         assert.equal(await page.locator('[data-testid="autotest-live-structure-readonly"]').count(), 0);
@@ -1264,7 +1315,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         });
         await page.waitForFunction(
           (ref) => {
-            const element = document.querySelector(`.at-element[data-element-ref="${ref}"]`);
+            const element = document.querySelector(`.autotest-element[data-element-ref="${ref}"]`);
             return element?.textContent?.includes('登录按钮') === true;
           },
           liveRefForMotion,
@@ -1272,7 +1323,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         );
         // 之前已输入过敏感文本，用户名输入框此时按脱敏规则显示为 [REDACTED]；
         // 选择始终可辨识的登录按钮验证稳定元素动作。
-        const motionTarget = page.locator('.at-element').filter({ hasText: '登录按钮' });
+        const motionTarget = page.locator('.autotest-element').filter({ hasText: '登录按钮' });
         await motionTarget.waitFor({ state: 'visible', timeout: 10_000 });
         const motionRefBefore = await motionTarget.getAttribute('data-element-ref');
         assert.ok(motionRefBefore !== null && motionRefBefore.length > 0);
@@ -1280,7 +1331,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         // DOM 替换，改为在页面内对同一可见按钮派发一次 click，避免测试竞态。
         await motionTarget.click({ timeout: 8_000 }).catch(async () => {
           await page.evaluate(() => {
-            const target = [...document.querySelectorAll('.at-element')].find((node) =>
+            const target = [...document.querySelectorAll('.autotest-element')].find((node) =>
               node.textContent?.includes('登录按钮'),
             );
             if (!(target instanceof HTMLElement)) throw new Error('登录按钮 element is not rendered');
@@ -1310,16 +1361,19 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         });
         await page.waitForFunction(
           () =>
-            [...document.querySelectorAll('.at-element')].some(
+            [...document.querySelectorAll('.autotest-element')].some(
               (node) => node.textContent?.includes('登录按钮') && node.textContent?.includes('12,14 40×20'),
             ),
           null,
           { timeout: 10_000 },
         );
-        const movedLoginText = await page.locator('.at-element').filter({ hasText: '登录按钮' }).innerText();
+        const movedLoginText = await page
+          .locator('.autotest-element')
+          .filter({ hasText: '登录按钮' })
+          .innerText();
         assert.ok(!movedLoginText.includes('只读'), movedLoginText);
         const motionRefAfter = await page
-          .locator('.at-element')
+          .locator('.autotest-element')
           .filter({ hasText: '登录按钮' })
           .getAttribute('data-element-ref');
         assert.equal(motionRefAfter, motionRefBefore);
@@ -1347,14 +1401,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         volatileText = true;
         await page.waitForFunction(
           () =>
-            [...document.querySelectorAll('.at-element')].some(
+            [...document.querySelectorAll('.autotest-element')].some(
               (node) => node.textContent?.includes('动态提示') && node.textContent?.includes('只读'),
             ),
           null,
           { timeout: 10_000 },
         );
         const stableLoginAgain = await page
-          .locator('.at-element')
+          .locator('.autotest-element')
           .filter({ hasText: '登录按钮' })
           .innerText();
         assert.ok(!stableLoginAgain.includes('只读'), stableLoginAgain);
@@ -1384,8 +1438,11 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       staleRuntime.gate.invalidateFor('visual_changed');
       try {
         await waitUntil(() => staleRuntime.gate.currentStatic() === null, 5_000);
-        await page.waitForSelector('.at-previewFoot .at-warnText', { timeout: 10_000 });
-        const staleFooterText = await page.locator('.at-previewFoot .at-warnText').first().innerText();
+        await page.waitForSelector('.autotest-previewFoot .autotest-warnText', { timeout: 10_000 });
+        const staleFooterText = await page
+          .locator('.autotest-previewFoot .autotest-warnText')
+          .first()
+          .innerText();
         assert.ok(
           !/(awaiting_static|frame_superseded|visual_changed|structure_changed|geometry_changed)/.test(
             staleFooterText,
@@ -1398,14 +1455,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         // 只读展示，同时可执行坐标框和 ref 必须撤下。
         await page.waitForFunction(
           () =>
-            document.querySelectorAll('.at-element').length > 0 &&
-            document.querySelectorAll('.at-box').length === 0 &&
+            document.querySelectorAll('.autotest-element').length > 0 &&
+            document.querySelectorAll('.autotest-box').length === 0 &&
             document.querySelector('[data-testid="autotest-live-structure-readonly"]') !== null,
           null,
           { timeout: 10_000 },
         );
         await page.waitForSelector('[data-testid="autotest-element-actions-disabled-hint"]');
-        assert.ok((await page.locator('.at-element').first().innerText()).includes('只读'));
+        assert.ok((await page.locator('.autotest-element').first().innerText()).includes('只读'));
         // 只读/元素未稳定时的坐标不得作为“点击选中元素”的动作依据；输入
         // 动作同样禁用，而物理按键/手动坐标点击仍由租约控制保持可用。
         for (const label of ['输入到选中元素', '替换选中元素文本', '点击选中元素']) {
@@ -1415,8 +1472,8 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
             `${label} should be disabled for read-only preview elements`,
           );
         }
-        await page.waitForSelector('img.at-stageImg.isActionable', { timeout: 10_000 });
-        const staleControls = await page.locator('.at-keyBtn').evaluateAll((buttons) =>
+        await page.waitForSelector('img.autotest-stageImg.isActionable', { timeout: 10_000 });
+        const staleControls = await page.locator('.autotest-keyBtn').evaluateAll((buttons) =>
           buttons.map((button) => ({
             text: button.textContent?.trim() ?? '',
             disabled: (button as HTMLButtonElement).disabled,
@@ -1428,22 +1485,22 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
           assert.equal(control!.disabled, false, `stale frame disabled ${label}`);
         }
         const staleActStart = h.adapter.actCalls.length;
-        await page.locator('.at-keyBtn').filter({ hasText: 'Home' }).click();
+        await page.locator('.autotest-keyBtn').filter({ hasText: 'Home' }).click();
         await waitUntil(() => h.adapter.actCalls.slice(staleActStart).some((call) => call.action === 'home'));
-        await page.locator('.at-keyBtn').filter({ hasText: '返回' }).click();
+        await page.locator('.autotest-keyBtn').filter({ hasText: '返回' }).click();
         await waitUntil(() => h.adapter.actCalls.slice(staleActStart).some((call) => call.action === 'back'));
-        await page.locator('.at-keyBtn').filter({ hasText: '上滑' }).click();
+        await page.locator('.autotest-keyBtn').filter({ hasText: '上滑' }).click();
         await waitUntil(() =>
           h.adapter.actCalls.slice(staleActStart).some((call) => call.action === 'swipe'),
         );
         await page
-          .locator('.at-keyBtn')
+          .locator('.autotest-keyBtn')
           .filter({ hasText: /^Enter$/ })
           .click();
         await waitUntil(() => h.adapter.actCalls.slice(staleActStart).some((call) => call.action === 'key'));
-        const staleClickBox = await page.locator('img.at-stageImg').boundingBox();
+        const staleClickBox = await page.locator('img.autotest-stageImg').boundingBox();
         assert.ok(staleClickBox !== null && staleClickBox.width > 0 && staleClickBox.height > 0);
-        await page.locator('img.at-stageImg').click({
+        await page.locator('img.autotest-stageImg').click({
           position: { x: staleClickBox!.width * 0.4, y: staleClickBox!.height * 0.4 },
         });
         await waitUntil(() =>
@@ -1463,28 +1520,34 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         releaseStaleCapture();
       }
       await waitUntil(() => staleRuntime.gate.currentStatic() !== null, 15_000);
-      await page.waitForSelector('.at-previewFoot .at-warnText', { state: 'detached', timeout: 15_000 });
+      await page.waitForSelector('.autotest-previewFoot .autotest-warnText', {
+        state: 'detached',
+        timeout: 15_000,
+      });
 
       // 设备终端：仅在持有租约时经 adb -s serial shell 执行，结果渲染到终端面板。
       await page.getByRole('tab', { name: /设备终端/ }).click();
-      await page.waitForSelector('.at-terminalPanel');
+      await page.waitForSelector('.autotest-terminalPanel');
       await page.locator('#autotest-terminal-command').fill('getprop ro.product.model');
-      await page.locator('.at-terminalPanel').getByRole('button', { name: '执行', exact: true }).click();
+      await page
+        .locator('.autotest-terminalPanel')
+        .getByRole('button', { name: '执行', exact: true })
+        .click();
       try {
-        await page.waitForSelector('.at-terminalEntry .at-terminalPre', { timeout: 10_000 });
+        await page.waitForSelector('.autotest-terminalEntry .autotest-terminalPre', { timeout: 10_000 });
       } catch (error) {
         throw new Error(
           `terminal output wait failed: entries=${JSON.stringify(
-            await page.locator('.at-terminalOutput').innerText(),
+            await page.locator('.autotest-terminalOutput').innerText(),
           )} spawned=${JSON.stringify(spawnedProcesses)} logs=${JSON.stringify(
-            (await page.locator('.at-logList').innerText()).slice(-1200),
-          )} lease=${JSON.stringify(await page.locator('.at-controlPanel').innerText()).slice(
+            (await page.locator('.autotest-logList').innerText()).slice(-1200),
+          )} lease=${JSON.stringify(await page.locator('.autotest-controlPanel').innerText()).slice(
             0,
             800,
           )} (${String(error)})`,
         );
       }
-      assert.ok((await page.locator('.at-terminalPre').first().innerText()).includes('Pixel-E2E'));
+      assert.ok((await page.locator('.autotest-terminalPre').first().innerText()).includes('Pixel-E2E'));
       assert.ok(
         spawnedProcesses.some(
           (entry) =>
@@ -1502,14 +1565,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
           const text = (selector: string): string => document.querySelector(selector)?.textContent ?? '';
           return (
             text('[data-testid="autotest-battery-value"]').includes('87%') &&
-            text('[data-perf-metric="cpu"] .at-perfValue').includes('3.5%') &&
-            text('[data-perf-metric="memory"] .at-perfValue').includes('32 MB')
+            text('[data-perf-metric="cpu"] .autotest-perfValue').includes('3.5%') &&
+            text('[data-perf-metric="memory"] .autotest-perfValue').includes('32 MB')
           );
         },
         null,
         { timeout: 15_000 },
       );
-      const infoText = await page.locator('.at-infoPanel').innerText();
+      const infoText = await page.locator('.autotest-infoPanel').innerText();
       assert.ok(infoText.includes('电池电量'));
       assert.ok(infoText.includes('应用 CPU'));
       assert.ok(infoText.includes('应用内存'));
@@ -1530,8 +1593,9 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForFunction(
         () =>
           document.querySelector('[data-perf-window="86400000"]')?.classList.contains('isActive') === true &&
-          document.querySelector('[data-perf-metric="cpu"] .at-perfValue')?.textContent?.includes('3.5%') ===
-            true,
+          document
+            .querySelector('[data-perf-metric="cpu"] .autotest-perfValue')
+            ?.textContent?.includes('3.5%') === true,
         null,
         { timeout: 10_000 },
       );
@@ -1569,7 +1633,10 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         document.querySelector('[data-perf-window="300000"]')?.classList.contains('isActive'),
       );
       await page.waitForFunction(
-        () => document.querySelector('[data-perf-metric="cpu"] .at-perfValue')?.textContent?.includes('3.5%'),
+        () =>
+          document
+            .querySelector('[data-perf-metric="cpu"] .autotest-perfValue')
+            ?.textContent?.includes('3.5%'),
         null,
         { timeout: 10_000 },
       );
@@ -1659,27 +1726,27 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
 
       // Projection overlay reuses the live stream and its reading controls.
       await page.getByRole('button', { name: '投屏', exact: true }).click();
-      await page.waitForSelector('.at-mirrorBox', { timeout: 5_000 });
+      await page.waitForSelector('.autotest-mirrorBox', { timeout: 5_000 });
       await page.waitForFunction(
         () => {
-          const image = document.querySelector('.at-mirrorImg') as HTMLImageElement | null;
+          const image = document.querySelector('.autotest-mirrorImg') as HTMLImageElement | null;
           return image !== null && image.complete && image.naturalWidth > 0;
         },
         null,
         { timeout: 15_000 },
       );
       await page.getByRole('button', { name: '关闭投屏' }).click();
-      await page.waitForSelector('.at-mirrorBox', { state: 'detached', timeout: 5_000 });
+      await page.waitForSelector('.autotest-mirrorBox', { state: 'detached', timeout: 5_000 });
 
       // 退出远程调试：未主动释放的托管租约必须自动归还，控制附件解除，总览立即恢复空闲。
-      assert.ok((await page.locator('.at-detailTitle').innerText()).includes('受控中'));
+      assert.ok((await page.locator('.autotest-detailTitle').innerText()).includes('受控中'));
       assert.ok(h.engine.core.leaseManager.activeCount('android-fake-1') > 0);
       await page.getByRole('button', { name: /返回设备总览/ }).click();
-      await page.waitForSelector('.at-deviceCard');
+      await page.waitForSelector('.autotest-deviceCard');
       await waitUntil(() => h.engine.core.leaseManager.activeCount('android-fake-1') === 0, 10_000);
       await page.waitForFunction(
         () => {
-          const card = document.querySelector('.at-deviceCard');
+          const card = document.querySelector('.autotest-deviceCard');
           return card !== null && card.textContent?.includes('空闲') === true;
         },
         null,
@@ -1688,12 +1755,14 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
 
       // 远程连接：输入 host:port，经 ADB connect 后刷新目标且同一设备仍只展示一次。
       await page.getByRole('button', { name: /远程连接/ }).click();
-      await page.waitForSelector('.at-remoteBox');
+      await page.waitForSelector('.autotest-remoteBox');
       await page.locator('#autotest-remote-endpoint').fill('192.168.1.50:5555');
-      await page.locator('.at-remoteBox').getByRole('button', { name: '连接', exact: true }).click();
+      await page.locator('.autotest-remoteBox').getByRole('button', { name: '连接', exact: true }).click();
       await page.waitForFunction(
         () =>
-          document.querySelector('.at-remoteBox')?.textContent?.includes('远程设备 192.168.1.50:5555 已连接'),
+          document
+            .querySelector('.autotest-remoteBox')
+            ?.textContent?.includes('远程设备 192.168.1.50:5555 已连接'),
         null,
         { timeout: 10_000 },
       );
@@ -1703,53 +1772,55 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         ),
         JSON.stringify(spawnedProcesses),
       );
-      await page.waitForFunction(() => document.querySelectorAll('.at-deviceCard').length === 1, null, {
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-deviceCard').length === 1, null, {
         timeout: 10_000,
       });
-      assert.equal(await page.locator('.at-deviceCard').count(), 1);
-      await page.locator('.at-remoteBox .at-mirrorHead button').click();
-      await page.waitForSelector('.at-remoteBox', { state: 'detached' });
+      assert.equal(await page.locator('.autotest-deviceCard').count(), 1);
+      await page.locator('.autotest-remoteBox .autotest-mirrorHead button').click();
+      await page.waitForSelector('.autotest-remoteBox', { state: 'detached' });
 
       // 元素记忆：新增、查看、编辑（含 key 重命名）、二次确认删除。
-      await page.locator('.at-navItem').filter({ hasText: '元素记忆' }).click();
-      await page.waitForSelector('.at-memoryPanel');
+      await page.locator('.autotest-navItem').filter({ hasText: '元素记忆' }).click();
+      await page.waitForSelector('.autotest-memoryPanel');
       await page.getByRole('button', { name: /新增记忆/ }).click();
-      await page.waitForSelector('.at-memoryEditor');
+      await page.waitForSelector('.autotest-memoryEditor');
       await page.locator('#autotest-memory-key').fill('login_submit');
       await page.locator('#autotest-memory-role').fill('button');
       await page.locator('#autotest-memory-label').fill('登录');
       await page.locator('#autotest-memory-app').fill('com.example.app');
       await page.locator('#autotest-memory-page').fill('Login');
-      await page.locator('.at-candidateRow input[aria-label="定位值"]').fill('btn_login');
+      await page.locator('.autotest-candidateRow input[aria-label="定位值"]').fill('btn_login');
       await page.getByRole('button', { name: '保存记忆', exact: true }).click();
-      await page.waitForSelector('.at-memoryItem[data-memory-key="login_submit"]', { timeout: 10_000 });
-      assert.ok((await page.locator('.at-memoryItem').innerText()).includes('登录'));
-      assert.ok((await page.locator('.at-memoryItem').innerText()).includes('id:btn_login'));
+      await page.waitForSelector('.autotest-memoryItem[data-memory-key="login_submit"]', { timeout: 10_000 });
+      assert.ok((await page.locator('.autotest-memoryItem').innerText()).includes('登录'));
+      assert.ok((await page.locator('.autotest-memoryItem').innerText()).includes('id:btn_login'));
       await page
-        .locator('.at-memoryItem[data-memory-key="login_submit"]')
+        .locator('.autotest-memoryItem[data-memory-key="login_submit"]')
         .getByRole('button', { name: '编辑', exact: true })
         .click();
-      await page.waitForSelector('.at-memoryEditor');
+      await page.waitForSelector('.autotest-memoryEditor');
       await page.locator('#autotest-memory-key').fill('login_submit_v2');
       await page.locator('#autotest-memory-label').fill('提交登录');
       await page.getByRole('button', { name: '保存记忆', exact: true }).click();
-      await page.waitForSelector('.at-memoryItem[data-memory-key="login_submit_v2"]', { timeout: 10_000 });
-      assert.equal(await page.locator('.at-memoryItem[data-memory-key="login_submit"]').count(), 0);
-      assert.ok((await page.locator('.at-memoryItem').innerText()).includes('提交登录'));
+      await page.waitForSelector('.autotest-memoryItem[data-memory-key="login_submit_v2"]', {
+        timeout: 10_000,
+      });
+      assert.equal(await page.locator('.autotest-memoryItem[data-memory-key="login_submit"]').count(), 0);
+      assert.ok((await page.locator('.autotest-memoryItem').innerText()).includes('提交登录'));
       // Other callers (Agent/MCP) hitting the same memory must appear without a
       // manual refresh, including hits and the previously invisible last-used time.
       const memoryContextHash = await page
-        .locator('.at-memoryItem[data-memory-key="login_submit_v2"]')
+        .locator('.autotest-memoryItem[data-memory-key="login_submit_v2"]')
         .getAttribute('data-context-hash');
       assert.ok(memoryContextHash !== null);
       await h.engine.memory.touch('login_submit_v2', memoryContextHash!);
       await page.waitForFunction(
         () =>
           document
-            .querySelector('.at-memoryItem[data-memory-key="login_submit_v2"]')
+            .querySelector('.autotest-memoryItem[data-memory-key="login_submit_v2"]')
             ?.textContent?.includes('命中次数: 1') === true &&
           document
-            .querySelector('.at-memoryItem[data-memory-key="login_submit_v2"]')
+            .querySelector('.autotest-memoryItem[data-memory-key="login_submit_v2"]')
             ?.textContent?.includes('最近使用:') === true,
         null,
         { timeout: 12_000 },
@@ -1769,22 +1840,22 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(memoryHtml.includes('login_submit_v2'));
       assert.ok(!memoryHtml.includes('<script'));
       await page
-        .locator('.at-memoryItem[data-memory-key="login_submit_v2"]')
+        .locator('.autotest-memoryItem[data-memory-key="login_submit_v2"]')
         .getByRole('button', { name: '删除', exact: true })
         .click();
       await page
-        .locator('.at-memoryItem[data-memory-key="login_submit_v2"]')
+        .locator('.autotest-memoryItem[data-memory-key="login_submit_v2"]')
         .getByRole('button', { name: '确认删除', exact: true })
         .click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-memoryItem').length === 0, null, {
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-memoryItem').length === 0, null, {
         timeout: 10_000,
       });
-      assert.ok((await page.locator('.at-memoryPanel').innerText()).includes('该设备还没有元素记忆'));
+      assert.ok((await page.locator('.autotest-memoryPanel').innerText()).includes('该设备还没有元素记忆'));
 
       // Reports: real cases chart -> standalone evidence detail -> timeline images/logs -> overview.
-      await page.locator('.at-navItem').filter({ hasText: '报告中心' }).click();
-      await page.waitForSelector('.at-chart', { timeout: 10_000 });
-      const chartPanelText = await page.locator('.at-chartPanel').innerText();
+      await page.locator('.autotest-navItem').filter({ hasText: '报告中心' }).click();
+      await page.waitForSelector('.autotest-chart', { timeout: 10_000 });
+      const chartPanelText = await page.locator('.autotest-chartPanel').innerText();
       assert.ok(chartPanelText.includes('100%'));
       // 批量报告导出与单个 HTML 分享（无文件分享能力时降级为下载同一份离线 HTML）。
       const reportsDownload = page.waitForEvent('download', { timeout: 10_000 });
@@ -1829,21 +1900,23 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         timeout: 10_000,
       });
       // 报告列表不再内嵌证据；明确提示并点击进入独立详情页。
-      assert.ok((await page.locator('.at-casePanel').innerText()).includes('独立证据详情页'));
+      assert.ok((await page.locator('.autotest-casePanel').innerText()).includes('独立证据详情页'));
       await page.screenshot({ path: 'test-results/autotest-reports-zh.png', fullPage: true });
-      await page.locator('.at-caseItem').filter({ hasText: 'Explorer 证据用例' }).click();
+      await page.locator('.autotest-caseItem').filter({ hasText: 'Explorer 证据用例' }).click();
       await page.waitForSelector('[data-testid="autotest-evidence-page"]', { timeout: 15_000 });
       await page.waitForSelector('[data-testid="autotest-evidence-timeline"]', { timeout: 15_000 });
-      const evidenceHeroText = await page.locator('.at-evidenceHero').innerText();
+      const evidenceHeroText = await page.locator('.autotest-evidenceHero').innerText();
       assert.ok(evidenceHeroText.includes('Explorer 证据用例'));
       assert.ok(evidenceHeroText.includes('android-fake-1'));
       assert.ok(evidenceHeroText.includes('证据完整'));
       assert.ok(evidenceHeroText.includes('通过'));
-      assert.equal(await page.locator('.at-kpis').count(), 0, '独立详情隐藏无关全局 KPI');
-      assert.equal(await page.locator('.at-right').count(), 0, '独立详情不保留全局右栏');
+      assert.equal(await page.locator('.autotest-kpis').count(), 0, '独立详情隐藏无关全局 KPI');
+      assert.equal(await page.locator('.autotest-right').count(), 0, '独立详情不保留全局右栏');
       // 时间线包含每一步截图与执行日志，默认自动预览第一张截图。
-      const timelineImageCount = await page.locator('.at-timelineItem[data-timeline-kind="image"]').count();
-      const timelineLogCount = await page.locator('.at-timelineItem[data-timeline-kind="log"]').count();
+      const timelineImageCount = await page
+        .locator('.autotest-timelineItem[data-timeline-kind="image"]')
+        .count();
+      const timelineLogCount = await page.locator('.autotest-timelineItem[data-timeline-kind="log"]').count();
       assert.ok(timelineImageCount >= 1, `timeline images=${timelineImageCount}`);
       assert.ok(timelineLogCount >= 2, `timeline logs=${timelineLogCount}`);
       const timelineText = await page.locator('[data-testid="autotest-evidence-timeline"]').innerText();
@@ -1855,7 +1928,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // 每一步必须严格按“步骤前截图 → 执行步骤 → 步骤后截图”展示，不能被附件或
       // 时间戳顺序打乱；两个断言步骤分别验证后，运行级附件在其后。
       const timelineOrder = await page
-        .locator('[data-testid="autotest-evidence-timeline"] .at-timelineItem')
+        .locator('[data-testid="autotest-evidence-timeline"] .autotest-timelineItem')
         .evaluateAll((items) =>
           items.map((item) => ({
             step: item.getAttribute('data-timeline-step') ?? '',
@@ -1874,72 +1947,87 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       const stepTwoStart = timelineOrder.findIndex((item) => item.step === '2');
       assert.ok(stepOneStart >= 0 && stepTwoStart > stepOneStart);
       assert.ok(timelineOrder.slice(stepTwoStart).some((item) => item.step === 'run'));
-      await page.waitForSelector('.at-evidenceArtifactView img.at-artifactImage', { timeout: 10_000 });
+      await page.waitForSelector('.autotest-evidenceArtifactView img.autotest-artifactImage', {
+        timeout: 10_000,
+      });
       await page.screenshot({
         path: 'test-results/autotest-evidence-timeline-zh.png',
         fullPage: true,
       });
       // 筛选图片：只剩图片条目，查看器显示真实截图并可打开原始尺寸。
-      await page.locator('.at-timelineToolbar .at-filterChip').filter({ hasText: '图片' }).click();
+      await page
+        .locator('.autotest-timelineToolbar .autotest-filterChip')
+        .filter({ hasText: '图片' })
+        .click();
       await page.waitForFunction(
-        (expected) => document.querySelectorAll('.at-timelineItem').length === expected,
+        (expected) => document.querySelectorAll('.autotest-timelineItem').length === expected,
         timelineImageCount,
       );
-      assert.equal(await page.locator('.at-timelineItem[data-timeline-kind="log"]').count(), 0);
-      await page.locator('.at-evidenceArtifactView img.at-artifactImage').click();
-      await page.waitForSelector('.at-lightbox');
-      await page.locator('.at-lightboxClose').click();
-      await page.waitForSelector('.at-lightbox', { state: 'detached' });
+      assert.equal(await page.locator('.autotest-timelineItem[data-timeline-kind="log"]').count(), 0);
+      await page.locator('.autotest-evidenceArtifactView img.autotest-artifactImage').click();
+      await page.waitForSelector('.autotest-lightbox');
+      await page.locator('.autotest-lightboxClose').click();
+      await page.waitForSelector('.autotest-lightbox', { state: 'detached' });
       // 筛选日志：点击步骤执行日志查看结构化详情，再点击 report.json 查看原文。
-      await page.locator('.at-timelineToolbar .at-filterChip').filter({ hasText: '日志' }).click();
+      await page
+        .locator('.autotest-timelineToolbar .autotest-filterChip')
+        .filter({ hasText: '日志' })
+        .click();
       await page.waitForFunction(
-        (expected) => document.querySelectorAll('.at-timelineItem').length === expected,
+        (expected) => document.querySelectorAll('.autotest-timelineItem').length === expected,
         timelineLogCount,
       );
-      await page.locator('.at-timelineItem').filter({ hasText: '步骤 1' }).first().click();
+      await page.locator('.autotest-timelineItem').filter({ hasText: '步骤 1' }).first().click();
       await page.waitForSelector('[data-testid="autotest-step-detail"]', { timeout: 10_000 });
       assert.ok((await page.locator('[data-testid="autotest-step-detail"]').innerText()).includes('assert'));
-      await page.locator('.at-timelineItem').filter({ hasText: 'report.json' }).click();
-      await page.waitForSelector('.at-evidenceArtifactView .at-pre', { timeout: 10_000 });
-      assert.ok((await page.locator('.at-evidenceArtifactView .at-pre').innerText()).length > 10);
-      assert.ok(!(await page.locator('.at-evidenceArtifactView .at-pre').innerText()).includes('[REDACTED]'));
+      await page.locator('.autotest-timelineItem').filter({ hasText: 'report.json' }).click();
+      await page.waitForSelector('.autotest-evidenceArtifactView .autotest-pre', { timeout: 10_000 });
+      assert.ok((await page.locator('.autotest-evidenceArtifactView .autotest-pre').innerText()).length > 10);
+      assert.ok(
+        !(await page.locator('.autotest-evidenceArtifactView .autotest-pre').innerText()).includes(
+          '[REDACTED]',
+        ),
+      );
       // 概览页保留步骤表、动作链、完整性与全部附件入口。
       await page.getByRole('tab', { name: '概览与步骤' }).click();
       await page.waitForSelector('[data-testid="autotest-evidence-overview"]');
-      await page.waitForSelector('.at-stepsTable tbody tr');
-      assert.equal(await page.locator('.at-stepsTable tbody tr').count(), 2);
-      assert.ok((await page.locator('.at-evidenceOverview').innerText()).includes('assert'));
-      assert.ok((await page.locator('.at-evidenceOverview').innerText()).includes('通过'));
+      await page.waitForSelector('.autotest-stepsTable tbody tr');
+      assert.equal(await page.locator('.autotest-stepsTable tbody tr').count(), 2);
+      assert.ok((await page.locator('.autotest-evidenceOverview').innerText()).includes('assert'));
+      assert.ok((await page.locator('.autotest-evidenceOverview').innerText()).includes('通过'));
       await page.screenshot({
         path: 'test-results/autotest-evidence-overview-zh.png',
         fullPage: true,
       });
-      await page.waitForSelector('.at-artifactItem', { timeout: 10_000 });
-      await page.locator('.at-artifactItem').filter({ hasText: 'report.json' }).click();
+      await page.waitForSelector('.autotest-artifactItem', { timeout: 10_000 });
+      await page.locator('.autotest-artifactItem').filter({ hasText: 'report.json' }).click();
       await page.waitForFunction(
         () =>
-          document.querySelector('.at-evidenceArtifactView .at-pre')?.textContent?.includes('assert') ===
-          true,
+          document
+            .querySelector('.autotest-evidenceArtifactView .autotest-pre')
+            ?.textContent?.includes('assert') === true,
         null,
         { timeout: 10_000 },
       );
       await page.getByRole('button', { name: /返回报告中心/ }).click();
-      await page.waitForSelector('.at-casePanel', { timeout: 10_000 });
-      const kpisAfterCase = await page.locator('.at-kpis').innerText();
+      await page.waitForSelector('.autotest-casePanel', { timeout: 10_000 });
+      const kpisAfterCase = await page.locator('.autotest-kpis').innerText();
       assert.ok(kpisAfterCase.includes('100%'));
 
       // 叠加证据：打开含点击/滑动的用例，操作前截图应绘制服务端给出的落点/路径。
-      await page.locator('.at-caseItem').filter({ hasText: 'Explorer 叠加证据用例' }).click();
+      await page.locator('.autotest-caseItem').filter({ hasText: 'Explorer 叠加证据用例' }).click();
       await page.waitForSelector('[data-testid="autotest-evidence-page"]', { timeout: 15_000 });
       await page.waitForSelector('[data-testid="autotest-evidence-timeline"]', { timeout: 15_000 });
-      await page.locator('.at-timelineItem[data-timeline-step="2"][data-timeline-phase="before"]').click();
+      await page
+        .locator('.autotest-timelineItem[data-timeline-step="2"][data-timeline-phase="before"]')
+        .click();
       await page.waitForSelector('[data-testid="autotest-action-overlay"]', { timeout: 10_000 });
       const clickLegend = await page.locator('[data-testid="autotest-action-overlay"]').innerText();
       assert.ok(clickLegend.includes('点击位置：(28, 18)'), `click legend=${clickLegend}`);
-      assert.equal(await page.locator('.at-evidenceImageStage .at-actionOverlay').count(), 1);
-      const clickGeometry = await page.locator('.at-evidenceImageStage').evaluate((stage) => {
-        const svg = stage.querySelector('svg.at-actionOverlay');
-        const img = stage.querySelector('img.at-artifactImage');
+      assert.equal(await page.locator('.autotest-evidenceImageStage .autotest-actionOverlay').count(), 1);
+      const clickGeometry = await page.locator('.autotest-evidenceImageStage').evaluate((stage) => {
+        const svg = stage.querySelector('svg.autotest-actionOverlay');
+        const img = stage.querySelector('img.autotest-artifactImage');
         if (!svg || !img) return null;
         const sr = svg.getBoundingClientRect();
         const ir = img.getBoundingClientRect();
@@ -1963,13 +2051,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
           `overlay rect ${key}: svg=${clickGeometry.svgRect[key]} img=${clickGeometry.imgRect[key]}`,
         );
       }
-      await page.locator('.at-evidenceArtifactView img.at-artifactImage').click();
-      await page.waitForSelector('.at-lightbox');
-      assert.equal(await page.locator('.at-lightbox .at-actionOverlay').count(), 1);
-      await page.locator('.at-lightboxClose').click();
-      await page.waitForSelector('.at-lightbox', { state: 'detached' });
+      await page.locator('.autotest-evidenceArtifactView img.autotest-artifactImage').click();
+      await page.waitForSelector('.autotest-lightbox');
+      assert.equal(await page.locator('.autotest-lightbox .autotest-actionOverlay').count(), 1);
+      await page.locator('.autotest-lightboxClose').click();
+      await page.waitForSelector('.autotest-lightbox', { state: 'detached' });
       // 滑动步骤：显示起点、终点与时长，并绘制线段和箭头。
-      await page.locator('.at-timelineItem[data-timeline-step="3"][data-timeline-phase="before"]').click();
+      await page
+        .locator('.autotest-timelineItem[data-timeline-step="3"][data-timeline-phase="before"]')
+        .click();
       await page.waitForFunction(
         () =>
           document
@@ -1984,7 +2074,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         `swipe legend=${swipeLegend}`,
       );
       const swipeGeometry = await page
-        .locator('.at-evidenceImageStage .at-actionOverlay')
+        .locator('.autotest-evidenceImageStage .autotest-actionOverlay')
         .evaluate((svg) => ({
           line: [...svg.querySelectorAll('line')].map((line) => ({
             x1: Number(line.getAttribute('x1')),
@@ -1995,25 +2085,27 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(swipeGeometry.line.some((line) => line.x1 === 10 && line.y1 === 20));
       assert.ok(swipeGeometry.arrow.startsWith('50,70'));
       // 操作后截图不得显示上一动作的叠加层。
-      await page.locator('.at-timelineItem[data-timeline-step="3"][data-timeline-phase="after"]').click();
+      await page
+        .locator('.autotest-timelineItem[data-timeline-step="3"][data-timeline-phase="after"]')
+        .click();
       await page.waitForFunction(
         () =>
-          document.querySelector('.at-evidenceArtifactView img.at-artifactImage') !== null &&
+          document.querySelector('.autotest-evidenceArtifactView img.autotest-artifactImage') !== null &&
           document.querySelector('[data-testid="autotest-action-overlay"]') === null &&
-          document.querySelector('.at-evidenceImageStage .at-actionOverlay') === null,
+          document.querySelector('.autotest-evidenceImageStage .autotest-actionOverlay') === null,
         null,
         { timeout: 10_000 },
       );
       await page.getByRole('button', { name: /返回报告中心/ }).click();
-      await page.waitForSelector('.at-casePanel', { timeout: 10_000 });
+      await page.waitForSelector('.autotest-casePanel', { timeout: 10_000 });
 
       // Schedules: no mock/seed records. Create -> edit -> enable -> run -> delete
       // all go through the Host-persisted API and survive navigation.
-      await page.locator('.at-navItem').filter({ hasText: '定时计划' }).click();
+      await page.locator('.autotest-navItem').filter({ hasText: '定时计划' }).click();
       await page.waitForFunction(() => document.body.innerText.includes('暂无定时计划'), null, {
         timeout: 10_000,
       });
-      expect(await page.locator('.at-scheduleCard').count()).toBe(0);
+      expect(await page.locator('.autotest-scheduleCard').count()).toBe(0);
       await page.locator('[data-testid="autotest-schedule-add"]').click();
       await page.waitForSelector('[data-testid="autotest-schedule-editor"]');
       await page.locator('#autotest-schedule-name').fill('E2E 定时巡检');
@@ -2047,13 +2139,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('[data-testid="autotest-schedule-save"]').click();
       await page.waitForFunction(
         () =>
-          document.querySelectorAll('.at-scheduleCard').length === 1 &&
-          document.querySelector('.at-scheduleCard')?.textContent?.includes('E2E 定时巡检') === true &&
-          document.querySelector('.at-scheduleCard')?.textContent?.includes('每日 08:15') === true,
+          document.querySelectorAll('.autotest-scheduleCard').length === 1 &&
+          document.querySelector('.autotest-scheduleCard')?.textContent?.includes('E2E 定时巡检') === true &&
+          document.querySelector('.autotest-scheduleCard')?.textContent?.includes('每日 08:15') === true,
         null,
         { timeout: 10_000 },
       );
-      const firstSchedule = page.locator('.at-scheduleCard').first();
+      const firstSchedule = page.locator('.autotest-scheduleCard').first();
       // Edit through the real form: name, rule and weekday frequency are persisted.
       await firstSchedule.locator('[data-testid="autotest-schedule-edit"]').click();
       await page.waitForSelector('[data-testid="autotest-schedule-editor"]');
@@ -2064,39 +2156,42 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('[data-testid="autotest-schedule-save"]').click();
       await page.waitForFunction(
         () =>
-          document.querySelectorAll('.at-scheduleCard').length === 1 &&
-          document.querySelector('.at-scheduleCard')?.textContent?.includes('E2E 定时巡检（已编辑）') ===
-            true &&
-          document.querySelector('.at-scheduleCard')?.textContent?.includes('工作日 09:30') === true,
+          document.querySelectorAll('.autotest-scheduleCard').length === 1 &&
+          document
+            .querySelector('.autotest-scheduleCard')
+            ?.textContent?.includes('E2E 定时巡检（已编辑）') === true &&
+          document.querySelector('.autotest-scheduleCard')?.textContent?.includes('工作日 09:30') === true,
         null,
         { timeout: 10_000 },
       );
-      const editedSchedule = page.locator('.at-scheduleCard').first();
-      const scheduleSwitch = editedSchedule.locator('.at-switch');
+      const editedSchedule = page.locator('.autotest-scheduleCard').first();
+      const scheduleSwitch = editedSchedule.locator('.autotest-switch');
       assert.equal(await scheduleSwitch.getAttribute('aria-checked'), 'false');
       await scheduleSwitch.click();
       await page.waitForFunction(
-        () => document.querySelector('.at-scheduleCard .at-switch')?.getAttribute('aria-checked') === 'true',
+        () =>
+          document.querySelector('.autotest-scheduleCard .autotest-switch')?.getAttribute('aria-checked') ===
+          'true',
         null,
         { timeout: 10_000 },
       );
       await page.waitForFunction(
         () =>
           /下次执行: \d{2}-\d{2} \d{2}:\d{2}/.test(
-            document.querySelector('.at-scheduleCard')?.textContent ?? '',
+            document.querySelector('.autotest-scheduleCard')?.textContent ?? '',
           ),
         null,
         { timeout: 10_000 },
       );
-      assert.ok((await page.locator('.at-logList').innerText()).includes('定时计划'));
+      assert.ok((await page.locator('.autotest-logList').innerText()).includes('定时计划'));
       await editedSchedule.getByRole('button', { name: /立即运行/ }).click();
       await page.waitForFunction(() => document.body.innerText.includes('已从计划'), null, {
         timeout: 10_000,
       });
-      await page.locator('.at-navItem').filter({ hasText: '测试任务' }).click();
+      await page.locator('.autotest-navItem').filter({ hasText: '测试任务' }).click();
       await page.waitForFunction(
         () =>
-          [...document.querySelectorAll('.at-runCard')].some(
+          [...document.querySelectorAll('.autotest-runCard')].some(
             (card) =>
               card.textContent?.includes('定时触发') && card.getAttribute('data-run-status') === 'completed',
           ),
@@ -2104,41 +2199,47 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         { timeout: 25_000 },
       );
       // Persisted schedule state survives navigation and a fresh list request.
-      await page.locator('.at-navItem').filter({ hasText: '定时计划' }).click();
-      await page.waitForSelector('.at-scheduleCard');
+      await page.locator('.autotest-navItem').filter({ hasText: '定时计划' }).click();
+      await page.waitForSelector('.autotest-scheduleCard');
       await page.waitForFunction(
-        () => document.querySelector('.at-scheduleCard .at-switch')?.getAttribute('aria-checked') === 'true',
+        () =>
+          document.querySelector('.autotest-scheduleCard .autotest-switch')?.getAttribute('aria-checked') ===
+          'true',
         null,
         { timeout: 10_000 },
       );
       await page.waitForFunction(
-        () => document.querySelector('.at-scheduleCard')?.textContent?.includes('已完成') === true,
+        () => document.querySelector('.autotest-scheduleCard')?.textContent?.includes('已完成') === true,
         null,
         { timeout: 10_000 },
       );
       await page.screenshot({ path: 'test-results/autotest-schedules-zh.png', fullPage: true });
       // Delete with explicit confirmation; refresh proves the removal was persisted.
-      const scheduleToDelete = page.locator('.at-scheduleCard').first();
+      const scheduleToDelete = page.locator('.autotest-scheduleCard').first();
       await scheduleToDelete.locator('[data-testid="autotest-schedule-delete"]').click();
       await scheduleToDelete.locator('[data-testid="autotest-schedule-delete-confirm"]').click();
       await page.waitForFunction(
         () =>
-          document.querySelectorAll('.at-scheduleCard').length === 0 &&
+          document.querySelectorAll('.autotest-scheduleCard').length === 0 &&
           document.body.innerText.includes('暂无定时计划'),
         null,
         { timeout: 10_000 },
       );
-      await page.locator('.at-navItem').filter({ hasText: '测试任务' }).click();
-      await page.waitForSelector('.at-runCard');
-      await page.locator('.at-navItem').filter({ hasText: '定时计划' }).click();
-      await page.waitForFunction(() => document.querySelectorAll('.at-scheduleCard').length === 0, null, {
-        timeout: 10_000,
-      });
+      await page.locator('.autotest-navItem').filter({ hasText: '测试任务' }).click();
+      await page.waitForSelector('.autotest-runCard');
+      await page.locator('.autotest-navItem').filter({ hasText: '定时计划' }).click();
+      await page.waitForFunction(
+        () => document.querySelectorAll('.autotest-scheduleCard').length === 0,
+        null,
+        {
+          timeout: 10_000,
+        },
+      );
 
       // Case library links back to real execution evidence.
-      await page.locator('.at-navItem').filter({ hasText: '用例库' }).click();
-      await page.waitForSelector('.at-templateCard', { timeout: 10_000 });
-      assert.ok((await page.locator('.at-templateCard').first().innerText()).includes('快速巡检'));
+      await page.locator('.autotest-navItem').filter({ hasText: '用例库' }).click();
+      await page.waitForSelector('.autotest-templateCard', { timeout: 10_000 });
+      assert.ok((await page.locator('.autotest-templateCard').first().innerText()).includes('快速巡检'));
       await page.waitForFunction(() => document.body.innerText.includes('Explorer 证据用例'));
       const casesDownload = page.waitForEvent('download', { timeout: 10_000 });
       await page.locator('[data-testid="autotest-export-cases-batch"]').selectOption('excel');
@@ -2169,13 +2270,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.getByRole('button', { name: '保存用例', exact: true }).click();
       await page.waitForFunction(
         () =>
-          [...document.querySelectorAll('.at-caseDefItem')].some((item) =>
+          [...document.querySelectorAll('.autotest-caseDefItem')].some((item) =>
             item.textContent?.includes('E2E 用例库用例'),
           ),
         null,
         { timeout: 10_000 },
       );
-      const createdDef = page.locator('.at-caseDefItem').filter({ hasText: 'E2E 用例库用例' });
+      const createdDef = page.locator('.autotest-caseDefItem').filter({ hasText: 'E2E 用例库用例' });
       assert.ok((await createdDef.innerText()).includes('1 步'));
       assert.ok((await createdDef.innerText()).includes('修订 r1'));
       await createdDef.getByRole('button', { name: '编辑', exact: true }).click();
@@ -2192,13 +2293,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.getByRole('button', { name: '保存用例', exact: true }).click();
       await page.waitForFunction(
         () =>
-          [...document.querySelectorAll('.at-caseDefItem')].some((item) =>
+          [...document.querySelectorAll('.autotest-caseDefItem')].some((item) =>
             item.textContent?.includes('E2E 用例库用例（已编辑）'),
           ),
         null,
         { timeout: 10_000 },
       );
-      const editedDef = page.locator('.at-caseDefItem').filter({ hasText: 'E2E 用例库用例（已编辑）' });
+      const editedDef = page.locator('.autotest-caseDefItem').filter({ hasText: 'E2E 用例库用例（已编辑）' });
       assert.ok((await editedDef.innerText()).includes('2 步'));
       assert.ok((await editedDef.innerText()).includes('修订 r2'));
       // 非法 DSL 由宿主 Case DSL 校验器拒绝，编辑器保持打开并保留原用例。
@@ -2216,32 +2317,35 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         );
       await page.getByRole('button', { name: '保存用例', exact: true }).click();
       await page.waitForFunction(
-        () => document.querySelector('.at-caseEditor .at-bannerWarn')?.textContent?.includes('CASE_INVALID'),
+        () =>
+          document
+            .querySelector('.autotest-caseEditor .autotest-bannerWarn')
+            ?.textContent?.includes('CASE_INVALID'),
         null,
         { timeout: 10_000 },
       );
       expectBadRequest = false;
-      await page.locator('.at-caseEditor').getByRole('button', { name: '取消', exact: true }).click();
-      await page.waitForSelector('.at-caseEditor', { state: 'detached' });
+      await page.locator('.autotest-caseEditor').getByRole('button', { name: '取消', exact: true }).click();
+      await page.waitForSelector('.autotest-caseEditor', { state: 'detached' });
       assert.ok((await editedDef.innerText()).includes('修订 r2'));
       await editedDef.getByRole('button', { name: '删除', exact: true }).click();
       await editedDef.getByRole('button', { name: '确认删除', exact: true }).click();
       await page.waitForFunction(
         () =>
-          ![...document.querySelectorAll('.at-caseDefItem')].some((item) =>
+          ![...document.querySelectorAll('.autotest-caseDefItem')].some((item) =>
             item.textContent?.includes('E2E 用例库用例'),
           ),
         null,
         { timeout: 10_000 },
       );
-      assert.equal(await page.locator('.at-caseDefItem').count(), 1);
-      assert.ok((await page.locator('.at-caseLibraryPanel').innerText()).includes('E2E 长时任务'));
+      assert.equal(await page.locator('.autotest-caseDefItem').count(), 1);
+      assert.ok((await page.locator('.autotest-caseLibraryPanel').innerText()).includes('E2E 长时任务'));
 
       // Environment settings: connect metadata and reactive concurrency display.
-      await page.locator('.at-settingsBtn').click();
-      await page.waitForSelector('.at-settingsGrid', { timeout: 10_000 });
+      await page.locator('.autotest-settingsBtn').click();
+      await page.waitForSelector('.autotest-settingsGrid', { timeout: 10_000 });
       await page.waitForSelector('#autotest-model-provider', { timeout: 10_000 });
-      const settingsText = await page.locator('.at-main').innerText();
+      const settingsText = await page.locator('.autotest-main').innerText();
       assert.ok(settingsText.includes('本机单实例'));
       assert.ok(settingsText.includes('并发上限'));
       assert.ok(settingsText.includes('本地模型（DSH）'));
@@ -2252,17 +2356,17 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         const top = (selector: string): number =>
           document.querySelector(selector)?.getBoundingClientRect().top ?? -1;
         return {
-          readonlyHeading: top('.at-groupReadonly'),
-          readonlyFirst: top('.at-envReadonly'),
-          editableHeading: top('.at-groupEditable'),
-          editableFirst: top('.at-envEditable'),
+          readonlyHeading: top('.autotest-groupReadonly'),
+          readonlyFirst: top('.autotest-envReadonly'),
+          editableHeading: top('.autotest-groupEditable'),
+          editableFirst: top('.autotest-envEditable'),
           editableLast: Math.max(
-            ...[...document.querySelectorAll('.at-envEditable')].map(
+            ...[...document.querySelectorAll('.autotest-envEditable')].map(
               (node) => node.getBoundingClientRect().bottom,
             ),
           ),
           readonlyLast: Math.max(
-            ...[...document.querySelectorAll('.at-envReadonly')].map(
+            ...[...document.querySelectorAll('.autotest-envReadonly')].map(
               (node) => node.getBoundingClientRect().bottom,
             ),
           ),
@@ -2277,7 +2381,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('#autotest-model-text').selectOption('e2e-model-b');
       await page.getByRole('button', { name: '保存模型设置', exact: true }).click();
       await page.waitForFunction(
-        () => document.querySelector('.at-toast')?.textContent?.includes('本地模型设置已保存'),
+        () => document.querySelector('.autotest-toast')?.textContent?.includes('本地模型设置已保存'),
         null,
         { timeout: 10_000 },
       );
@@ -2296,7 +2400,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('#autotest-wda-url').fill('http://127.0.0.1:8101');
       await page.locator('[data-testid="autotest-endpoint-save"]').click();
       await page.waitForFunction(
-        () => document.querySelector('.at-toast')?.textContent?.includes('端点配置已保存并生效'),
+        () => document.querySelector('.autotest-toast')?.textContent?.includes('端点配置已保存并生效'),
         null,
         { timeout: 10_000 },
       );
@@ -2312,13 +2416,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('#autotest-wda-url').fill('http://127.0.0.1:8100');
       await page.locator('[data-testid="autotest-endpoint-save"]').click();
       await page.waitForFunction(
-        () => document.querySelector('.at-toast')?.textContent?.includes('端点配置已保存并生效'),
+        () => document.querySelector('.autotest-toast')?.textContent?.includes('端点配置已保存并生效'),
         null,
         { timeout: 10_000 },
       );
-      await page.locator('.at-segment').filter({ hasText: /^2$/ }).click();
+      await page.locator('.autotest-segment').filter({ hasText: /^2$/ }).click();
       await page.waitForFunction(() =>
-        (document.querySelector('.at-envChips')?.textContent ?? '').includes('并发上限 2'),
+        (document.querySelector('.autotest-envChips')?.textContent ?? '').includes('并发上限 2'),
       );
       let persistedConcurrency: number | null = null;
       const concurrencyDeadline = Date.now() + 5_000;
@@ -2336,7 +2440,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // Per-terminal safety policy: multiple entries, blacklist priority and
       // system-key toggle save through the real HTTP channel and apply immediately.
       await page.waitForSelector('#autotest-safety-android-whitelist', { timeout: 10_000 });
-      assert.equal(await page.locator('.at-policyTerminal').count(), 3);
+      assert.equal(await page.locator('.autotest-policyTerminal').count(), 3);
       await page.locator('#autotest-safety-android-whitelist').fill('com.example.app, com.example.extra');
       await page.locator('[data-testid="autotest-safety-add-android-whitelist"]').click();
       await page.locator('#autotest-safety-android-blacklist').fill('com.example.extra');
@@ -2353,7 +2457,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.locator('[data-testid="autotest-safety-system-keys"]').uncheck();
       await page.locator('[data-testid="autotest-safety-save"]').click();
       await page.waitForFunction(
-        () => document.querySelector('.at-toast')?.textContent?.includes('安全策略已保存并立即生效'),
+        () => document.querySelector('.autotest-toast')?.textContent?.includes('安全策略已保存并立即生效'),
         null,
         { timeout: 10_000 },
       );
@@ -2385,7 +2489,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // Reset restores the startup config baseline immediately.
       await page.locator('[data-testid="autotest-safety-reset"]').click();
       await page.waitForFunction(
-        () => document.querySelector('.at-toast')?.textContent?.includes('已恢复启动配置默认策略'),
+        () => document.querySelector('.autotest-toast')?.textContent?.includes('已恢复启动配置默认策略'),
         null,
         { timeout: 10_000 },
       );
@@ -2400,23 +2504,23 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // Locale switch still renders AutoTest, both dictionaries cover the shell.
       await page.evaluate(() => (window as unknown as { __setLang: (lang: string) => void }).__setLang('en'));
       await page.waitForFunction(
-        () => document.querySelector('.at-navItem')?.textContent?.includes('Devices') === true,
+        () => document.querySelector('.autotest-navItem')?.textContent?.includes('Devices') === true,
         null,
         { timeout: 5_000 },
       );
-      assert.equal(await page.locator('h1.at-title').innerText(), 'AutoTest');
-      assert.ok((await page.locator('.at-kpis').innerText()).includes('Online devices'));
+      assert.equal(await page.locator('h1.autotest-title').innerText(), 'AutoTest');
+      assert.ok((await page.locator('.autotest-kpis').innerText()).includes('Online devices'));
       await page.screenshot({ path: 'test-results/autotest-settings-en.png', fullPage: true });
 
       // 手机浏览器视口：单列布局、无横向溢出、触摸滚动容器可用；进入详情仍自动取得租约。
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(250);
-      await page.locator('.at-navItem').first().click();
-      await page.waitForSelector('.at-deviceCard', { timeout: 10_000 });
+      await page.locator('.autotest-navItem').first().click();
+      await page.waitForSelector('.autotest-deviceCard', { timeout: 10_000 });
       const mobileOverview = await page.evaluate(() => {
-        const root = document.querySelector('.at-root') as HTMLElement | null;
-        const body = document.querySelector('.at-body') as HTMLElement | null;
-        const nav = document.querySelector('.at-sideNav') as HTMLElement | null;
+        const root = document.querySelector('.autotest-root') as HTMLElement | null;
+        const body = document.querySelector('.autotest-body') as HTMLElement | null;
+        const nav = document.querySelector('.autotest-sideNav') as HTMLElement | null;
         return {
           overflowY: root ? getComputedStyle(root).overflowY : '',
           documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -2434,13 +2538,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.ok(mobileOverview.navWidth > 320, JSON.stringify(mobileOverview));
       await page.screenshot({ path: 'test-results/autotest-mobile-overview-en.png', fullPage: true });
 
-      await page.locator('.at-deviceCard').first().hover();
-      await page.locator('.at-cardActions .at-btnSmallPrimary').click();
-      await page.waitForSelector('img.at-stageImg', { timeout: 15_000 });
+      await page.locator('.autotest-deviceCard').first().hover();
+      await page.locator('.autotest-cardActions .autotest-btnSmallPrimary').click();
+      await page.waitForSelector('img.autotest-stageImg', { timeout: 15_000 });
       await waitUntil(() => h.engine.core.leaseManager.activeCount('android-fake-1') > 0, 15_000);
       const mobileDetail = await page.evaluate(() => {
-        const root = document.querySelector('.at-root') as HTMLElement | null;
-        const workbench = document.querySelector('.at-detailWorkbench') as HTMLElement | null;
+        const root = document.querySelector('.autotest-root') as HTMLElement | null;
+        const workbench = document.querySelector('.autotest-detailWorkbench') as HTMLElement | null;
         return {
           overflowY: root ? getComputedStyle(root).overflowY : '',
           scrollable: root ? root.scrollHeight > root.clientHeight : false,
@@ -2453,13 +2557,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.equal(mobileDetail.columns, 1);
       assert.ok(mobileDetail.rootOverflow <= 1, JSON.stringify(mobileDetail));
       const mobileScrollBefore = await page
-        .locator('.at-root')
+        .locator('.autotest-root')
         .evaluate((element) => (element as HTMLElement).scrollTop);
-      await page.locator('.at-detailHero').hover();
+      await page.locator('.autotest-detailHero').hover();
       await page.mouse.wheel(0, 520);
       await page.waitForTimeout(250);
       const mobileScrollAfter = await page
-        .locator('.at-root')
+        .locator('.autotest-root')
         .evaluate((element) => (element as HTMLElement).scrollTop);
       assert.ok(mobileScrollAfter > mobileScrollBefore, `${mobileScrollBefore} -> ${mobileScrollAfter}`);
       await page.screenshot({ path: 'test-results/autotest-mobile-detail-en.png', fullPage: true });

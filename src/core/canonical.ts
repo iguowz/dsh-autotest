@@ -53,13 +53,18 @@ export function truncateText(value: string, max: number): { value: string; trunc
   return { value: value.slice(0, Math.max(0, max - 1)) + '…', truncated: true };
 }
 
-export function maskSecretsInText(text: string, secrets: readonly string[]): { text: string; count: number } {
-  // Most frames carry no registered input yet; avoid allocating/sorting an
-  // empty secret set on every text and identifier redaction call.
-  if (secrets.length === 0) return { text, count: 0 };
-  const unique = [...new Set(secrets.filter((value) => value.length > 0))].sort(
-    (a, b) => b.length - a.length,
-  );
+/** 预排序去重后的秘密列表：同一帧内多个节点/标识复用，避免逐字段重复排序。 */
+export type PreparedSecrets = readonly string[];
+
+export function prepareSecretsForMasking(secrets: readonly string[]): PreparedSecrets {
+  if (secrets.length === 0) return [];
+  return [...new Set(secrets.filter((value) => value.length > 0))].sort((a, b) => b.length - a.length);
+}
+
+export function maskPreparedSecretsInText(
+  text: string,
+  unique: PreparedSecrets,
+): { text: string; count: number } {
   if (unique.length === 0) return { text, count: 0 };
   // Replace longest-first with an opaque sentinel that cannot contain or be
   // contained in a secret. This preserves the documented overlap precedence
@@ -85,6 +90,13 @@ export function maskSecretsInText(text: string, secrets: readonly string[]): { t
     }
   }
   return { text: result.split(sentinel).join(REDACTION_TEXT), count };
+}
+
+export function maskSecretsInText(text: string, secrets: readonly string[]): { text: string; count: number } {
+  // Most frames carry no registered input yet; avoid allocating/sorting an
+  // empty secret set on every text and identifier redaction call.
+  if (secrets.length === 0) return { text, count: 0 };
+  return maskPreparedSecretsInText(text, prepareSecretsForMasking(secrets));
 }
 
 export function sanitizeUrl(raw: string): string {

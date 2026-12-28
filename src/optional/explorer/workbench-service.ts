@@ -396,7 +396,15 @@ export class WorkbenchService {
     const query = typeof req.query === 'string' ? req.query.trim().toLowerCase() : '';
     if (query.length > 200) invalid('/query', 'query 超过 200 个字符');
     const allowedKinds = new Set(['android', 'ios', 'harmony', 'web', 'webview']);
-    const allowedTransports = new Set(['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']);
+    const allowedTransports = new Set([
+      'adb',
+      'playwright',
+      'cdp',
+      'appium',
+      'uiautodev',
+      'uiautomator2',
+      'iphone-control',
+    ]);
     const kind = typeof req.kind === 'string' && req.kind.length > 0 ? req.kind : undefined;
     if (kind !== undefined && !allowedKinds.has(kind)) invalid('/kind', 'kind 非法');
     const transport =

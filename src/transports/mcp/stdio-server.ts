@@ -10,7 +10,7 @@ import { PLUGIN_VERSION } from '../../contracts/constants.js';
 import type { ResolvedConfig } from '../../contracts/config.js';
 import type { Engine } from '../../core/engine.js';
 import { listAutomationTools, type AutomationToolSpec } from '../dsh-tools/register.js';
-import { AUTOMATION_MCP_INSTRUCTIONS, automationMcpToolDefinition } from './schema.js';
+import { automationMcpInstructions, automationMcpToolDefinition } from './schema.js';
 
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
 const DEFAULT_PROTOCOL_VERSION = '2025-06-18' as const;
@@ -204,7 +204,7 @@ export function serveMcpStdio(options: McpStdioOptions): McpStdioServer {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'dsh-autotest', version: PLUGIN_VERSION, title: 'DSH AutoTest' },
-          instructions: AUTOMATION_MCP_INSTRUCTIONS,
+          instructions: automationMcpInstructions(options.config.tool_prefix),
         });
         return;
       }

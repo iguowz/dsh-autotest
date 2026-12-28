@@ -186,6 +186,28 @@ export function collectDependencyReport(input: DoctorInput): DoctorReport {
       summary: '已跳过 ADB 外部探测（offline/probe=false）',
     });
   }
+  // iphone-control 为可选 iOS CoreDevice MCP 渠道；探测其 CLI 可执行性，
+  // 缺失只记 warn，不阻塞未使用该渠道的其它平台/自动化能力。
+  if (probe) {
+    const command = input.config.targets.iphone_control.command;
+    const result = commandProbe(command, ['--version']);
+    add({
+      id: 'tool.iphone_control',
+      category: 'tool',
+      status: result.ok ? 'pass' : 'warn',
+      required: false,
+      summary: `iphone-control CLI ${command} ${result.ok ? '可用' : '未安装或不可用（可选 iOS CoreDevice 渠道）'}`,
+      ...(result.detail.length > 0 ? { detail: result.detail } : {}),
+    });
+  } else {
+    add({
+      id: 'tool.iphone_control',
+      category: 'tool',
+      status: 'warn',
+      required: false,
+      summary: '已跳过 iphone-control 外部探测（offline/probe=false）',
+    });
+  }
   const config = input.config;
   const features: Array<[string, boolean]> = [
     ['local_ai', config.features.local_ai],
@@ -194,6 +216,8 @@ export function collectDependencyReport(input: DoctorInput): DoctorReport {
     ['uiautodev', config.targets.uiautodev.enabled],
     ['uiautomator2', config.targets.uiautomator2.enabled],
     ['ios', config.targets.ios.enabled],
+    // iphone-control 是可选外部 MCP 渠道，默认关闭；doctor 只读报告配置开关状态。
+    ['iphone_control', config.targets.iphone_control.enabled],
   ];
   for (const [name, enabled] of features) {
     add({

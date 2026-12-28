@@ -132,9 +132,15 @@ export function runAdapterContractSuite(options: AdapterContractSuiteOptions): v
         for (const target of first) {
           expect(typeof target.target_id).toBe('string');
           expect(['android', 'ios', 'harmony', 'web', 'webview']).toContain(target.kind);
-          expect(['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']).toContain(
-            target.transport,
-          );
+          expect([
+            'adb',
+            'playwright',
+            'cdp',
+            'appium',
+            'uiautodev',
+            'uiautomator2',
+            'iphone-control',
+          ]).toContain(target.transport);
           expect(['ready', 'unauthorized', 'unavailable', 'busy']).toContain(target.status);
           expect(Array.isArray(target.capabilities)).toBe(true);
           expect(() => JSON.stringify(target)).not.toThrow();

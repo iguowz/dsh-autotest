@@ -355,7 +355,7 @@ function validateTargetSelector(value: unknown, pointer: Ptr): TargetSelector {
     result.transport = stringArrayEnum(
       obj.transport,
       [...pointer, 'transport'],
-      ['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2'],
+      ['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2', 'iphone-control'],
     );
   }
   for (const key of ['app', 'package', 'serial'] as const) {

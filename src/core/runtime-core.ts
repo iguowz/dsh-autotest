@@ -100,6 +100,7 @@ export function adapterOperationTimeoutMs(
   if (kind === 'web' || transport === 'playwright') return config.targets.web.default_timeout_ms;
   if (transport === 'uiautodev') return config.targets.uiautodev.default_timeout_ms;
   if (transport === 'uiautomator2') return config.targets.uiautomator2.default_timeout_ms;
+  if (transport === 'iphone-control') return config.targets.iphone_control.default_timeout_ms;
   if (kind === 'ios' || transport === 'appium') return config.targets.ios.default_timeout_ms;
   return config.targets.android.default_timeout_ms;
 }
@@ -113,6 +114,7 @@ export function adapterOperationTimeoutMs(
 const DEVICE_TRANSPORT_PREFERENCE: Record<TargetDescriptor['transport'], number> = {
   uiautodev: 5,
   uiautomator2: 4,
+  'iphone-control': 2,
   adb: 3,
   appium: 2,
   cdp: 1,
@@ -307,7 +309,7 @@ function pathKey(path: readonly string[]): string {
  */
 export class RuntimeCore {
   /** Engine 注入的 ADB/依赖许可总门禁；只约束自动化，不阻止 doctor/status/文档。 */
-  dependencyGuard?: () => Promise<void>;
+  dependencyGuard?: (kind?: TargetKind | 'browser', transport?: Transport) => Promise<void>;
   applyEndpointSettings(settings: EndpointSettings): void {
     applyEndpointSettings(this.config, this.adapters, settings);
   }
@@ -502,7 +504,9 @@ export class RuntimeCore {
     signal?: AbortSignal,
   ): Promise<DiscoveryRefreshResult> {
     throwIfAborted(signal);
-    if (this.dependencyGuard !== undefined) await this.dependencyGuard();
+    // 目标发现是跨通道只读操作：不能因某个通道（例如 Android ADB）缺失而
+    // 阻断 Web/iOS/HarmonyOS 的发现。具体通道的依赖门禁在 attach 时按
+    // target.kind/transport 精确执行，避免推荐依赖被错误地当成全局硬依赖。
     const deadline = this.clock.mono_now_ms() + timeout_ms;
     const discovered = new Map<string, TargetDescriptor>();
     const targetAdapters = new Map<string, string>();
@@ -1096,6 +1100,11 @@ export class RuntimeCore {
     );
     const decision = this.policy.checkAttach(target);
     assertPolicyAllowed(decision);
+    // 依赖门禁随目标通道执行：Web 只检查 Playwright、iOS 只检查对应驱动，
+    // Android/WebView CDP 才要求 ADB，避免缺失 ADB 时连其它平台目标也无法连接。
+    if (this.dependencyGuard !== undefined) {
+      await this.dependencyGuard(target.kind, target.transport);
+    }
     const { ctx, dispose } = this.opCtx(
       principal_id,
       Math.max(100, remainingMs(this.clock, { mono_deadline_ms: deadline })),

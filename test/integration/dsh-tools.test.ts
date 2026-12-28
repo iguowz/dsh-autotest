@@ -611,6 +611,9 @@ describe('DSH tool registrations', () => {
     const listed = await call({ action: 'list' });
     expect(listed.action).toBe('list');
     expect(listed.items).toHaveLength(1);
+    await expect(call({ action: 'list', expected_revision: schedule.revision })).rejects.toMatchObject({
+      safe: { code: 'INVALID_ARGUMENT', details: { pointer: '/expected_revision' } },
+    });
     expect(typeof listed.now_ms).toBe('number');
     expect((listed.items as Array<Record<string, unknown>>)[0]).toMatchObject({
       schedule_id: schedule.schedule_id,

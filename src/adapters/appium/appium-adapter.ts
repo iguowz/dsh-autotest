@@ -947,7 +947,9 @@ export class AppiumAdapter implements AdapterPort {
           if (structure === null) failureReason = 'structure_parse_failed';
         }
       }
-      if (req.need.image && shot === null) failureReason = 'screenshot_failed';
+      // 保留更早、更具体的失败原因（例如结构解析失败），仅在尚无归因时
+      // 才回落到 screenshot_failed，避免双失败时诊断信息被覆盖。
+      if (failureReason === null && req.need.image && shot === null) failureReason = 'screenshot_failed';
       if (shot === null && structure === null) {
         const reason = failureReason ?? 'capture_failed';
         this.logger.log('debug', 'appium.capture_failed', {
@@ -1059,7 +1061,7 @@ export class AppiumAdapter implements AdapterPort {
           else deliveredFingerprint = this.redactor.rawFingerprint(structure);
         }
       }
-      if (req.need.image && shot === null) failureReason = 'screenshot_failed';
+      if (failureReason === null && req.need.image && shot === null) failureReason = 'screenshot_failed';
 
       // 4) Post source fingerprint + post token, only for pairing requests.
       if (req.need.pair) {
@@ -1070,7 +1072,10 @@ export class AppiumAdapter implements AdapterPort {
             const postStructure = this.buildStructureFromXml(postXml, req.seq, geometry, state);
             postFingerprint = postStructure !== null ? this.redactor.rawFingerprint(postStructure) : null;
           } catch (error) {
-            if (isCancelledError(error) || error instanceof AutomationError) throw error;
+            // 取消必须立即向上传播；单次 post /source 的 5xx/超时只是这一轮
+            // 配对失败，置空指纹交给 evaluateWdaSourcePairProof 判
+            // unverified 并继续后续 attempt，不应中断整个重试循环。
+            if (isCancelledError(error) || ctx.signal.aborted) throw error;
             postFingerprint = null;
           }
         }

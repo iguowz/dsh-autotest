@@ -561,6 +561,10 @@ describe('explicit user authorization for dependency installation and enabling s
       expect(uiAuto.actions).toContain('authorize_enable');
       expect(uiAuto.actions).toContain('ai');
       expect(typeof uiAuto.guide).toBe('string');
+      const iphoneControl = list.find((item) => item.id === 'iphone-control')!;
+      expect(iphoneControl).toMatchObject({ status: 'not_configured', enable_approved: false });
+      expect(iphoneControl.recommendedFor).toContain('ios');
+      expect(typeof iphoneControl.guide).toBe('string');
 
       // Install consent: a real DSH approval dialog is opened; only Allow records the consent.
       const granted = await run({

@@ -5,6 +5,9 @@ import type { RawCapture, RawImage, RawNode, RawStructure } from '../contracts/r
 import type { InputValueRegistry } from './input-registry.js';
 import {
   maskSecretsInText,
+  maskPreparedSecretsInText,
+  prepareSecretsForMasking,
+  type PreparedSecrets,
   normalizeText,
   sanitizeUrl,
   sha256,
@@ -49,6 +52,8 @@ export interface RedactorOptions {
 interface CompiledPattern {
   name: string;
   regex: RegExp;
+  /** 内置规则的保守预筛；自定义规则始终执行，避免猜测任意用户正则语义。 */
+  builtin: boolean;
 }
 
 const BUILTIN_PATTERN_SOURCES: ReadonlyArray<{ name: string; source: string; flags: string }> = [
@@ -88,6 +93,75 @@ const BUILTIN_PATTERN_SOURCES: ReadonlyArray<{ name: string; source: string; fla
 ];
 
 const TEXT_MATCH_LIMIT = 64 * 1024;
+// 图像脱敏缓存只保存已经完成脱敏的产物（安全 JPEG 与未脱敏亮度用于帧差），
+// 绝不缓存原始图像；键包含原图摘要、尺寸、敏感区域与策略版本。
+const IMAGE_CACHE_MAX_ENTRIES = 4;
+const IMAGE_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+
+interface ImageCacheEntry {
+  bytes: Uint8Array;
+  rawLuma: Uint8Array;
+  width: number;
+  height: number;
+  masks: number;
+  full_frame_mask: boolean;
+  sha256: string;
+  weight: number;
+}
+
+interface TextPrefilterProfile {
+  lower: () => string;
+  digitCount: () => number;
+}
+
+const API_KEY_PREFIX_PATTERN = /sk-|AKIA|AIza|gh[pousr]_|xox[baprs]-/;
+const LABELED_SEPARATOR_PATTERN = /[:：=]/;
+
+/**
+ * 内置脱敏规则的安全预筛：只有文本包含规则成立所必需的字符/关键词时才运行
+ * 对应正则。任何规则修改都必须同步这里并保持“预筛 false ⇒ 正则必不匹配”，
+ * 否则会漏脱敏；自定义规则不经过预筛直接执行。
+ */
+function builtinMayMatch(name: string, text: string, profile: TextPrefilterProfile): boolean {
+  const lower = profile.lower();
+  switch (name) {
+    case 'authorization_header':
+      // 规则要求 Authorization/Proxy-Authorization/Cookie/Set-Cookie + [:=]。
+      return (lower.includes('authorization') || lower.includes('cookie')) && /[:=]/.test(text);
+    case 'bearer_token':
+      return lower.includes('bearer');
+    case 'basic_token':
+      // 规则大小写敏感，必须匹配字面量 Basic。
+      return text.includes('Basic');
+    case 'jwt':
+      // JWT 的 Base64URL 头部固定以 eyJ 开头。
+      return text.includes('eyJ');
+    case 'api_keys':
+      return API_KEY_PREFIX_PATTERN.test(text);
+    case 'sensitive_query':
+      // 所有敏感查询参数都必须位于 ? 或 & 之后。
+      return text.includes('?') || text.includes('&');
+    case 'bank_card':
+      // 银行卡号至少包含 13 个数字。
+      return profile.digitCount() >= 13;
+    case 'cn_id':
+      // 18 位身份证前 17 位必须是数字，最后一位可为数字或 X。
+      return profile.digitCount() >= 17;
+    case 'labeled_secret':
+      return (
+        (text.includes('密码') ||
+          text.includes('口令') ||
+          text.includes('验证码') ||
+          lower.includes('password') ||
+          lower.includes('passcode') ||
+          lower.includes('otp')) &&
+        LABELED_SEPARATOR_PATTERN.test(text)
+      );
+    default:
+      // 未知内置规则没有可靠的预筛，保守地始终执行。
+      return true;
+  }
+}
 
 // AutoTest 结构树需要可复制的定位路径，但原始适配器路径可能夹带属性值/文本
 // （例如 //*[@text="密码"]）。只放行“纯结构”语法：标签/层级索引/nth-of-type，
@@ -163,6 +237,8 @@ export class Redactor {
   private readonly patterns: CompiledPattern[];
   private readonly builtins: CompiledPattern[];
   private readonly allPatterns: readonly CompiledPattern[];
+  private readonly imageCache = new Map<string, ImageCacheEntry>();
+  private imageCacheBytes = 0;
   readonly policyVersion: string;
 
   constructor(options: RedactorOptions) {
@@ -170,6 +246,7 @@ export class Redactor {
     this.builtins = BUILTIN_PATTERN_SOURCES.map((entry) => ({
       name: entry.name,
       regex: new RegExp(entry.source, entry.flags),
+      builtin: true,
     }));
     this.patterns = (options.patterns ?? []).map((entry) => {
       let regex: RegExp;
@@ -181,18 +258,47 @@ export class Redactor {
           details: { reason: 'pattern_compile_failed' },
         });
       }
-      return { name: entry.name, regex };
+      return { name: entry.name, regex, builtin: false };
     });
     this.allPatterns = [...this.builtins, ...this.patterns];
   }
 
-  redactText(input: string, secrets: readonly string[] = []): { text: string; masks: number } {
+  redactText(
+    input: string,
+    secrets: readonly string[] = [],
+    preparedSecrets?: PreparedSecrets,
+  ): { text: string; masks: number } {
     let current = input.length > TEXT_MATCH_LIMIT ? input.slice(0, TEXT_MATCH_LIMIT) : input;
     let masks = 0;
-    const secretResult = maskSecretsInText(current, secrets);
+    // 帧脱敏时同一秘密集合被每个节点的多个字段复用；直接使用调用方
+    // 预排序去重的列表，避免重复 filter/sort 与临时数组分配。
+    const secretResult =
+      preparedSecrets !== undefined
+        ? maskPreparedSecretsInText(current, preparedSecrets)
+        : maskSecretsInText(current, secrets);
     current = secretResult.text;
     masks += secretResult.count;
+    let lowerCache: string | null = null;
+    let digitCache: number | null = null;
+    const profile: TextPrefilterProfile = {
+      lower: () => {
+        if (lowerCache === null) lowerCache = current.toLowerCase();
+        return lowerCache;
+      },
+      digitCount: () => {
+        if (digitCache === null) {
+          let count = 0;
+          for (let index = 0; index < current.length; index += 1) {
+            const code = current.charCodeAt(index);
+            if (code >= 48 && code <= 57) count += 1;
+          }
+          digitCache = count;
+        }
+        return digitCache;
+      },
+    };
     for (const item of this.allPatterns) {
+      if (item.builtin && !builtinMayMatch(item.name, current, profile)) continue;
       const replaced = replaceAllMatches(current, item.regex, REDACTION_TEXT);
       current = replaced.text;
       masks += replaced.count;
@@ -247,10 +353,11 @@ export class Redactor {
     value: string | undefined,
     secrets: readonly string[],
     sensitive: boolean,
+    preparedSecrets?: PreparedSecrets,
   ): { value: string | undefined; masks: number } {
     if (value === undefined) return { value: undefined, masks: 0 };
     if (sensitive) return { value: REDACTION_TEXT, masks: 1 };
-    const redacted = this.redactText(normalizeText(value), secrets);
+    const redacted = this.redactText(normalizeText(value), secrets, preparedSecrets);
     return { value: truncateText(redacted.text, MAX_SAFE_TEXT_CHARS).value, masks: redacted.masks };
   }
 
@@ -258,10 +365,11 @@ export class Redactor {
     value: string | undefined,
     sensitive: boolean,
     secrets: readonly string[],
+    preparedSecrets?: PreparedSecrets,
   ): string | undefined {
     if (value === undefined) return undefined;
     if (sensitive) return REDACTION_TEXT;
-    return truncateText(this.redactText(value, secrets).text, 256).value;
+    return truncateText(this.redactText(value, secrets, preparedSecrets).text, 256).value;
   }
 
   private buildSafeTree(
@@ -270,6 +378,7 @@ export class Redactor {
     secrets: readonly string[],
     registry?: InputValueRegistry,
   ): { safeTree: SafeTree; sensitiveRects: Rect[]; fullMask: boolean } {
+    const preparedSecrets = prepareSecretsForMasking(secrets);
     let textMasks = 0;
     const sensitiveRects: Rect[] = [];
     let fullMask = false;
@@ -283,12 +392,12 @@ export class Redactor {
       const index = nodes.length;
       const inputTarget = registry ? registry.isTargetSensitive(sessionId, node) : false;
       const sensitive = node.sensitive || inputTarget;
-      const text = this.maskNodeText(node.text, secrets, sensitive);
-      const name = this.maskNodeText(node.name, secrets, sensitive);
+      const text = this.maskNodeText(node.text, secrets, sensitive, preparedSecrets);
+      const name = this.maskNodeText(node.name, secrets, sensitive, preparedSecrets);
       textMasks += text.masks + name.masks;
       const safeNode: SafeTreeNode = {
         frame_path: [...node.frame_path],
-        role: truncateText(this.redactText(node.role, secrets).text, 128).value,
+        role: truncateText(this.redactText(node.role, secrets, preparedSecrets).text, 128).value,
         bounds_rounded: roundRect(node.bounds, 0.25),
         enabled: node.enabled,
         visible: node.visible,
@@ -308,13 +417,13 @@ export class Redactor {
       if (parentIndex !== undefined) safeNode.parent_index = parentIndex;
       if (name.value !== undefined) safeNode.name = name.value;
       if (text.value !== undefined) safeNode.text_masked = text.value;
-      const resource = this.redactIdentifier(node.resource_id, sensitive, secrets);
+      const resource = this.redactIdentifier(node.resource_id, sensitive, secrets, preparedSecrets);
       if (resource !== undefined) safeNode.resource_id = resource;
-      const accessibility = this.redactIdentifier(node.accessibility_id, sensitive, secrets);
+      const accessibility = this.redactIdentifier(node.accessibility_id, sensitive, secrets, preparedSecrets);
       if (accessibility !== undefined) safeNode.accessibility_id = accessibility;
-      const domId = this.redactIdentifier(node.dom_id, sensitive, secrets);
+      const domId = this.redactIdentifier(node.dom_id, sensitive, secrets, preparedSecrets);
       if (domId !== undefined) safeNode.dom_id = domId;
-      const testId = this.redactIdentifier(node.test_id, sensitive, secrets);
+      const testId = this.redactIdentifier(node.test_id, sensitive, secrets, preparedSecrets);
       if (testId !== undefined) safeNode.test_id = testId;
       // 结构路径无属性值/文本，不做文本脱敏也不会泄露敏感值；但仍须经过
       // 白名单校验，任何含属性谓词/引号的原始路径都会被丢弃。
@@ -339,14 +448,14 @@ export class Redactor {
         frame_path: [...frame.frame_path],
         bounds: roundRect(frame.bounds, 0.25),
       };
-      if (frame.url !== undefined) item.url_safe = this.safeUrl(frame.url, secrets);
+      if (frame.url !== undefined) item.url_safe = this.safeUrl(frame.url, secrets, preparedSecrets);
       if (frame.title !== undefined) {
-        const title = this.maskNodeText(frame.title, secrets, false);
+        const title = this.maskNodeText(frame.title, secrets, false, preparedSecrets);
         textMasks += title.masks;
         if (title.value !== undefined) item.title = title.value;
       }
       if (frame.name !== undefined) {
-        const name = this.maskNodeText(frame.name, secrets, false);
+        const name = this.maskNodeText(frame.name, secrets, false, preparedSecrets);
         textMasks += name.masks;
         if (name.value !== undefined) item.name = name.value;
       }
@@ -354,7 +463,9 @@ export class Redactor {
     });
     const facts: SafeTree['facts'] = {};
     if (structure.facts.foreground_app !== undefined) facts.foreground_app = structure.facts.foreground_app;
-    if (structure.facts.url !== undefined) facts.url_safe = this.safeUrl(structure.facts.url, secrets);
+    if (structure.facts.url !== undefined) {
+      facts.url_safe = this.safeUrl(structure.facts.url, secrets, preparedSecrets);
+    }
     if (structure.facts.orientation !== undefined) facts.orientation = structure.facts.orientation;
     if (typeof structure.facts.device_pixel_ratio === 'number') {
       facts.device_pixel_ratio = structure.facts.device_pixel_ratio;
@@ -383,11 +494,13 @@ export class Redactor {
     return { safeTree, sensitiveRects, fullMask };
   }
 
-  private safeUrl(raw: string, secrets: readonly string[]): string {
+  private safeUrl(raw: string, secrets: readonly string[], preparedSecrets?: PreparedSecrets): string {
     const sanitized = sanitizeUrl(raw);
     // Even a malformed URL could embed an entered value; re-mask the already
     // stripped representation so secrets are never present in any output path.
-    return maskSecretsInText(sanitized, secrets).text;
+    return preparedSecrets !== undefined
+      ? maskPreparedSecretsInText(sanitized, preparedSecrets).text
+      : maskSecretsInText(sanitized, secrets).text;
   }
 
   private redactImage(
@@ -397,6 +510,29 @@ export class Redactor {
   ): SafeImageResult & { rawLuma: Uint8Array } {
     try {
       if (raw.bytes.length === 0) throw new Error('empty image');
+      const cacheKey = [
+        this.policyVersion,
+        sha256(raw.bytes),
+        raw.width,
+        raw.height,
+        fullMask ? 'full' : sensitiveRects.length === 0 ? 'none' : JSON.stringify(sensitiveRects),
+      ].join('|');
+      const cached = this.imageCache.get(cacheKey);
+      if (cached !== undefined) {
+        // 命中时刷新 LRU 顺序；返回副本，避免调用方修改缓存中的已脱敏产物。
+        this.imageCache.delete(cacheKey);
+        this.imageCache.set(cacheKey, cached);
+        return {
+          bytes: cached.bytes.slice(),
+          mime: 'image/jpeg',
+          sha256: cached.sha256,
+          width: cached.width,
+          height: cached.height,
+          masks: cached.masks,
+          full_frame_mask: cached.full_frame_mask,
+          rawLuma: cached.rawLuma.slice(),
+        };
+      }
       const decoded = decodeImage(raw.bytes, { maxPixels: MAX_CAPTURE_PIXELS });
       if (decoded.width !== raw.width || decoded.height !== raw.height) throw new Error('dimension mismatch');
       // Raw luma feeds frame diffing and must come from the unmasked decode;
@@ -431,10 +567,35 @@ export class Redactor {
         }
       }
       const encoded = encodeJpeg(masked, decoded.width, decoded.height, 85);
+      const safeSha256 = sha256(encoded);
+      const weight = encoded.byteLength + rawLuma.byteLength;
+      if (weight <= IMAGE_CACHE_MAX_BYTES) {
+        while (
+          this.imageCache.size >= IMAGE_CACHE_MAX_ENTRIES ||
+          this.imageCacheBytes + weight > IMAGE_CACHE_MAX_BYTES
+        ) {
+          const oldest = this.imageCache.keys().next();
+          if (oldest.done === true) break;
+          const removed = this.imageCache.get(oldest.value);
+          this.imageCache.delete(oldest.value);
+          this.imageCacheBytes -= removed?.weight ?? 0;
+        }
+        this.imageCache.set(cacheKey, {
+          bytes: encoded.slice(),
+          rawLuma: rawLuma.slice(),
+          width: decoded.width,
+          height: decoded.height,
+          masks,
+          full_frame_mask: fullFrameMask,
+          sha256: safeSha256,
+          weight,
+        });
+        this.imageCacheBytes += weight;
+      }
       return {
         bytes: encoded,
         mime: 'image/jpeg',
-        sha256: sha256(encoded),
+        sha256: safeSha256,
         width: decoded.width,
         height: decoded.height,
         masks,
@@ -503,6 +664,7 @@ export class Redactor {
         };
       }
       const built = this.buildSafeTree(raw.structure, raw.session_id, secrets, registry);
+      const precomputedFingerprint = precomputedRawFingerprint(raw.structure);
       let safeImage: SafeImageResult | null = null;
       let luma: LumaSnapshot | null = null;
       if (raw.image) {
@@ -538,7 +700,7 @@ export class Redactor {
         sanitizedUrls.set(framesKey(['main']), safeTree.facts.url_safe);
       return {
         safeTree,
-        rawFingerprint: this.rawFingerprint(raw.structure),
+        rawFingerprint: precomputedFingerprint ?? this.rawFingerprint(raw.structure),
         treeHash: safeTree.tree_hash,
         safeImage,
         luma,
@@ -559,6 +721,17 @@ export class Redactor {
 
 function framesKey(path: readonly string[]): string {
   return path.join('\u0000');
+}
+
+/**
+ * Playwright（dom-aria）与 WebView（cdp-dom）适配器把规范化结构指纹写入
+ * raw_sha256，用于配对证明；redactCapture 可直接复用，避免每帧对整棵树重复
+ * JCS 序列化。其它后端 raw_sha256 可能是 XML/原始载荷摘要（不是指纹），必须
+ * 重新计算，不能仅凭字段存在就信任。
+ */
+function precomputedRawFingerprint(structure: RawStructure): string | null {
+  if (structure.backend !== 'dom-aria' && structure.backend !== 'cdp-dom') return null;
+  return /^sha256:[0-9a-f]{64}$/.test(structure.raw_sha256) ? structure.raw_sha256 : null;
 }
 
 /** Redact a single raw URL for adapters/health before it crosses a public boundary. */

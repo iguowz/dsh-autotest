@@ -142,6 +142,7 @@ function validateSelector(raw: unknown): TargetSelector {
     'appium',
     'uiautodev',
     'uiautomator2',
+    'iphone-control',
   ] as const);
   if (kind !== undefined) result.kind = kind as TargetKind;
   if (transport !== undefined) result.transport = transport as Transport;
@@ -355,10 +356,18 @@ export function listAutomationTools(options: { local_ai: boolean }): readonly Au
 tool({
   name: 'targets',
   description:
-    '发现 Android/iOS/HarmonyOS/Web/WebView 目标并返回能力、授权状态和安全范围。HarmonyOS 设备经 uiautodev 的 harmony 驱动暴露（kind=harmony, transport=uiautodev）；iOS 经 Appium/WDA 或 uiautodev（kind=ios）。include_preview=true 会为已授权目标生成脱敏缩略图并可能建立短预览订阅。空结果不是错误；仅当所有适配器都不可用时返回 ADAPTER_UNAVAILABLE。',
+    '发现 Android/iOS/HarmonyOS/Web/WebView 目标与能力/授权/安全范围。HarmonyOS 经 uiautodev harmony 暴露；iOS 经 Appium/WDA、iphone-control 或 uiautodev。include_preview=true 生成脱敏缩略图；空结果不是错误，全部适配器不可用才返回 ADAPTER_UNAVAILABLE。',
   parameters: {
     platform: e('过滤目标平台', ['android', 'ios', 'harmony', 'web', 'webview']),
-    transport: e('过滤传输通道', ['adb', 'playwright', 'cdp', 'appium', 'uiautodev', 'uiautomator2']),
+    transport: e('过滤传输通道', [
+      'adb',
+      'playwright',
+      'cdp',
+      'appium',
+      'uiautodev',
+      'uiautomator2',
+      'iphone-control',
+    ]),
     include_preview: b('是否包含脱敏缩略图引用'),
     limit: i('返回目标上限（1..200）'),
     timeout_ms: i('发现/探测总截止毫秒（100..60000）'),
@@ -383,6 +392,7 @@ tool({
         'appium',
         'uiautodev',
         'uiautomator2',
+        'iphone-control',
       ]);
       const includePreview = optBool(args.include_preview, '/include_preview') ?? false;
       const limit = optInt(args.limit, '/limit', 1, 200) ?? 50;
@@ -1042,7 +1052,7 @@ tool({
 tool({
   name: 'memory',
   description:
-    '管理元素记忆。list/forget/remember 作用于已 attach 目标（target_id 必填）；search 为跨终端/跨渠道只读查询（无需 target_id，可按 kind=android/ios/harmony/web/webview、transport=adb/uiautodev/uiautomator2/appium/playwright/cdp、terminal、query 过滤并分页），返回各渠道记忆与 facets 计数。list 返回 memory_key/role/label/hits/misses/quarantined/last_failure_*（不含 locator/原始文本）；remember 用当前静止帧的 by（selector/ref，禁 point）保存唯一可操作非敏感元素，只写本地记忆、不发设备动作、不需写租约；forget 删除指定键。稳定 ASCII 语义键；连续 3 次 miss 软隔离，remember 或显式 by 成功会恢复。',
+    '管理元素记忆。list/forget/remember 需 attach 目标与 target_id；search 为跨终端/跨渠道只读查询（无需 target_id，可按 kind=android/ios/harmony/web/webview、transport=adb/uiautodev/uiautomator2/appium/playwright/cdp/iphone-control、terminal、query 过滤并分页），返回各渠道记忆与 facets。list 返回 memory_key/role/label/hits/misses/quarantined 等（不含 locator/原始文本）；remember 用当前静止帧的 by（selector/ref，禁 point）保存唯一可操作非敏感元素，只写本地、不发设备、无需租约；forget 删除指定键。稳定 ASCII 语义键；连续 3 次 miss 软隔离，remember 或显式 by 成功会恢复。',
   parameters: {
     action: e('list（默认）、forget、remember 或 search（跨渠道查询）', [
       'list',
@@ -1065,6 +1075,7 @@ tool({
       'appium',
       'uiautodev',
       'uiautomator2',
+      'iphone-control',
     ]),
     terminal: s('search 的稳定终端过滤（如 serial:xxx / origin:https://... / target:xxx）'),
     query: s('search 的关键字过滤（键/角色/标签/应用/页面/frame/终端，最多 200 字符）'),
@@ -1121,6 +1132,7 @@ tool({
           'appium',
           'uiautodev',
           'uiautomator2',
+          'iphone-control',
         ] as const);
         const terminal = optString(args.terminal, '/terminal', { min: 1, max: 256 });
         const query = optString(args.query, '/query', { max: 200 });
@@ -1365,6 +1377,15 @@ tool({
   execute: (args, exec, engine) =>
     guarded(async () => {
       const principal = principalOf(exec);
+      const action =
+        enumValue(args.action, '/action', [
+          'list',
+          'save',
+          'enable',
+          'disable',
+          'run_now',
+          'delete',
+        ] as const) ?? 'list';
       allowOnly(args, [
         'action',
         'schedule_id',
@@ -1375,15 +1396,11 @@ tool({
         'source',
         'expected_revision',
       ]);
-      const action =
-        enumValue(args.action, '/action', [
-          'list',
-          'save',
-          'enable',
-          'disable',
-          'run_now',
-          'delete',
-        ] as const) ?? 'list';
+      // expected_revision 只用于 delete；若对所有 action 放行，save/enable 等
+      // 带该字段会被静默忽略，调用方误以为并发保护生效。
+      if (args.expected_revision !== undefined && action !== 'delete') {
+        invalid('expected_revision 仅用于 delete', '/expected_revision');
+      }
       const explorer = engine.explorer;
       if (explorer === null) {
         throw new AutomationError(
@@ -1962,7 +1979,7 @@ tool({
 });
 
 /**
- * Register the 15 core tools (+2 optional LocalAI tools when enabled). Any
+ * Register the 19 core tools (+2 optional LocalAI tools when enabled). Any
  * registration failure rolls back all tools registered by this call; no partial
  * surface is left behind.
  */

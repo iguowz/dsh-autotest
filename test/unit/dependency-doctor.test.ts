@@ -5,6 +5,8 @@ import { validateConfig } from '../../src/config/validate-config.js';
 import { collectDependencyReport, nodeVersionAtLeast } from '../../src/core/dependency-doctor.js';
 import { runtimeSafetyFor } from '../../src/core/runtime-safety.js';
 import { runDoctor } from '../../src/transports/cli/run-doctor.js';
+import { DEPENDENCY_GUIDES, DEPENDENCY_LABELS, recommendedFor } from '../../src/core/dependency-policy.js';
+import { DEPENDENCY_IDS } from '../../src/core/authorization-service.js';
 
 describe('dependency doctor', () => {
   const config = validateConfig({});
@@ -62,6 +64,47 @@ describe('dependency doctor', () => {
     expect(offline.checks.find((item) => item.id === 'config.safety')?.summary).toContain(
       'Android 包 无限制',
     );
+  });
+
+  it('includes iphone-control in dependency policy and probes its CLI without blocking other channels', () => {
+    // iOS 的 CoreDevice MCP 渠道必须能被 auto_setup_dependency 识别和引导。
+    expect(DEPENDENCY_IDS).toContain('iphone-control');
+    expect(DEPENDENCY_LABELS['iphone-control']).toContain('iphone-control');
+    expect(DEPENDENCY_GUIDES['iphone-control']).toContain('iphone-control');
+    expect(recommendedFor('ios')).toContain('iphone-control');
+    expect(recommendedFor('ios', 'iphone-control')).toEqual(['iphone-control']);
+    expect(recommendedFor('android')).not.toContain('iphone-control');
+
+    const calls: Array<{ command: string; args: readonly string[] }> = [];
+    const healthy = collectDependencyReport({
+      config: validateConfig({ targets: { iphone_control: { enabled: true } } }),
+      nodeVersion: '26.13.1',
+      probe: true,
+      resolveModule: resolveAll,
+      commandProbe: (command, args) => {
+        calls.push({ command, args });
+        return command === 'iphone-control' ? { ok: true, detail: 'iphone-control 1.0.0' } : adbOk();
+      },
+    });
+    expect(healthy.checks.find((item) => item.id === 'tool.iphone_control')).toMatchObject({
+      status: 'pass',
+      required: false,
+    });
+    expect(calls).toContainEqual({ command: 'iphone-control', args: ['--version'] });
+
+    const missing = collectDependencyReport({
+      config: validateConfig({}),
+      nodeVersion: '26.13.1',
+      probe: true,
+      resolveModule: resolveAll,
+      commandProbe: (command) => (command === 'iphone-control' ? { ok: false, detail: 'ENOENT' } : adbOk()),
+    });
+    // 缺失可选 iphone-control 只 warn，不使必需依赖健康的 doctor 失败。
+    expect(missing.ok).toBe(true);
+    expect(missing.checks.find((item) => item.id === 'tool.iphone_control')).toMatchObject({
+      status: 'warn',
+      required: false,
+    });
   });
 
   it('reports effective workbench safety overrides instead of startup whitelist counts', () => {

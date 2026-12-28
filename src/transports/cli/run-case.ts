@@ -172,7 +172,18 @@ export async function runCli(argv: string[], options: RunCliOptions): Promise<nu
       rawConfig = parseJsonObject(configText, 'CONFIG_INVALID', '配置');
     }
     if (values['evidence-root'] !== undefined) {
-      const existingEvidence = (rawConfig.evidence as Record<string, unknown> | undefined) ?? {};
+      const rawEvidence = rawConfig.evidence;
+      // evidence 覆盖必须保留原配置的类型校验语义：若原值是 null/数组/标量，
+      // 直接展开会掩盖配置错误并悄悄覆盖，因此先按配置契约拒绝。
+      if (
+        rawEvidence !== undefined &&
+        (rawEvidence === null || typeof rawEvidence !== 'object' || Array.isArray(rawEvidence))
+      ) {
+        throw startupError('CONFIG_INVALID', '配置 evidence 必须是普通对象', {
+          pointer: '/evidence',
+        });
+      }
+      const existingEvidence = (rawEvidence as Record<string, unknown> | undefined) ?? {};
       rawConfig = {
         ...rawConfig,
         evidence: { ...existingEvidence, root_dir: String(values['evidence-root']) },
@@ -225,7 +236,12 @@ export async function runCli(argv: string[], options: RunCliOptions): Promise<nu
     const safe = auto.safe;
     writeJson(errorEnvelope(safe));
     io.stderr(`dsh-autotest: ${safe.code}: ${safe.message}\n`);
-    return exitCodeForError(safe.code, true);
+    // 运行时已创建后发生的错误（cases.run/证据/基础设施）不能按启动期参数
+    // 错误映射，否则 ADAPTER_UNAVAILABLE/EVIDENCE_* 等会误报退出码 2；
+    // 但 DSL/CASE_INVALID 与配置输入错误仍属于 CLI 退出码 2 的输入错误契约。
+    const inputError =
+      safe.code === 'CASE_INVALID' || safe.code === 'CONFIG_INVALID' || safe.code === 'INVALID_ARGUMENT';
+    return exitCodeForError(safe.code, handle === null || inputError);
   } finally {
     if (handle) {
       try {

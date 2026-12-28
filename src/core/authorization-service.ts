@@ -24,7 +24,15 @@ export type AuthorizationScope = (typeof AUTHORIZATION_SCOPES)[number];
 
 export type AuthorizationPlatform = 'android' | 'ios' | 'harmony';
 
-export const DEPENDENCY_IDS = ['adb', 'uiautodev', 'uiautomator2', 'appium', 'wda', 'playwright'] as const;
+export const DEPENDENCY_IDS = [
+  'adb',
+  'uiautodev',
+  'uiautomator2',
+  'appium',
+  'wda',
+  'playwright',
+  'iphone-control',
+] as const;
 
 /** 依赖安装/启用授权的范围：安装许可与启用许可是两件独立的事。 */
 export type DependencyApprovalIntent = 'install' | 'enable';

@@ -509,17 +509,24 @@ async function fsyncDirBestEffort(dir: string): Promise<void> {
 }
 
 /**
- * 同目录临时文件（.tmp-<uuid>）→ write → fsync → rename。临时文件带 0600；
- * 失败时清理本次临时文件，目标文件保持先前状态。
+ * 同目录临时文件（.tmp-<uuid>）→ write → （可选）fsync → rename。临时文件带 0600；
+ * 失败时清理本次临时文件，目标文件保持先前状态。活跃帧/预览缓存属于可重建
+ * 的临时产物，跳过 fsync 避免阻塞全局写队列；证据文件仍使用默认持久化路径。
  */
-async function atomicWriteFile(dir: string, fileName: string, bytes: Uint8Array): Promise<void> {
+async function atomicWriteFile(
+  dir: string,
+  fileName: string,
+  bytes: Uint8Array,
+  opts: { durable?: boolean } = {},
+): Promise<void> {
+  const durable = opts.durable !== false;
   const target = path.join(dir, fileName);
   const tmp = path.join(dir, `.tmp-${randomUUID()}`);
   let handle: fs.FileHandle | undefined;
   try {
     handle = await fs.open(tmp, 'wx', 0o600);
     await handle.writeFile(bytes);
-    await handle.sync();
+    if (durable) await handle.sync();
     await handle.close();
     handle = undefined;
     try {
@@ -548,7 +555,7 @@ async function atomicWriteFile(dir: string, fileName: string, bytes: Uint8Array)
         throw firstError;
       }
     }
-    await fsyncDirBestEffort(dir);
+    if (durable) await fsyncDirBestEffort(dir);
   } catch (error) {
     if (handle !== undefined) {
       try {
@@ -1112,10 +1119,21 @@ export class FsArtifactStore implements ArtifactPort {
   /* ------------------------------ URI putSafe ----------------------------- */
 
   async putSafe(req: PutSafeRequest): Promise<StoredArtifact> {
-    return this.withLock(() => this.putSafeInternal(req));
+    // 字节哈希移到全局写锁之外，避免大截图阻塞其它证据写；metrics.jsonl 为追加
+    // 语义，最终哈希依赖锁内合并后的字节，仍由 putEvidenceInternal 在锁内计算。
+    const precomputedSha =
+      isRecord(req) &&
+      req.bytes instanceof Uint8Array &&
+      !(req.scope === 'evidence' && req.name === 'metrics.jsonl')
+        ? hashSha256(req.bytes)
+        : undefined;
+    return this.withLock(() => this.putSafeInternal(req, precomputedSha));
   }
 
-  private async putSafeInternal(req: PutSafeRequest): Promise<StoredArtifact> {
+  private async putSafeInternal(
+    req: PutSafeRequest,
+    precomputedSha?: string,
+  ): Promise<StoredArtifact> {
     if (!this.initialized || this.activeRootReal === null) {
       throw new AutomationError('INTERNAL_ERROR', 'ArtifactStore 尚未初始化', {
         retryable: false,
@@ -1130,10 +1148,10 @@ export class FsArtifactStore implements ArtifactPort {
     const data = asUint8ArrayView(req.bytes);
     const mediaType = validateMediaType(req.media_type);
     if (req.scope === 'frame' || req.scope === 'preview' || req.scope === 'tree') {
-      return this.putActiveInternal(req, req.scope, mediaType, data);
+      return this.putActiveInternal(req, req.scope, mediaType, data, precomputedSha);
     }
     if (req.scope === 'evidence') {
-      return this.putEvidenceInternal(req, mediaType, data);
+      return this.putEvidenceInternal(req, mediaType, data, precomputedSha);
     }
     throw this.invalidArgument('产物 scope 无效', 'invalid_scope');
   }
@@ -1204,6 +1222,7 @@ export class FsArtifactStore implements ArtifactPort {
     kind: 'frame' | 'preview' | 'tree',
     mediaType: string,
     data: Uint8Array,
+    precomputedSha?: string,
   ): Promise<StoredArtifact> {
     const targetKey = sanitizeId(req.target_key, 'unknown');
     let epoch: string | undefined;
@@ -1317,7 +1336,9 @@ export class FsArtifactStore implements ArtifactPort {
           details: { reason: 'symlink_not_allowed' },
         });
       }
-      await atomicWriteFile(path.dirname(fullPath), path.basename(fullPath), data);
+      // 活跃产物可由下一次采集重建，放弃 fsync 换低延迟；rename 仍保证文件
+      // 不会以半写入状态出现。
+      await atomicWriteFile(path.dirname(fullPath), path.basename(fullPath), data, { durable: false });
     } catch (error) {
       throw this.wrapFsError(error, 'INTERNAL_ERROR', '安全产物写入失败', 'active_write_failed');
     }
@@ -1329,7 +1350,7 @@ export class FsArtifactStore implements ArtifactPort {
     }
 
     const now = this.wallNow();
-    const sha256 = hashSha256(data);
+    const sha256 = precomputedSha ?? hashSha256(data);
     const pinned = kind !== 'preview';
     const explicitExpiry =
       typeof req.retention_expires_at_ms === 'number' &&
@@ -1532,6 +1553,7 @@ export class FsArtifactStore implements ArtifactPort {
     req: PutSafeRequest,
     mediaType: string,
     data: Uint8Array,
+    precomputedSha?: string,
   ): Promise<StoredArtifact> {
     if (this.evidenceRootReal === null) {
       throw new AutomationError('PERMISSION_DENIED', '证据根不可用', {
@@ -1646,7 +1668,7 @@ export class FsArtifactStore implements ArtifactPort {
       kind,
       mediaType,
       combined.length,
-      hashSha256(combined),
+      precomputedSha ?? hashSha256(combined),
       {
         stale,
         ...(step !== undefined ? { step } : {}),

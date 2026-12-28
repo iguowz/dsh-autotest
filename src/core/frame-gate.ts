@@ -162,7 +162,8 @@ function isProofOk(raw: RawCapture, cfg: ResolvedConfig): boolean {
       proof.verifier === 'dom-recheck' ||
       proof.verifier === 'uiautomator-redump' ||
       proof.verifier === 'cdp-dom-recheck' ||
-      proof.verifier === 'wda-source-redump'
+      proof.verifier === 'wda-source-redump' ||
+      proof.verifier === 'iphone-control-redump'
     );
   }
   return false;
