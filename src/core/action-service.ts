@@ -2234,6 +2234,12 @@ export class ActionService {
     let changed = false;
     let lastChangeAt = ackMono;
     let lastLiveKey: string | null = null;
+    // 结构稳定与像素静默分开计时：视频/动画页面像素持续变化但控件树不变，
+    // 等待像素静默永远不会收敛（watch 到 timeout 报 STABILITY_TIMEOUT）。
+    // 结构最后一次变化的时间决定元素是否已稳定，可执行快照存在时即可收敛。
+    let lastStructureKey: string | null = null;
+    let lastStructureChangeAt = ackMono;
+    let structureSettled = false;
     let lastRequestedCompletion: number | undefined;
     let lastCountedSampleStart: number | undefined;
     let observations = 0;
@@ -2273,6 +2279,14 @@ export class ActionService {
             observations += 1;
           }
           const liveKey = `${live.treeHash ?? live.safeTree.tree_hash}:${live.image.sha256}`;
+          const structureKey = live.treeHash ?? live.safeTree.tree_hash;
+          if (lastStructureKey === null) {
+            if (structureKey !== before.treeHash) lastStructureChangeAt = now;
+            lastStructureKey = structureKey;
+          } else if (structureKey !== lastStructureKey) {
+            lastStructureKey = structureKey;
+            lastStructureChangeAt = now;
+          }
           if (lastLiveKey !== liveKey) {
             lastLiveKey = liveKey;
             const baselineKey = `${before.treeHash}:${before.imageSha}`;
@@ -2289,6 +2303,13 @@ export class ActionService {
           }
           if (!changed && fresh && now - ackMono >= noChangeGrace) {
             stable = true;
+            break;
+          }
+          // 像素仍在动但控件结构在静默窗口内没有再变化，且已存在元素级可执行
+          // 快照（稳定元素已签发 ref）：按结构稳定收敛，不再空等像素静止。
+          if (runtime.gate.currentExecutableFrame() !== null && now - lastStructureChangeAt >= quiet) {
+            stable = true;
+            structureSettled = true;
             break;
           }
           // 继续请求下一帧快速样本以发现动画/异步加载的后续变化；只有预计
@@ -2400,6 +2421,7 @@ export class ActionService {
     };
     if (cancelled) post.cancelled = true;
     if (idleStop) post.reason = 'session_idle';
+    if (structureSettled) post.structure_stable = true;
     const warnings: string[] = [];
     if (timedOut) warnings.push('STABILITY_TIMEOUT');
     if (idleStop) warnings.push('SESSION_IDLE');

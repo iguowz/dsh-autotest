@@ -224,6 +224,16 @@ function parseSourceValue(json: unknown): string | null {
 }
 
 export class AppiumAdapter implements AdapterPort {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = APPIUM_ADAPTER_ID;
   readonly kind: TargetKind = 'ios';
   readonly transport: Transport = 'appium';
@@ -1514,7 +1524,7 @@ export class AppiumAdapter implements AdapterPort {
       if (!live.ok) return live.outcome;
       // Click a point inside the freshly re-read element bounds (humanized random point
       // within the control when enabled), never the stale snapshot bounds directly.
-      capturePoint = this.config.humanize
+      capturePoint = this.humanizeEnabled()
         ? humanizeClickPoint(live.node.bounds, {
             seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
             screen: { width: geometry.width, height: geometry.height },
@@ -1599,7 +1609,7 @@ export class AppiumAdapter implements AdapterPort {
     }
     let pointerActions: Array<Record<string, unknown>>;
     let humanizedPoints: Array<{ x: number; y: number }> | undefined;
-    if (this.config.humanize) {
+    if (this.humanizeEnabled()) {
       // 人工化滑动：W3C 多段 pointerMove 沿贝塞尔弧线移动，替代单次直线 pointerMove。
       const points = humanizeSwipePath(from, to, {
         seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),

@@ -306,6 +306,8 @@ export class FrameGate {
   /** 当前实时可执行快照中 ref → 元素内容身份的映射，用于位置变化时沿用 ref。 */
   private _executableLiveIdentityByRef = new Map<string, string>();
   private _lastSeq = 0;
+  /** 当前基线建立后已处理的完整样本数；至少 2 个才允许配对发布静止帧。 */
+  private _completeSamples = 0;
   private lastCaptureMonoMs = -Infinity;
   private _lastChangeObservedMonoMs = 0;
   private _stableSinceMonoMs = 0;
@@ -354,6 +356,19 @@ export class FrameGate {
     const current = this.currentStatic();
     if (current !== null) return current;
     return this._executableLive;
+  }
+
+  /**
+   * 当前界面是否处于像素仍变化的状态（视频播放、动画、整屏过渡）。此时
+   * uiautomator 的取树容易卡在 waitForIdle 数秒，运行时把该提示交给适配器
+   * 走不等待空闲的快速结构路径；静止帧有效或首样本尚未建立基线时返回 false。
+   */
+  prefersFastStructure(): boolean {
+    if (this.idleSuspended || this.disposed || this.closedReason !== null) return false;
+    if (this.currentStatic() !== null) return false;
+    if (this._latestDynamic === null) return false;
+    const diff = this._latestDynamic.diff;
+    return diff !== null && (diff.visual_changed === true || diff.structural_changed === true);
   }
 
   /** 检查一次动作准备所绑定的快照是否仍是当前可执行元素快照。 */
@@ -415,6 +430,12 @@ export class FrameGate {
    */
   needsPairToPublish(now = this.clock.mono_now_ms()): boolean {
     if (this.idleSuspended || this.disposed || !this.baseline || this._current) return false;
+    // 只有首个基线样本时还不能判断界面静止：先收一个未配对完整样本确认画面
+    // 不再变化（否则动画页第一帧后就会立刻要求配对，白付两次 UI dump）。
+    if (this._completeSamples < 2) return false;
+    // 最新样本显示画面/结构仍在变化（视频播放、动画、整屏过渡）：此刻不可能
+    // 达到静止门槛，跳过配对重采集（每次配对要额外付一次 UI dump）。
+    if (this.prefersFastStructure()) return false;
     return now - this._lastChangeObservedMonoMs >= this.config.frame.static_quiet_ms;
   }
 
@@ -632,7 +653,10 @@ export class FrameGate {
     }
     const safeTree = redactionResult.safeTree;
     const luma = redactionResult.luma;
-    const rawFp = redactionResult.rawFingerprint ?? this.redactor.rawFingerprint(raw.structure!);
+    // 结构缺失的纯图像样本（如 dump 超时）没有结构指纹：用空串占位并让
+    // 后续 complete=false 分支丢弃，避免对 null 计算指纹抛异常误杀会话。
+    const rawFp =
+      redactionResult.rawFingerprint ?? (raw.structure ? this.redactor.rawFingerprint(raw.structure) : '');
     const treeHash = redactionResult.treeHash;
     const structureTruncated = Boolean(
       raw.structure?.truncated && Object.values(raw.structure.truncated).some(Boolean),
@@ -654,7 +678,8 @@ export class FrameGate {
       !structureTruncated;
     const proofOk = isProofOk(raw, this.config);
     const geometryDigest = raw.coordinate_model.geometry_digest;
-    const structuralChanged = this.baseline ? rawFp !== this.baseline.rawFingerprint : false;
+    const structuralChanged =
+      this.baseline && raw.structure !== null ? rawFp !== this.baseline.rawFingerprint : false;
     const geometryChanged = this.baseline ? geometryDigest !== this.baseline.geometryDigest : false;
     const visualDiff =
       this.baseline && luma
@@ -675,10 +700,13 @@ export class FrameGate {
         ? buildElementDescriptors(normalized.nodes, safeTree, geometryDigest)
         : null;
     // 只有完整样本（安全图+未截断安全树）才推进元素连续性；不完整样本
-    // 清空连续性证据，后续必须重新连续稳定，避免旧 ref 越过缺失样本。
-    this.previousElementKeys = currentElementDescriptors
-      ? new Set(currentElementDescriptors.map((descriptor) => descriptor.key))
-      : null;
+    // 不携带可比较的结构证据，保留上一份完整样本的身份键供恢复判断
+    // （当前可执行快照在下方 !complete 分支立即清空，不会让旧 ref 越过缺失样本）。
+    // 旧实现把 keys 置空，动画页上配对样本偶发失败时会反复打断连续性，
+    // 导致稳定的可点击控件一直无法签发 ref。
+    if (currentElementDescriptors !== null) {
+      this.previousElementKeys = new Set(currentElementDescriptors.map((descriptor) => descriptor.key));
+    }
     let invalidated = false;
     let invalidatedSeq: number | undefined;
 
@@ -758,9 +786,12 @@ export class FrameGate {
     };
 
     if (!this.baseline) {
-      // First verified, complete observation establishes the quiet epoch. A
-      // single sample can never publish, even when quiet_ms is zero.
-      if (complete && proofOk) {
+      // 首个完整样本建立视觉/结构基线（即使配对证明尚未通过——只有配对
+      // 通过的样本才能最终发布 static，低于该门槛的样本仍只走实时预览）。
+      // 旧实现要求 proofOk 才能建立基线：视频/动画页配对持续失败时会一直
+      // 停留在“每帧都强制配对重采集”，既拖慢实时预览，也让连续完整样本
+      // 无法推进，稳定元素因而永远拿不到 ref。单个样本仍不发布 static。
+      if (complete) {
         this.baseline = {
           seq: raw.seq,
           rawFingerprint: rawFp,
@@ -770,6 +801,7 @@ export class FrameGate {
         };
         this._lastChangeObservedMonoMs = observed;
         this._stableSinceMonoMs = observed;
+        this._completeSamples = 1;
         this._latestDynamic = dynamic;
         this.syncLiveExecutable(
           {
@@ -823,6 +855,9 @@ export class FrameGate {
       this.bump();
       return { accepted: true, published: false, invalidated };
     }
+
+    // 已有基线的完整样本：累计样本数供配对发布门槛判断。
+    this._completeSamples += 1;
 
     if (changed) {
       // The changed sample is the new comparison baseline; invalidation has
@@ -1298,6 +1333,7 @@ export class FrameGate {
     // 实时元素可执行快照，避免把旧结构当成仍可操作。
     this.clearLiveExecutable();
     this.previousElementKeys = null;
+    this._completeSamples = 0;
     if (reason === 'session_idle') this.suspendForIdle();
     else if (reason === 'session_closed' || reason === 'epoch_retired') this.retireEpoch(reason);
     else if (reason === 'disposed') this.dispose();
@@ -1332,6 +1368,7 @@ export class FrameGate {
     this._latestDynamic = null;
     this._latestLive = null;
     this.baseline = null;
+    this._completeSamples = 0;
     this._phase = 'empty';
     this._lastChangeObservedMonoMs = 0;
     this._stableSinceMonoMs = 0;

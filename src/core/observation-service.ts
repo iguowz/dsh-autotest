@@ -1,6 +1,8 @@
 import { AutomationError, isAutomationError } from '../contracts/errors.js';
 import {
   MAX_LIST_LIMIT,
+  MAX_PREVIEW_ELEMENTS,
+  MAX_PREVIEW_TREE_NODES,
   MAX_TREE_NODES_OUT,
   STATE_SUMMARY_DEFAULT_CHARS,
   MAX_CAPTURE_PIXELS,
@@ -14,7 +16,12 @@ import { isAutomationError as isAutoErr } from '../contracts/errors.js';
 import { deadlineAfter, remainingMs } from './async.js';
 import { validateFramePathInput, validateLocatorRuntime } from './action-params.js';
 import { decodeImage, encodeJpeg, resizeDecodedNearest } from './image-codec.js';
-import { previewElementPriority } from './element-preview.js';
+import {
+  dedupePreviewElements,
+  inferActionableLabels,
+  previewElementPriority,
+  type DedupePreviewElement,
+} from './element-preview.js';
 import {
   compactElementRef,
   compactElementSummary,
@@ -206,28 +213,49 @@ export class ObservationService {
       });
     }
     if (req.include_image) {
-      const read = await this.core.artifacts.read(frame.imageArtifact, {
-        max_bytes: Math.max(this.config.frame.max_image_bytes * 2, 16 * 1024 * 1024),
-      });
-      const image: Record<string, unknown> = {
-        artifact: frame.imageArtifact,
-        mime: frame.imageMime,
-        width: frame.imageWidth,
-        height: frame.imageHeight,
-        bytes: read.bytes.length,
-      };
-      if (read.bytes.length <= this.config.frame.max_inline_image_bytes) {
-        // 用共享底层 ArrayBuffer 的 Buffer 视图编码 base64，避免每条
-        // auto_state/auto_preview 响应先复制一遍整张安全图。
-        image.data_base64 = Buffer.from(
-          read.bytes.buffer,
-          read.bytes.byteOffset,
-          read.bytes.byteLength,
-        ).toString('base64');
+      // 静止帧从已落盘安全图读取；结构稳定的实时可执行快照没有落盘产物，
+      // 直接复用同树哈希的实时安全图字节（只在需要内联图片时才读取内存）。
+      let bytes: Uint8Array | null = null;
+      let mime = frame.imageMime;
+      let width = frame.imageWidth;
+      let height = frame.imageHeight;
+      if (frame.imageArtifact.length > 0) {
+        const read = await this.core.artifacts.read(frame.imageArtifact, {
+          max_bytes: Math.max(this.config.frame.max_image_bytes * 2, 16 * 1024 * 1024),
+        });
+        bytes = read.bytes;
       } else {
-        image.inline_omitted_reason = 'budget';
+        const live = runtime.gate.latestLive();
+        if (live !== null && (live.treeHash === frame.treeHash || live.treeHash === undefined)) {
+          bytes = live.image.data;
+          mime = live.image.mime;
+          width = live.image.width;
+          height = live.image.height;
+        }
       }
-      output.image = image;
+      if (bytes !== null) {
+        const image: Record<string, unknown> = {
+          artifact: frame.imageArtifact,
+          mime,
+          width,
+          height,
+          bytes: bytes.length,
+        };
+        if (bytes.length <= this.config.frame.max_inline_image_bytes) {
+          // 用共享底层 ArrayBuffer 的 Buffer 视图编码 base64，避免每条
+          // auto_state/auto_preview 响应先复制一遍整张安全图。
+          image.data_base64 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+            'base64',
+          );
+        } else {
+          image.inline_omitted_reason = 'budget';
+        }
+        output.image = image;
+      } else {
+        const warnings = (output.warnings as string[] | undefined) ?? [];
+        warnings.push('image_unavailable');
+        output.warnings = warnings;
+      }
     }
     return output;
   }
@@ -358,13 +386,16 @@ export class ObservationService {
       for (;;) {
         const remaining = deadline - this.core.clock.mono_now_ms();
         if (remaining <= 0) {
-          throw runtime.gate.currentStatic()
+          throw runtime.gate.currentExecutableFrame()
             ? new AutomationError('FRAME_STALE', '静止帧在提交前失效', { retryable: true })
             : new AutomationError('STABILITY_TIMEOUT', '截止前未出现有效静止帧');
         }
-        const frame = await this.core.waitCurrentStatic(runtime, remaining, signal);
+        // 静态观察优先当前静止帧；视频/动画页面像素持续变化但元素结构稳定时，
+        // 使用同一套可执行快照（已签发的 ref 可被动作/查询使用），避免空等
+        // 静默窗口直到 STABILITY_TIMEOUT。
+        const frame = await this.core.waitExecutableFrame(runtime, remaining, signal);
         const output = await this.buildStatic(runtime, frame, req);
-        if (runtime.gate.currentStatic() === frame && runtime.state === 'active') return output;
+        if (runtime.gate.isExecutableFrameCurrent(frame) && runtime.state === 'active') return output;
         if (this.core.clock.mono_now_ms() >= deadline) {
           throw new AutomationError('FRAME_STALE', '静止帧在提交前失效', { retryable: true });
         }
@@ -406,6 +437,19 @@ export class ObservationService {
         if (runtime.gate.currentStatic() === current && runtime.state === 'active') return output;
         continue;
       }
+      // 像素仍在变化但元素结构稳定的实时可执行快照：返回带 ref 的结构化观察，
+      // 而不是只读动态摘要（动态档无法执行元素动作）。仅在实际检测到画面/结构
+      // 变化时启用，未通过配对证明的静止画面仍沿用 dynamic 回退语义。
+      if (runtime.gate.prefersFastStructure()) {
+        const executable = runtime.gate.currentExecutableFrame();
+        if (executable !== null) {
+          const output = await this.buildStatic(runtime, executable, { ...req, mode: 'auto' });
+          if (runtime.gate.isExecutableFrameCurrent(executable) && runtime.state === 'active') {
+            return output;
+          }
+          continue;
+        }
+      }
       const dynamic = runtime.gate.latestDynamic();
       if (dynamic) return this.dynamicOutput(runtime, dynamic, { ...req, mode: 'auto' });
       if (this.core.clock.mono_now_ms() >= deadline.mono_deadline_ms) {
@@ -430,26 +474,88 @@ export class ObservationService {
     const holder = this.core.acquireTransientHolder(runtime, principal_id, NEED.STATIC);
     const started = this.core.clock.mono_now_ms();
     try {
-      const frame = await this.core.waitCurrentStatic(runtime, timeout, signal, quiet);
-      const nowMono = this.core.clock.mono_now_ms();
-      const elapsed = Math.max(0, nowMono - started);
-      const age = Math.max(0, nowMono - frame.publishedAtMonoMs);
-      return {
-        target_id: runtime.target.target_id,
-        session_id: runtime.sessionId,
-        epoch: runtime.epoch,
-        stable: true,
-        seq: frame.seq,
-        capture_seq: frame.captureSeq,
-        tree_hash: frame.treeHash,
-        published_at_ms: this.core.clock.wall_now_ms() - age,
-        frame_age_ms: age,
-        quiet_ms: quiet,
-        elapsed_ms: elapsed,
-      };
+      const deadline = started + timeout;
+      for (;;) {
+        if (signal.aborted) {
+          throw new AutomationError('CANCELLED', '等待界面稳定已取消', { retryable: false });
+        }
+        if (runtime.state !== 'active') {
+          throw new AutomationError(
+            'SESSION_NOT_FOUND',
+            runtime.state === 'idle' ? '会话已进入 Idle' : '会话已关闭',
+            {
+              details: { reason: runtime.state === 'idle' ? 'session_idle' : 'session_closed' },
+            },
+          );
+        }
+        const nowMono = this.core.clock.mono_now_ms();
+        const frame = runtime.gate.currentStatic();
+        if (frame !== null) {
+          const remainingQuiet = frame.stableSinceMonoMs + quiet - nowMono;
+          if (remainingQuiet <= 0) return this.stableResult(runtime, frame, quiet, started, false);
+          if (nowMono >= deadline) {
+            throw new AutomationError('STABILITY_TIMEOUT', '在截止前未满足静止等待条件');
+          }
+          await runtime.gate.waitForChange(
+            runtime.gate.version(),
+            { mono_deadline_ms: Math.min(deadline, nowMono + remainingQuiet) },
+            signal,
+          );
+          continue;
+        }
+        // 无静止帧但元素结构稳定（视频/动画：像素持续变化、控件树不变）：
+        // 等待请求的静默时长后按可执行快照收敛，避免必然的 STABILITY_TIMEOUT。
+        const executable = runtime.gate.currentExecutableFrame();
+        if (executable !== null && nowMono - started >= quiet) {
+          return this.stableResult(runtime, executable, quiet, started, true);
+        }
+        if (nowMono >= deadline) {
+          if (runtime.gate.lastStatic() !== null) {
+            throw new AutomationError('FRAME_STALE', '静止帧在提交前失效', {
+              retryable: true,
+              details: { reason: 'invalidated_before_commit' },
+            });
+          }
+          throw new AutomationError('STABILITY_TIMEOUT', '在截止前未出现有效静止帧');
+        }
+        const wake = executable !== null ? Math.min(deadline, started + quiet) : deadline;
+        await runtime.gate.waitForChange(
+          runtime.gate.version(),
+          { mono_deadline_ms: Math.max(nowMono + 1, wake) },
+          signal,
+        );
+      }
     } finally {
       this.core.releaseHolder(runtime, holder);
     }
+  }
+
+  /** 组装 waitStable 的统一结果；structureStable=true 表示来自结构稳定的实时快照。 */
+  private stableResult(
+    runtime: TargetRuntime,
+    frame: StaticFrameRecord,
+    quiet: number,
+    started: number,
+    structureStable: boolean,
+  ): Record<string, unknown> {
+    const nowMono = this.core.clock.mono_now_ms();
+    const elapsed = Math.max(0, nowMono - started);
+    const age = Math.max(0, nowMono - frame.publishedAtMonoMs);
+    const result: Record<string, unknown> = {
+      target_id: runtime.target.target_id,
+      session_id: runtime.sessionId,
+      epoch: runtime.epoch,
+      stable: true,
+      seq: frame.seq,
+      capture_seq: frame.captureSeq,
+      tree_hash: frame.treeHash,
+      published_at_ms: this.core.clock.wall_now_ms() - age,
+      frame_age_ms: age,
+      quiet_ms: quiet,
+      elapsed_ms: elapsed,
+    };
+    if (structureStable) result.structure_stable = true;
+    return result;
   }
 
   async query(
@@ -865,6 +971,11 @@ export class ObservationService {
       max_elements?: number;
       timeout_ms?: number;
       /**
+       * 详情页全量预览内部标记：允许 max_elements 超过 MCP 工具的 100 项上限，
+       * 供 Explorer 拉取完整界面元素列表；外部工具调用不传，仍按 100 校验。
+       */
+      full_element_list?: boolean;
+      /**
        * When false, return the currently valid static frame or the last cached
        * static frame immediately instead of blocking for a stability window.
        * Explorer's high-frequency refresh uses this so one unstable target
@@ -880,7 +991,8 @@ export class ObservationService {
     if (!Number.isInteger(timeout) || timeout < 100 || timeout > 60_000)
       argInvalid('timeout_ms 越界', '/timeout_ms');
     const maxElements = req.max_elements ?? 20;
-    if (!Number.isInteger(maxElements) || maxElements < 1 || maxElements > MAX_LIST_LIMIT)
+    const maxElementsLimit = req.full_element_list === true ? MAX_PREVIEW_ELEMENTS : MAX_LIST_LIMIT;
+    if (!Number.isInteger(maxElements) || maxElements < 1 || maxElements > maxElementsLimit)
       argInvalid('max_elements 越界', '/max_elements');
     const explicitPath = validateFramePathInput(req.frame_path);
     const target = await this.core.resolveTarget(
@@ -912,21 +1024,50 @@ export class ObservationService {
       let stale = false;
       let staleReason: string | undefined;
       if (waitForStatic) {
-        try {
-          const remaining = Math.max(1, deadline - this.core.clock.mono_now_ms());
-          frame = await this.core.waitCurrentStatic(runtime, remaining, signal, 0);
-        } catch (error) {
-          if (!(
-            isAutomationError(error) &&
-            (error.safe.code === 'STABILITY_TIMEOUT' || error.safe.code === 'FRAME_STALE')
-          )) {
-            throw error;
+        // 静态页面优先等静止帧（保持 static 档语义与既有测试预期）；只有
+        // 像素确实在运动（prefersFastStructure）且元素结构已稳定时才提前
+        // 用可执行实时快照返回，避免视频/动画页必然空等到 STABILITY_TIMEOUT。
+        for (;;) {
+          if (signal.aborted) {
+            throw new AutomationError('CANCELLED', '预览等待已取消', { retryable: false });
           }
-          const last = runtime.gate.lastStatic();
-          if (!last) throw error;
-          frame = last.frame;
-          stale = true;
-          staleReason = last.stale_reason;
+          if (runtime.state !== 'active') {
+            throw new AutomationError(
+              'SESSION_NOT_FOUND',
+              runtime.state === 'idle' ? '会话已进入 Idle' : '会话已关闭',
+              {
+                details: { reason: runtime.state === 'idle' ? 'session_idle' : 'session_closed' },
+              },
+            );
+          }
+          const currentStatic = runtime.gate.currentStatic();
+          if (currentStatic !== null) {
+            frame = currentStatic;
+            break;
+          }
+          const executable = runtime.gate.currentExecutableFrame();
+          if (executable !== null && runtime.gate.prefersFastStructure()) {
+            frame = executable;
+            break;
+          }
+          const nowForWait = this.core.clock.mono_now_ms();
+          if (nowForWait >= deadline) {
+            const last = runtime.gate.lastStatic();
+            if (last !== null) {
+              frame = last.frame;
+              stale = true;
+              staleReason = last.stale_reason;
+              break;
+            }
+            if (executable !== null) {
+              frame = executable;
+              break;
+            }
+            throw new AutomationError('STABILITY_TIMEOUT', '在截止前未出现有效静止帧', {
+              retryable: true,
+            });
+          }
+          await runtime.gate.waitForChange(runtime.gate.version(), { mono_deadline_ms: deadline }, signal);
         }
       } else {
         // Fast path for Explorer refresh: never wait for a quiet window.
@@ -947,23 +1088,28 @@ export class ObservationService {
         }
       }
       const nowMono = this.core.clock.mono_now_ms();
-      if (!stale && runtime.gate.currentStatic() !== frame) {
+      if (!stale && !runtime.gate.isExecutableFrameCurrent(frame)) {
         const last = runtime.gate.lastStatic();
         if (last) {
           frame = last.frame;
           stale = true;
           staleReason = last.stale_reason;
-        } else if (waitForStatic) {
-          frame = await this.core.waitCurrentStatic(runtime, Math.max(1, deadline - nowMono), signal, 0);
         } else {
-          throw new AutomationError('STABILITY_TIMEOUT', '预览尚无可用静止帧', {
-            retryable: true,
-            details: { reason: 'no_static_frame' },
-          });
+          const fallbackExecutable = runtime.gate.currentExecutableFrame();
+          if (fallbackExecutable !== null && !waitForStatic) {
+            frame = fallbackExecutable;
+          } else if (waitForStatic) {
+            frame = await this.core.waitExecutableFrame(runtime, Math.max(1, deadline - nowMono), signal);
+          } else {
+            throw new AutomationError('STABILITY_TIMEOUT', '预览尚无可用静止帧', {
+              retryable: true,
+              details: { reason: 'no_static_frame' },
+            });
+          }
         }
       }
       const staleFrame: StaticFrameRecord = frame;
-      const live = !stale && runtime.gate.currentStatic() === staleFrame;
+      const live = !stale && runtime.gate.isExecutableFrameCurrent(staleFrame);
       // 未显式指定 frame_path 时沿用附件当前上下文（switch_context 切换的
       // iframe），与 query/findElements/assert 保持一致，而不是固定 main。
       const attachedFramePath = runtime.attachments.get(principal_id)?.frame_path ?? ['main'];
@@ -982,9 +1128,24 @@ export class ObservationService {
       let safeImageRead: { bytes: Uint8Array } | null = null;
       const readSafeImage = async (): Promise<Uint8Array> => {
         if (safeImageRead === null) {
-          safeImageRead = await this.core.artifacts.read(staleFrame.imageArtifact, {
-            max_bytes: Math.max(this.config.frame.max_image_bytes * 2, 16 * 1024 * 1024),
-          });
+          if (staleFrame.imageArtifact.length > 0) {
+            safeImageRead = await this.core.artifacts.read(staleFrame.imageArtifact, {
+              max_bytes: Math.max(this.config.frame.max_image_bytes * 2, 16 * 1024 * 1024),
+            });
+          } else {
+            // 结构稳定的实时可执行快照没有落盘静止图：复用同树哈希的实时安全图字节。
+            const liveFrame = runtime.gate.latestLive();
+            if (
+              liveFrame === null ||
+              (liveFrame.treeHash !== undefined && liveFrame.treeHash !== staleFrame.treeHash)
+            ) {
+              throw new AutomationError('FRAME_STALE', '实时预览安全图已更新', {
+                retryable: true,
+                details: { reason: 'live_image_unavailable' },
+              });
+            }
+            safeImageRead = { bytes: liveFrame.image.data };
+          }
         }
         return safeImageRead.bytes;
       };
@@ -1034,19 +1195,43 @@ export class ObservationService {
       } else {
         // full 模式只把已落盘安全帧的 URI/尺寸/字节数交给预览视图；字节数
         // 随帧记录保留，避免每次 Explorer 详情刷新都整帧读盘和校验分配内存。
-        // 仍做一次轻量 lstat 存在性检查（不读内容）；产物已过期/被删时走
-        // readSafeImage 的既有错误路径，避免返回悬空 URI。
-        if (this.core.artifacts.exists !== undefined) {
-          const present = await this.core.artifacts.exists(staleFrame.imageArtifact);
-          if (!present) await readSafeImage();
+        if (staleFrame.imageArtifact.length > 0) {
+          // 仍做一次轻量 lstat 存在性检查（不读内容）；产物已过期/被删时走
+          // readSafeImage 的既有错误路径，避免返回悬空 URI。
+          if (this.core.artifacts.exists !== undefined) {
+            const present = await this.core.artifacts.exists(staleFrame.imageArtifact);
+            if (!present) await readSafeImage();
+          }
+          imageInfo = {
+            uri: staleFrame.imageArtifact,
+            media_type: staleFrame.imageMime,
+            width: staleFrame.imageWidth,
+            height: staleFrame.imageHeight,
+            bytes: staleFrame.imageBytes,
+          };
+        } else {
+          // 实时可执行快照：按需落一份预览产物供 URI 访问（不每帧写盘）。
+          const bytes = await readSafeImage();
+          const liveFrame = runtime.gate.latestLive();
+          const mime = liveFrame?.image.mime ?? staleFrame.imageMime;
+          const stored = await this.core.artifacts.putSafe({
+            scope: 'preview',
+            media_type: mime,
+            bytes,
+            name: mime === 'image/png' ? 'live-full.png' : 'live-full.jpg',
+            target_key: runtime.target.target_id,
+            epoch: runtime.epoch,
+            seq: staleFrame.seq,
+            meta: { tree_hash: staleFrame.treeHash },
+          });
+          imageInfo = {
+            uri: stored.uri,
+            media_type: mime,
+            width: staleFrame.imageWidth,
+            height: staleFrame.imageHeight,
+            bytes: bytes.length,
+          };
         }
-        imageInfo = {
-          uri: staleFrame.imageArtifact,
-          media_type: staleFrame.imageMime,
-          width: staleFrame.imageWidth,
-          height: staleFrame.imageHeight,
-          bytes: staleFrame.imageBytes,
-        };
       }
       const age = Math.max(0, nowMono - staleFrame.publishedAtMonoMs);
       const summary = this.core.summaryBuilder.treeSummary(staleFrame.safeTree);
@@ -1055,6 +1240,11 @@ export class ObservationService {
       // raw tree (real Android lists put the search box after all note rows).
       // Surface actionable/labeled nodes first, then fill remaining slots in
       // document order; within each tier keep the original tree order.
+      // 可点击容器没有自身标签时，从子节点文字合成展示标签；在排序前计算，
+      // 让带文案的可点击容器也进入最优先展示层级。
+      // 直接复用安全树节点（text_masked 由 inferActionableLabels 读取），
+      // 避免每次预览投影都为 2000 个节点重建一份中间数组。
+      const inferredLabels = inferActionableLabels(staleFrame.safeTree.nodes);
       const priorityOf = (index: number): number => {
         const node = staleFrame.nodes[index]!;
         const safe = staleFrame.safeTree.nodes[index]!;
@@ -1062,7 +1252,8 @@ export class ObservationService {
           (safe.name !== undefined && safe.name.length > 0 && safe.name !== '—') ||
           (safe.text_masked !== undefined &&
             safe.text_masked.length > 0 &&
-            safe.text_masked !== '[REDACTED]');
+            safe.text_masked !== '[REDACTED]') ||
+          inferredLabels.has(index);
         return previewElementPriority({
           visible: node.visible,
           hasArea: node.bounds.w > 0 && node.bounds.h > 0,
@@ -1074,12 +1265,46 @@ export class ObservationService {
       };
       // 预览元素排序与状态摘要同理：为每个候选只计算一次展示优先级，
       // 避免同一节点的安全树读取和标签归一化在比较器中重复执行。
-      const selectedIndices = indices
+      // 先按可见/可交互/带标签排序，再移除位置大小完全相同的重复元素
+      //（保留有标签或更具体的代表），最后截取展示上限；截断计数按去重后计算。
+      const candidates: Array<DedupePreviewElement & { index: number }> = indices
         .map((index) => ({ index, priority: priorityOf(index) }))
         .sort((left, right) => left.priority - right.priority || left.index - right.index)
-        .slice(0, maxElements)
-        .map((entry) => entry.index);
-      const elements = selectedIndices.map((index) => {
+        .map((entry) => {
+          const index = entry.index;
+          const node = staleFrame.nodes[index]!;
+          const safe = staleFrame.safeTree.nodes[index]!;
+          const descriptor: DedupePreviewElement & { index: number } = {
+            index,
+            bounds: node.bounds,
+            role: node.role,
+            clickable: node.clickable,
+            inputable: node.inputable,
+            sensitive: safe.sensitive,
+          };
+          if (safe.name !== undefined) descriptor.name = safe.name;
+          if (safe.text_masked !== undefined) descriptor.text = safe.text_masked;
+          const inferred = inferredLabels.get(index);
+          if (safe.name === undefined && safe.text_masked === undefined && inferred !== undefined) {
+            descriptor.name = inferred;
+          }
+          if (safe.xpath !== undefined) descriptor.xpath = safe.xpath;
+          if (safe.css_path !== undefined) descriptor.css_path = safe.css_path;
+          if (safe.depth !== undefined) descriptor.depth = safe.depth;
+          if (safe.resource_id !== undefined) descriptor.resource_id = safe.resource_id;
+          if (safe.accessibility_id !== undefined) descriptor.accessibility_id = safe.accessibility_id;
+          if (safe.test_id !== undefined) descriptor.test_id = safe.test_id;
+          if (live) {
+            // 只有当前有效静止帧才有 frame-scoped ref；失效时不能带 ref。
+            const ref = staleFrame.refByNodeId.get(node.node_id);
+            if (ref !== undefined) descriptor.ref = ref;
+          }
+          return descriptor;
+        });
+      const deduped = dedupePreviewElements(candidates);
+      const selected = deduped.slice(0, maxElements);
+      const elements = selected.map((descriptor) => {
+        const index = descriptor.index;
         const node = staleFrame.nodes[index]!;
         const safe = staleFrame.safeTree.nodes[index]!;
         const item: Record<string, unknown> = {
@@ -1101,6 +1326,10 @@ export class ObservationService {
         }
         if (safe.name !== undefined) item.name = safe.name;
         if (safe.text_masked !== undefined) item.text = safe.text_masked;
+        if (safe.name === undefined && safe.text_masked === undefined) {
+          const inferred = inferredLabels.get(index);
+          if (inferred !== undefined) item.name = inferred;
+        }
         Object.assign(item, safeElementMetadata(safe));
         return item;
       });
@@ -1121,14 +1350,14 @@ export class ObservationService {
         capture_height: staleFrame.imageHeight,
         tree_summary: summary.text,
         elements,
-        elements_total: indices.length,
-        elements_truncated: indices.length > elements.length,
+        elements_total: deduped.length,
+        elements_truncated: deduped.length > elements.length,
         health: this.frameHealth(runtime, age),
       };
       if (!live && staleReason !== undefined) output.stale_reason = staleReason;
       if (req.include_tree) {
         const total = indices.length;
-        const includeIndices = indices.slice(0, 500);
+        const includeIndices = indices.slice(0, MAX_PREVIEW_TREE_NODES);
         output.tree = {
           nodes: includeIndices.map((index) => staleFrame.safeTree.nodes[index]!),
           total_nodes: total,

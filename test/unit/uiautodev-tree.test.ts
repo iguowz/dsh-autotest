@@ -158,5 +158,11 @@ describe('uiautodev HarmonyOS tree normalization', () => {
     expect(roleForUiClass('Search')).toBe('searchbox');
     expect(roleForUiClass('Toggle')).toBe('switch');
     expect(roleForUiClass('Progress')).toBe('progressbar');
+    // 应用自定义控件按基类后缀归一化，避免把类名当成 role 展示。
+    expect(roleForUiClass('com.phoenix.read.widget.ShortSeriesScaleTextView')).toBe('text');
+    expect(roleForUiClass('com.example.HwButton')).toBe('button');
+    expect(roleForUiClass('com.example.CustomImageView')).toBe('image');
+    expect(roleForUiClass('com.example.EditText')).toBe('textbox');
+    expect(roleForUiClass('com.example.a')).toBe('generic');
   });
 });

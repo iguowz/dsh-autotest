@@ -1,4 +1,4 @@
-export const PLUGIN_VERSION = '0.1.8';
+export const PLUGIN_VERSION = '0.1.9';
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_OPERATION_TIMEOUT_MS = 10_000;
 export const DISCOVERY_CACHE_TTL_MS = 5_000;
@@ -22,6 +22,10 @@ export const SUMMARY_HARD_CHARS = 16_000;
 /** Default static/auto state summary budget (~<=1000 tokens for CJK-heavy trees). */
 export const STATE_SUMMARY_DEFAULT_CHARS = 1_000;
 export const MAX_LIST_LIMIT = 100;
+// 设备详情页/预览需要展示完整界面，不再受 MCP 列表工具 100 项的紧凑上限约束；
+// 仍设上限避免超大页面把订阅响应无限放大。
+export const MAX_PREVIEW_ELEMENTS = 2_000;
+export const MAX_PREVIEW_TREE_NODES = 2_000;
 export const HARD_LIST_LIMIT = 100;
 export const DEFAULT_LIST_LIMIT = 20;
 export const MAX_ARTIFACT_LIST = 200;

@@ -346,4 +346,68 @@ describe('ActionService edge policies, adapter failures and concurrency', () => 
       await h.close();
     }
   });
+
+  it('settles post-action wait on stable structure while pixels keep animating', async () => {
+    const h = await createTestHarness({ adapter: { capabilities: [...ALL_CAPS] } });
+    try {
+      const originalCapture = h.adapter.capture.bind(h.adapter);
+      let tick = 0;
+      // 模拟视频播放：像素持续变化，控件树结构不变。
+      h.adapter.capture = async (req, ctx) => {
+        tick += 1;
+        h.adapter.emitChange({
+          color: [(tick * 53) % 256, (tick * 97) % 256, (tick * 31) % 256],
+        });
+        return originalCapture(req, ctx);
+      };
+      const targetId = 'android-fake-1';
+      const signal = new AbortController().signal;
+      await h.engine.sessions.attach('p1', { target_id: targetId }, signal);
+      const runtime = h.engine.core.runtimes.get(targetId)!;
+      await waitUntil(() => runtime.gate.currentExecutableFrame() !== null, h.clock, 100, 80);
+      expect(runtime.gate.currentStatic()).toBeNull();
+      const lease = await h.engine.leases.lease(
+        'p1',
+        { action: 'acquire', target_id: targetId, ttl_ms: 600000 },
+        signal,
+      );
+      const promise = h.engine.interaction.act(
+        'p1',
+        {
+          target_id: targetId,
+          lease_id: String(lease.lease_id),
+          cmd_id: 'anim-wait-1',
+          action: 'click',
+          by: { type: 'id', value: 'btn_login' },
+          wait: { stable: true, quiet_ms: 50, timeout_ms: 1000 },
+        } as never,
+        signal,
+      );
+      let done = false;
+      let value: Record<string, unknown> | undefined;
+      let failure: unknown;
+      void promise.then(
+        (result) => {
+          value = result;
+          done = true;
+        },
+        (error) => {
+          failure = error;
+          done = true;
+        },
+      );
+      for (let i = 0; i < 200 && !done; i += 1) {
+        await settle(8);
+        await new Promise<void>((resolve) => setTimeout(resolve, 2));
+        if (!done) h.clock.advance(100);
+      }
+      expect(failure).toBeUndefined();
+      expect(done).toBe(true);
+      expect(value!.status).toBe('applied');
+      expect(value!.post_wait).toMatchObject({ stable: true, timed_out: false });
+      expect(value!.warnings).toBeUndefined();
+    } finally {
+      await h.close();
+    }
+  });
 });

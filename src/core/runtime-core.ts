@@ -49,6 +49,7 @@ import { AssertionEngine } from './assertion-engine.js';
 import { MetricsRing } from './metrics-ring.js';
 import { originOf, sha256 } from './canonical.js';
 import { applyEndpointSettings, type EndpointSettings } from './endpoint-settings.js';
+import { applyHumanizeSettings, type HumanizeSettings } from './humanize-settings.js';
 
 export const NEED = {
   LIVE: 1 << 0,
@@ -69,6 +70,9 @@ const PUBLISH_MASK = NEED.LIVE | NEED.STATIC | NEED.PREVIEW;
  */
 export function isFatalCaptureFailure(safe: SafeError): boolean {
   if (safe.code === 'WEBVIEW_CDP_UNAVAILABLE') return true;
+  // 设备授权被撤销（例如 USB 调试关闭）后会话无法恢复；与设备离线同样按
+  // 致命采集失败处理，避免每秒重试并向健康/指标持续累积错误。
+  if (safe.code === 'PERMISSION_DENIED') return true;
   if (safe.code !== 'ADAPTER_UNAVAILABLE') return false;
   if (safe.retryable !== true) return true;
   const reason = typeof safe.details?.reason === 'string' ? safe.details.reason : '';
@@ -82,7 +86,8 @@ export function isFatalCaptureFailure(safe: SafeError): boolean {
     reason === 'screenshot_failed' ||
     reason === 'device_offline' ||
     reason === 'device_not_found' ||
-    reason === 'device_unavailable'
+    reason === 'device_unavailable' ||
+    reason === 'device_unauthorized'
   );
 }
 
@@ -312,6 +317,9 @@ export class RuntimeCore {
   dependencyGuard?: (kind?: TargetKind | 'browser', transport?: Transport) => Promise<void>;
   applyEndpointSettings(settings: EndpointSettings): void {
     applyEndpointSettings(this.config, this.adapters, settings);
+  }
+  applyHumanizeSettings(settings: HumanizeSettings): void {
+    applyHumanizeSettings(this.adapters, settings);
   }
   readonly config: ResolvedConfig;
   readonly clock: Clock;
@@ -595,13 +603,24 @@ export class RuntimeCore {
     this.targetAdapterIds.clear();
     for (const [id, target] of discovered) this.targets.set(id, target);
     for (const [id, adapterId] of targetAdapters) this.targetAdapterIds.set(id, adapterId);
-    // Preserve descriptors of live/idle sessions that a refreshed listing may have
-    // transiently omitted (for example while a browser page is navigating).
+    // 仅当对应适配器本轮发现失败时才保留旧描述符（例如浏览器页面跳转中的
+    // 瞬态缺失）；适配器已成功枚举却不再报告该目标，说明设备/页面真的断开了，
+    // 不能把已拔出的设备继续留在列表里伪装成“故障”设备。
+    const adapterListed = new Map(adapterInfos.map((info) => [info.adapter_id, info.available]));
     for (const runtime of this.runtimes.values()) {
-      if (runtime.state !== 'closed' && !discovered.has(runtime.target.target_id)) {
+      if (runtime.state === 'closed') continue;
+      if (discovered.has(runtime.target.target_id)) continue;
+      if (adapterListed.get(runtime.adapterId) !== true) {
+        // 适配器本轮发现失败（瞬态故障）：保留旧描述符与运行时，等待下一轮探测。
         this.targets.set(runtime.target.target_id, runtime.target);
         this.targetAdapterIds.set(runtime.target.target_id, runtime.adapterId);
+        continue;
       }
+      // 适配器成功枚举却不再报告该目标：设备拔出/页面关闭已确认。立即关闭
+      // 运行时（state 同步置 closed，停止采集循环、撤销租约、释放附件与预览
+      // 持有者），再异步收尾适配器会话，避免列表请求等待设备超时；否则已
+      // 消失目标会以 active 状态每秒重试失败采集并持续污染健康与指标。
+      void this.closeRuntime(runtime, 'gone').catch(() => undefined);
     }
     this.lastDiscoveryMonoMs = this.clock.mono_now_ms();
     return {
@@ -1422,7 +1441,15 @@ export class RuntimeCore {
   private shouldPairForPreview(runtime: TargetRuntime): boolean {
     const gate = runtime.gate;
     const now = this.clock.mono_now_ms();
-    if (!gate.hasBaseline()) return true;
+    // 尚无基线时按配对间隔周期性尝试而非每帧都要求配对：动画页上配对证明
+    // 往往持续失败（hash/span 变化），若每帧都强制配对，预览会卡在昂贵且
+    // 常不完整的重采集上，既看不到流畅帧，也攒不出连续完整样本来签发 ref。
+    // 首个样本仍立即配对；之后快速样本建立视觉基线并推进元素稳定性。
+    if (!gate.hasBaseline()) {
+      // 首个完整样本（即使未配对）即可建立视觉/结构基线，无需先付一次配对
+      // 重采集；基线建立后只在静默窗口满足、需要发布 static 时才配对。
+      return false;
+    }
     if (gate.needsPairToPublish(now)) return true;
     if (!gate.currentStatic()) return false;
     return now - runtime.lastPairCaptureMonoMs >= this.config.frame.preview_pair_interval_ms;
@@ -1475,11 +1502,14 @@ export class RuntimeCore {
     const wantsPreview = (runtime.need & NEED.PREVIEW) !== 0;
     // 智能等待/动作后补证只消费当前安全样本，不发布 static；跳过配对复核
     // 可省掉慢速 ADB 设备上第二次约 1.9 秒的 UI dump。
+    // 配对证明只用于发布 static 前的复核；实时可执行快照由连续完整样本的
+    // 元素稳定性决定。非预览路径也仅在静默窗口满足时才配对，避免动画页
+    // 每帧都做两次 UI dump（真机一次 2~3s，会把等待拖到 STABILITY_TIMEOUT）。
     const pair = fastCapture
       ? false
       : wantsPreview
         ? this.shouldPairForPreview(runtime)
-        : (runtime.need & PUBLISH_MASK) !== 0;
+        : runtime.gate.needsPairToPublish(this.clock.mono_now_ms());
     if (pair) runtime.lastPairCaptureMonoMs = captureStartedMono;
     const req = {
       session_id: runtime.sessionId,
@@ -1488,6 +1518,7 @@ export class RuntimeCore {
       need: { image: true, structure: true, pair },
       quiet_ms: this.config.frame.static_quiet_ms,
       started_at_mono_ms: this.clock.mono_now_ms(),
+      fast_live: fastCapture,
     };
     const { ctx, dispose } = this.opCtx(
       'system',
@@ -1550,9 +1581,17 @@ export class RuntimeCore {
         return;
       }
       if (runtime.captureGeneration !== generation || runtime.state !== 'active' || this.stopping) return;
-      const safe = isAutomationError(error)
+      // 未预期的内部异常（例如解析/脱敏管线的 TypeError）不是设备连接故障：
+      // 按可重试采集错误记录，绝不让一次内部异常把整个会话关闭、令预览变成
+      // SESSION_NOT_FOUND；只有适配器明确给出的致命安全错误才关闭会话。
+      const explicitError = isAutomationError(error);
+      const safe = explicitError
         ? error.safe
-        : toAutomationError(error, 'ADAPTER_UNAVAILABLE').safe;
+        : new AutomationError('ADAPTER_UNAVAILABLE', '采集样本处理异常', {
+            retryable: true,
+            details: { reason: 'capture_internal_error' },
+            cause_code: error instanceof Error ? error.name : typeof error,
+          }).safe;
       const mono = this.clock.mono_now_ms();
       runtime.consecutiveErrors += 1;
       runtime.lastError = { code: safe.code, at_ms: this.clock.wall_now_ms() };
@@ -1562,7 +1601,7 @@ export class RuntimeCore {
         kind: 'dropped',
         reason: safe.code === 'CANCELLED' ? 'cancelled' : 'adapter_error',
       });
-      if (isFatalCaptureFailure(safe)) {
+      if (explicitError && isFatalCaptureFailure(safe)) {
         // 明确连接丢失/目标关闭才关闭会话；可重试超时保留会话由调度器继续
         // 重试，避免重页面一次慢响应就令 lease/附件意外失效。
         queueMicrotask(() => {

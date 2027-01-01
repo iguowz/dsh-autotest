@@ -102,8 +102,17 @@ export function serveMcpStdio(options: McpStdioOptions): McpStdioServer {
     resolveDone = resolve;
   });
 
+  // 输出流是外部管道（父进程退出/EPIPE 时 write 会同步抛错）。写失败不能
+  // 让异常冒泡到 readline 事件：记录一次故障后关闭服务器、中止在途调用并
+  // 让 done 正常收敛，父进程侧得到干净的 EOF 而不是插件崩溃栈。
+  let server: McpStdioServer | null = null;
   const write = (message: unknown): void => {
-    options.output.write(JSON.stringify(message) + '\n');
+    if (closed) return;
+    try {
+      options.output.write(JSON.stringify(message) + '\n');
+    } catch {
+      server?.close();
+    }
   };
   const sendResult = (id: JsonRpcId['id'], result: unknown): void => {
     write({ jsonrpc: '2.0', id, result });
@@ -273,10 +282,10 @@ export function serveMcpStdio(options: McpStdioOptions): McpStdioServer {
     // Input stream errors close the server like EOF; no stack or payload is echoed.
     rl.close();
   });
-  const onExternalAbort = (): void => server.close(options.signal);
+  const onExternalAbort = (): void => created.close(options.signal);
   options.signal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  const server: McpStdioServer = {
+  const created: McpStdioServer = {
     done,
     close: (signal?: AbortSignal) => {
       if (closed) return;
@@ -289,8 +298,9 @@ export function serveMcpStdio(options: McpStdioOptions): McpStdioServer {
       void Promise.allSettled([...inflight]).then(() => resolveDone());
     },
   };
-  rl.on('close', () => server.close());
-  return server;
+  server = created;
+  rl.on('close', () => created.close());
+  return created;
 }
 
 export { SUPPORTED_PROTOCOL_VERSIONS };

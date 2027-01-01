@@ -825,6 +825,10 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.equal(await quickWhitelist.count(), 0);
       await waitUntil(() => h.engine.core.leaseManager.activeCount('android-fake-1') > 0, 10_000);
       // DSH 面板的真正滚动容器：根元素独立滚动，不能被宿主裁剪后无法上下滑动。
+      // 新布局在 1000px 高视口下已自适应完整显示；缩小视口高度制造溢出，
+      // 验证根元素自身仍可滚动而不是被宿主裁剪。
+      await page.setViewportSize({ width: 1440, height: 680 });
+      await page.waitForTimeout(250);
       const scrollMetrics = await page.evaluate(() => {
         const root = document.querySelector('.autotest-root') as HTMLElement | null;
         if (!root) return null;
@@ -845,6 +849,8 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         .evaluate((element) => (element as HTMLElement).scrollTop);
       assert.ok(scrolledTop > 0, `root did not scroll: ${scrolledTop}`);
       await page.locator('.autotest-root').evaluate((element) => element.scrollTo(0, 0));
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.waitForTimeout(250);
 
       // 主动释放：立即撤销租约且不自动重申请，状态恢复空闲；手动可再次申请。
       await page.getByRole('button', { name: '释放租约', exact: true }).click();
@@ -1041,6 +1047,25 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       await page.waitForFunction(() => document.querySelectorAll('.autotest-element').length > 0);
       await page.locator('.autotest-element').filter({ hasText: '用户名' }).click();
       await page.waitForSelector('[data-testid="autotest-element-copy"]');
+      // 选中界面元素后预览区必须渲染对应位置的高亮方框（不依赖 ref 是否稳定）。
+      const selectedHighlight = await page.evaluate(() => {
+        const image = document.querySelector('img.autotest-stageImg')?.getBoundingClientRect();
+        const box = document
+          .querySelector('[data-testid="autotest-selected-element-highlight"]')
+          ?.getBoundingClientRect();
+        if (!image || !box) return null;
+        return {
+          x: (box.left - image.left) / image.width,
+          y: (box.top - image.top) / image.height,
+          w: box.width / image.width,
+          h: box.height / image.height,
+        };
+      });
+      assert.ok(selectedHighlight !== null, 'selected element must highlight the preview');
+      assert.ok(Math.abs(selectedHighlight!.x - 8 / 64) < 0.04, JSON.stringify(selectedHighlight));
+      assert.ok(Math.abs(selectedHighlight!.y - 32 / 96) < 0.04, JSON.stringify(selectedHighlight));
+      assert.ok(Math.abs(selectedHighlight!.w - 40 / 64) < 0.04, JSON.stringify(selectedHighlight));
+      assert.ok(Math.abs(selectedHighlight!.h - 16 / 96) < 0.04, JSON.stringify(selectedHighlight));
       const elementCopy = page.locator('[data-testid="autotest-element-copy"]');
       // 可复制定位信息位于界面检查模块顶部（元素列表之前）。
       assert.equal(
@@ -1471,13 +1496,15 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         assert.ok(Math.abs(movedPoint.x - 32) <= 1, JSON.stringify(movedPoint));
         assert.ok(Math.abs(movedPoint.y - 24) <= 1, JSON.stringify(movedPoint));
 
-        // 仅提示文本每帧变化：该元素变为只读且不再视为稳定，登录按钮继续可执行。
+        // 仅提示文本每帧变化：该元素不再视为稳定（read-only 属性标记），登录按钮继续可执行。
         volatileText = true;
         await page.waitForFunction(
-          () =>
-            [...document.querySelectorAll('.autotest-element')].some(
-              (node) => node.textContent?.includes('动态提示') && node.textContent?.includes('只读'),
-            ),
+          () => {
+            const node = [...document.querySelectorAll('.autotest-element')].find((item) =>
+              item.textContent?.includes('动态提示'),
+            );
+            return node !== undefined && node.getAttribute('data-readonly') === 'true';
+          },
           null,
           { timeout: 10_000 },
         );
@@ -1530,13 +1557,13 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         await page.waitForFunction(
           () =>
             document.querySelectorAll('.autotest-element').length > 0 &&
-            document.querySelectorAll('.autotest-box').length === 0 &&
-            document.querySelector('[data-testid="autotest-live-structure-readonly"]') !== null,
+            document.querySelectorAll('.autotest-box:not(.autotest-selectedBox)').length === 0 &&
+            document.querySelector('.autotest-element[data-readonly="true"]') !== null,
           null,
           { timeout: 10_000 },
         );
         await page.waitForSelector('[data-testid="autotest-element-actions-disabled-hint"]');
-        assert.ok((await page.locator('.autotest-element').first().innerText()).includes('只读'));
+        assert.equal(await page.locator('.autotest-element').first().getAttribute('data-readonly'), 'true');
         // 只读/元素未稳定时的坐标不得作为“点击选中元素”的动作依据；输入
         // 动作同样禁用，而物理按键/手动坐标点击仍由租约控制保持可用。
         for (const label of ['输入到选中元素', '替换选中元素文本', '点击选中元素']) {
@@ -2486,6 +2513,44 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         if (persistedModel === null) await new Promise<void>((resolve) => setTimeout(resolve, 50));
       }
       assert.equal(persistedModel, 'e2e-model-b');
+      // 模拟人工输入开关：默认勾选，保存后真实持久化并热更新适配器。
+      assert.ok(settingsText.includes('模拟人工'));
+      await page.waitForSelector('[data-testid="autotest-humanize-toggle"]', { timeout: 10_000 });
+      assert.equal(await page.locator('[data-testid="autotest-humanize-toggle"]').isChecked(), true);
+      await page.locator('[data-testid="autotest-humanize-toggle"]').uncheck();
+      await page.locator('[data-testid="autotest-humanize-save"]').click();
+      const readPersistedHumanize = async (): Promise<boolean | null> => {
+        const record = await h.engine.core.stateStore.transaction((tx) =>
+          tx.workbenchSettings.get('humanize_settings_v1'),
+        );
+        return record === null
+          ? null
+          : ((JSON.parse(record.value_json) as { humanize?: boolean }).humanize ?? null);
+      };
+      let persistedHumanize: boolean | null = null;
+      const humanizeDeadline = Date.now() + 5_000;
+      while (persistedHumanize !== false && Date.now() < humanizeDeadline) {
+        persistedHumanize = await readPersistedHumanize();
+        if (persistedHumanize !== false) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 50));
+        }
+      }
+      assert.equal(persistedHumanize, false);
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-testid="autotest-humanize-state"]')?.textContent?.includes('关闭') ===
+          true,
+        null,
+        { timeout: 5_000 },
+      );
+      await page.locator('[data-testid="autotest-humanize-toggle"]').check();
+      await page.locator('[data-testid="autotest-humanize-save"]').click();
+      const restoreHumanizeDeadline = Date.now() + 5_000;
+      while (persistedHumanize !== true && Date.now() < restoreHumanizeDeadline) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+        persistedHumanize = await readPersistedHumanize();
+      }
+      assert.equal(persistedHumanize, true);
       // 环境配置端点表单：保存后持久化并热更新到运行配置。
       await page.locator('#autotest-appium-url').fill('http://127.0.0.1:4724');
       await page.locator('#autotest-wda-url').fill('http://127.0.0.1:8101');

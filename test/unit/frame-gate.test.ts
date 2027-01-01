@@ -121,6 +121,22 @@ describe('FrameGate pure state machine and helper coverage', () => {
     }
   });
 
+  it('accepts image-only samples without throwing or invalidating a valid static frame', async () => {
+    const s = await setup();
+    harness = s.h;
+    const { frame } = await publish(s.gate, s.raw, s.clock);
+    s.clock.advance(100);
+    const next = await s.raw();
+    const imageOnly = {
+      ...next,
+      structure: null,
+      pair: { kind: 'unverified', reason: 'unsupported' },
+    } as RawCapture;
+    const result = await s.gate.onSample(imageOnly);
+    expect(result.accepted).toBe(true);
+    expect(s.gate.currentStatic()?.seq).toBe(frame.seq);
+  });
+
   it('publishes refs/envelopes, lazily persists safe-tree artifacts, and exposes safe node text/name helpers', async () => {
     const s = await setup();
     harness = s.h;
@@ -707,5 +723,42 @@ describe('FrameGate pure state machine and helper coverage', () => {
     expect(
       s.gate.isCurrentBinding({ ...recoveredExecutable!.binding, ref: String(recoveredButtonRef) }),
     ).toBe(true);
+  });
+
+  it('signs stable refs for unpaired live samples even when pairing never establishes a verified baseline', async () => {
+    const s = await setup();
+    harness = s.h;
+    // 动画页上配对证明持续失败：首个完整未配对样本也应建立视觉/结构基线，
+    // 让预览采集转入快速采样，而不是每帧都强制配对重采集。
+    const first = await s.raw();
+    first.pair = { kind: 'unverified', reason: 'hash_changed' };
+    await s.gate.onSample(first, { pairRequested: false });
+    expect(s.gate.hasBaseline()).toBe(true);
+    expect(s.gate.currentStatic()).toBeNull();
+    expect(s.gate.currentExecutableFrame()).toBeNull();
+    // 第二个连续完整样本：元素身份一致，签发实时可执行 ref（无需 static）。
+    s.clock.advance(100);
+    const second = await s.raw();
+    second.pair = { kind: 'unverified', reason: 'hash_changed' };
+    await s.gate.onSample(second, { pairRequested: false });
+    expect(s.gate.currentStatic()).toBeNull();
+    const executable = s.gate.currentExecutableFrame();
+    expect(executable).not.toBeNull();
+    expect(executable!.refByNodeId.get('n-button')).toMatch(/^e\d+-/);
+    // 不完整样本立即撤销当前可执行快照，但保留上一完整样本的元素身份键；
+    // 下一个完整样本恢复时稳定元素可直接重新签发 ref，不因偶发缺结构清零。
+    s.clock.advance(100);
+    const partial = await s.raw();
+    partial.image = null;
+    partial.pair = { kind: 'unverified', reason: 'unsupported' };
+    await s.gate.onSample(partial, { pairRequested: false });
+    expect(s.gate.currentExecutableFrame()).toBeNull();
+    s.clock.advance(100);
+    const recovered = await s.raw();
+    recovered.pair = { kind: 'unverified', reason: 'hash_changed' };
+    await s.gate.onSample(recovered, { pairRequested: false });
+    const recoveredExecutable = s.gate.currentExecutableFrame();
+    expect(recoveredExecutable).not.toBeNull();
+    expect(recoveredExecutable!.refByNodeId.get('n-button')).toBeDefined();
   });
 });

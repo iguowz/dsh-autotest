@@ -1,5 +1,5 @@
 import { AutomationError } from '../../contracts/errors.js';
-import { MAX_LIST_LIMIT } from '../../contracts/constants.js';
+import { MAX_PREVIEW_ELEMENTS, MAX_PREVIEW_TREE_NODES } from '../../contracts/constants.js';
 import type {
   ArtifactUri,
   CapabilityName,
@@ -20,6 +20,7 @@ import type {
 import type { RuntimeCore, TargetRuntime } from '../../core/runtime-core.js';
 import { NEED, dedupeDeviceTargets } from '../../core/runtime-core.js';
 import { readEndpointSettings, saveEndpointSettings } from '../../core/endpoint-settings.js';
+import { readHumanizeSettings, saveHumanizeSettings } from '../../core/humanize-settings.js';
 import {
   normalizeSafetyPolicy,
   persistSafetyPolicy,
@@ -37,7 +38,12 @@ import type { LivePreviewFrame, PreviewTier } from '../../core/frame-gate.js';
 import { WorkbenchService } from './workbench-service.js';
 import { RemoteDeviceService } from './remote-device-service.js';
 import { BrowserDebugService } from './browser-debug-service.js';
-import { previewElementPriority } from '../../core/element-preview.js';
+import {
+  dedupePreviewElements,
+  inferActionableLabels,
+  previewElementPriority,
+  type DedupePreviewElement,
+} from '../../core/element-preview.js';
 import type { DshLocalModelCatalog } from '../local-ai/dsh-model-catalog.js';
 import {
   TaskService,
@@ -100,6 +106,9 @@ export interface PreviewView {
     variant: 'thumb' | 'full';
   };
   elements?: Array<Record<string, unknown>>;
+  /** 当前 frame_path 下元素总数与是否因展示上限被截断（UI 用于提示缺失数量）。 */
+  elements_total?: number;
+  elements_truncated?: boolean;
   tree?: Record<string, unknown>;
   health: Record<string, unknown>;
   captured_at_ms: number;
@@ -238,6 +247,8 @@ interface PreviewSubscription {
   version: number;
   /** Monotonic time the current image artifact was last (re)written. */
   image_at_mono: number;
+  /** 实时预览投影缓存：同一实时帧/可执行快照重复轮询不再重算元素排序与去重。 */
+  live_cache?: { key: string; view: PreviewView } | null;
 }
 
 /** How long a successful target discovery may serve list polls without re-probing. */
@@ -246,7 +257,10 @@ interface PreviewSubscription {
 // avoiding repeated probes that no user can observe at that cadence.
 // 客户端后台轮询为 5s；发现缓存必须明显长于轮询周期，否则每次轮询都恰好过期，
 // 会把完整 ADB/uiautodev/Playwright 探测变成每 5s 一次。手动刷新仍绕过缓存。
-const EXPLORER_DISCOVERY_TTL_MS = 15_000;
+// 设备插拔需要尽快反映到列表：缓存仅用于合并同一轮并发的发现请求，客户端
+// 按 3s 轮询且 TTL 2s 小于轮询间隔，因此每次轮询都会重新探测（数秒内看到
+// 接入/断开变化）；手动刷新始终绕过缓存。
+const EXPLORER_DISCOVERY_TTL_MS = 2_000;
 /** Poll refreshes use a short wait so an unstable frame never blocks a UI tick. */
 const PREVIEW_REFRESH_TIMEOUT_MS = 1_500;
 /** Re-materialize a stable preview before the active-artifact TTL can evict it (5 min default). */
@@ -699,6 +713,7 @@ export class ExplorerService {
       timer,
       view: null,
       frame_key: null,
+      live_cache: null,
       live_key: null,
       include_tree: req.include_tree === true,
       include_elements: true,
@@ -717,8 +732,9 @@ export class ExplorerService {
             ...(req.include_tree !== undefined ? { include_tree: req.include_tree } : {}),
             ...(req.frame_path !== undefined ? { frame_path: req.frame_path } : {}),
             // The panel lists selectable elements (not just the first screenful
-            // of layout containers); 100 is the contract's per-observation cap.
-            max_elements: MAX_LIST_LIMIT,
+            // of layout containers) and allows more than the 100-item MCP cap.
+            max_elements: MAX_PREVIEW_ELEMENTS,
+            full_element_list: true,
             timeout_ms: waitMs,
           },
           ctx.signal,
@@ -728,7 +744,7 @@ export class ExplorerService {
         const preview = this.withLiveAndSubscription(materialized, live, subscription_id);
         sub.view = preview;
         sub.frame_key = `${preview.epoch}:${preview.seq}:${preview.tree_hash ?? ''}`;
-        sub.live_key = live ? this.liveSignature(live) : null;
+        sub.live_key = live ? this.liveStateKey(runtime, live) : null;
         sub.version += 1;
         sub.image_at_mono = this.core.clock.mono_now_ms();
         this.emit(
@@ -827,6 +843,10 @@ export class ExplorerService {
     if (typeof view.tree_hash === 'string') preview.tree_hash = view.tree_hash;
     if (typeof view.stale_reason === 'string') preview.stale_reason = view.stale_reason;
     if (Array.isArray(view.elements)) preview.elements = view.elements as Array<Record<string, unknown>>;
+    if (typeof view.elements_total === 'number' && Number.isFinite(view.elements_total)) {
+      preview.elements_total = Math.max(0, Math.round(view.elements_total));
+    }
+    if (view.elements_truncated === true) preview.elements_truncated = true;
     if (view.tree && typeof view.tree === 'object') preview.tree = view.tree as Record<string, unknown>;
     if (typeof view.frame_age_ms === 'number' && Number.isFinite(view.frame_age_ms)) {
       preview.frame_age_ms = Math.max(0, Math.round(view.frame_age_ms));
@@ -888,8 +908,11 @@ export class ExplorerService {
       sha256: live.image.sha256,
       diff: live.diff,
       // static 帧可执行；视频/游戏等帧 diff 持续变化但界面元素结构稳定的
-      // 实时帧同样可签发元素级 ref 与可执行坐标框。
-      refs_executable: (live.tier === 'static' && live.staticSeq !== null) || elementStableExecutable,
+      // 实时帧同样可签发元素级 ref 与可执行坐标框。静态帧被 invalidate 后
+      // latestLive 仍是旧的 static 档，必须同时校验 currentStatic 仍有效。
+      refs_executable:
+        (runtime.gate.currentStatic() !== null && live.tier === 'static' && live.staticSeq !== null) ||
+        elementStableExecutable,
     };
     if (live.treeHash !== undefined) info.tree_hash = live.treeHash;
     return info;
@@ -897,7 +920,13 @@ export class ExplorerService {
 
   /** 只把会改变展示语义的字段纳入版本签名，frame_age 变化不触发重渲染。 */
   private liveSignature(live: PreviewLiveInfo): string {
-    return `${live.version}:${live.tier}:${live.static_seq ?? ''}:${live.tree_hash ?? ''}:${live.sha256}`;
+    return `${live.version}:${live.tier}:${live.static_seq ?? ''}:${live.tree_hash ?? ''}:${live.sha256}:${live.refs_executable === true ? '1' : '0'}`;
+  }
+
+  /** 实时签名 + 当前可执行快照身份：ref 可执行性/元素稳定性变化也要触发客户端更新。 */
+  private liveStateKey(runtime: TargetRuntime, live: PreviewLiveInfo): string {
+    const executable = runtime.gate.currentExecutableFrame();
+    return `${this.liveSignature(live)}:${executable?.seq ?? -1}:${executable?.treeHash ?? ''}`;
   }
 
   private withLiveAndSubscription(
@@ -922,6 +951,36 @@ export class ExplorerService {
   private livePreviewView(sub: PreviewSubscription, live: PreviewLiveInfo): PreviewView {
     const last = sub.runtime.gate.lastStatic();
     const stats = sub.runtime.gate.stats();
+    // 实时元素视图从界面元素稳定性出发：连续完整样本树哈希/几何不变时，
+    // 使用元素级可执行快照签发 ref 与可执行坐标框（视频/游戏画面可继续运动）；
+    // 元素结构尚未稳定或刚变化时只读展示，不签发 ref。
+    const currentLive = sub.runtime.gate.latestLive();
+    const executable = sub.runtime.gate.currentExecutableFrame();
+    const liveTreeHash = live.tree_hash ?? currentLive?.safeTree.tree_hash;
+    const executableLive =
+      executable !== null && currentLive !== null && executable.treeHash === liveTreeHash;
+    const safeTree = executableLive ? executable.safeTree : currentLive?.safeTree;
+    const cacheKey = [
+      live.version,
+      live.seq,
+      live.tree_hash ?? '',
+      live.refs_executable === true ? '1' : '0',
+      sub.mode,
+      (sub.frame_path ?? []).join('/'),
+      sub.include_tree ? '1' : '0',
+      executable?.seq ?? -1,
+      executable?.treeHash ?? '',
+    ].join('|');
+    if (sub.live_cache != null && sub.live_cache.key === cacheKey) {
+      const cached = sub.live_cache.view;
+      return {
+        ...cached,
+        captured_at_ms: live.captured_at_ms,
+        frame_age_ms: live.frame_age_ms,
+        health: { ...cached.health, frame_age_ms: live.frame_age_ms },
+        live,
+      };
+    }
     const view: PreviewView = {
       target_id: sub.target_id,
       session_id: sub.runtime.sessionId,
@@ -953,15 +1012,6 @@ export class ExplorerService {
       subscription_id: sub.subscription_id,
     };
     if (live.tree_hash !== undefined) view.tree_hash = live.tree_hash;
-    // 实时元素视图从界面元素稳定性出发：连续完整样本树哈希/几何不变时，
-    // 使用元素级可执行快照签发 ref 与可执行坐标框（视频/游戏画面可继续运动）；
-    // 元素结构尚未稳定或刚变化时只读展示，不签发 ref。
-    const currentLive = sub.runtime.gate.latestLive();
-    const executable = sub.runtime.gate.currentExecutableFrame();
-    const liveTreeHash = live.tree_hash ?? currentLive?.safeTree.tree_hash;
-    const executableLive =
-      executable !== null && currentLive !== null && executable.treeHash === liveTreeHash;
-    const safeTree = executableLive ? executable.safeTree : currentLive?.safeTree;
     if (safeTree !== undefined) {
       const framePath = sub.frame_path !== undefined && sub.frame_path.length > 0 ? sub.frame_path : ['main'];
       const frameKey = framePath.join('\u0000');
@@ -969,13 +1019,19 @@ export class ExplorerService {
       for (let index = 0; index < safeTree.nodes.length; index += 1) {
         if (safeTree.nodes[index]!.frame_path.join('\u0000') === frameKey) indices.push(index);
       }
+      // 可点击容器没有自身标签时，从子节点文字合成展示标签，避免列表中一片空白；
+      // 必须在排序前计算，才能让带文案的可点击容器进入最优先展示层级。
+      // 直接复用安全树节点（text_masked 由 inferActionableLabels 读取），
+      // 避免每次实时预览投影都为全部节点重建一份中间数组。
+      const inferredLabels = inferActionableLabels(safeTree.nodes);
       const priorityOf = (index: number): number => {
         const node = safeTree.nodes[index]!;
         const labeled =
           (node.name !== undefined && node.name.length > 0 && node.name !== '—') ||
           (node.text_masked !== undefined &&
             node.text_masked.length > 0 &&
-            node.text_masked !== '[REDACTED]');
+            node.text_masked !== '[REDACTED]') ||
+          inferredLabels.has(index);
         // 可执行实时快照带有未取整的当前 bounds；只读/失效视图退回安全树
         // 四舍五入 bounds。两种来源都参与“可见正面积优先”排序。
         const liveGeometry = executableLive ? executable.nodes[index] : undefined;
@@ -989,10 +1045,48 @@ export class ExplorerService {
           sensitive: node.sensitive,
         });
       };
+      // 排序前为每个候选只计算一次展示优先级（与静态预览路径一致），
+      // 避免比较器内 O(n log n) 次重复读取节点/标签集合与分配对象。
+      const priorities = new Uint8Array(safeTree.nodes.length);
+      for (const index of indices) priorities[index] = priorityOf(index);
       const ordered = [...indices].sort(
-        (left, right) => priorityOf(left) - priorityOf(right) || left - right,
+        (left, right) => priorities[left]! - priorities[right]! || left - right,
       );
-      view.elements = ordered.slice(0, MAX_LIST_LIMIT).map((index) => {
+      // 同位置大小的嵌套节点/重复控件只保留一个代表（有标签优先，其次更具体/更深），
+      // 避免容器与子控件占满展示列表导致真实控件缺失。
+      const descriptors: Array<DedupePreviewElement & { index: number }> = ordered.map((index) => {
+        const node = safeTree.nodes[index]!;
+        const liveNode = executableLive ? executable.nodes[index] : undefined;
+        const bounds = liveNode?.bounds ?? node.bounds_rounded;
+        const descriptor: DedupePreviewElement & { index: number } = {
+          index,
+          bounds,
+          role: liveNode?.role ?? node.role,
+          clickable: liveNode?.clickable ?? node.clickable,
+          inputable: liveNode?.inputable ?? node.inputable,
+          sensitive: node.sensitive,
+        };
+        if (node.name !== undefined) descriptor.name = node.name;
+        if (node.text_masked !== undefined) descriptor.text = node.text_masked;
+        const inferred = inferredLabels.get(index);
+        if (node.name === undefined && node.text_masked === undefined && inferred !== undefined) {
+          descriptor.name = inferred;
+        }
+        if (node.depth !== undefined) descriptor.depth = node.depth;
+        if (node.xpath !== undefined) descriptor.xpath = node.xpath;
+        if (node.css_path !== undefined) descriptor.css_path = node.css_path;
+        if (node.resource_id !== undefined) descriptor.resource_id = node.resource_id;
+        if (node.accessibility_id !== undefined) descriptor.accessibility_id = node.accessibility_id;
+        if (node.test_id !== undefined) descriptor.test_id = node.test_id;
+        if (executableLive && liveNode !== undefined) {
+          const ref = executable.refByNodeId.get(liveNode.node_id);
+          if (ref !== undefined) descriptor.ref = ref;
+        }
+        return descriptor;
+      });
+      const deduped = dedupePreviewElements(descriptors);
+      view.elements = deduped.slice(0, MAX_PREVIEW_ELEMENTS).map((descriptor) => {
+        const index = descriptor.index;
         const node = safeTree.nodes[index]!;
         const liveNode = executableLive ? executable.nodes[index] : undefined;
         const item: Record<string, unknown> = liveNode
@@ -1022,6 +1116,10 @@ export class ExplorerService {
         }
         if (node.name !== undefined) item.name = node.name;
         if (node.text_masked !== undefined) item.text = node.text_masked;
+        if (node.name === undefined && node.text_masked === undefined) {
+          const inferred = inferredLabels.get(index);
+          if (inferred !== undefined) item.name = inferred;
+        }
         for (const key of [
           'resource_id',
           'accessibility_id',
@@ -1035,8 +1133,10 @@ export class ExplorerService {
         }
         return item;
       });
+      view.elements_total = deduped.length;
+      if (deduped.length > view.elements.length) view.elements_truncated = true;
       if (sub.include_tree) {
-        const includeIndices = indices.slice(0, 500);
+        const includeIndices = indices.slice(0, MAX_PREVIEW_TREE_NODES);
         view.tree = {
           nodes: includeIndices.map((index) => safeTree.nodes[index]!),
           total_nodes: indices.length,
@@ -1045,6 +1145,7 @@ export class ExplorerService {
         };
       }
     }
+    sub.live_cache = { key: cacheKey, view };
     return view;
   }
 
@@ -1059,6 +1160,24 @@ export class ExplorerService {
     const sub = this.findOwnedSubscription(subscription_id, ctx);
     const runtime = sub.runtime;
     const nowMono = this.core.clock.mono_now_ms();
+    // 当前活跃预览轮询视为订阅保活：临近 TTL 一半时顺手续期，避免长开的面板
+    // 只轮询 /preview/refresh 却因 img 流断开而让订阅过期、运行时进入 Idle。
+    if (sub.expires_at_mono_ms - nowMono < sub.ttl_ms / 2) {
+      const ttl = this.core.config.session.preview_ttl_ms;
+      sub.ttl_ms = ttl;
+      sub.expires_at_mono_ms = nowMono + ttl;
+      sub.timer.cancel();
+      sub.timer = this.core.clock.setTimeout(() => this.expireSubscription(subscription_id), ttl);
+    }
+    // 会话被关闭/进入 Idle 后旧订阅持有的 runtime 已不可用：主动以 STALE_REF
+    // 结束该订阅，客户端按既有协议重新订阅并创建/恢复新会话，而不是持续返回
+    // “会话当前不可用”卡死预览。
+    if (runtime.state !== 'active') {
+      throw new AutomationError('STALE_REF', '预览会话不可用，请重新订阅', {
+        retryable: true,
+        details: { reason: runtime.state === 'idle' ? 'preview_session_idle' : 'preview_session_closed' },
+      });
+    }
     const current = runtime.state === 'active' ? runtime.gate.currentStatic() : null;
     let currentKey = current ? `${current.epoch}:${current.seq}:${current.treeHash ?? ''}` : null;
     let live = this.liveInfo(runtime, nowMono);
@@ -1080,7 +1199,6 @@ export class ExplorerService {
         // 最新样本的安全树投影元素；只有元素结构连续稳定时才带 ref，旧缓存
         // 摘要绝不冒充新界面。
         nextView = this.livePreviewView(sub, live);
-        changed = true;
       } else if (nextView) {
         // 既无静止帧也无实时图（例如会话已 idle/关闭）时，保留上一帧作为
         // 失败诊断，但明确标记 stale，绝不将其当作可执行帧。
@@ -1100,7 +1218,6 @@ export class ExplorerService {
               }
             : {}),
         };
-        changed = true;
       }
     } else {
       try {
@@ -1111,7 +1228,8 @@ export class ExplorerService {
             mode: sub.mode,
             ...(sub.include_tree ? { include_tree: true } : {}),
             ...(sub.frame_path !== undefined ? { frame_path: sub.frame_path } : {}),
-            max_elements: MAX_LIST_LIMIT,
+            max_elements: MAX_PREVIEW_ELEMENTS,
+            full_element_list: true,
             timeout_ms: Math.max(100, Math.min(PREVIEW_REFRESH_TIMEOUT_MS, sub.ttl_ms)),
             // Explorer polls every few hundred ms; a pending/unstable target
             // must return its cached stale view immediately instead of making
@@ -1184,7 +1302,7 @@ export class ExplorerService {
     }
     // 等待 observation 期间可能已有新的预览帧进入；用最新值判断是否 bump。
     live = this.liveInfo(runtime, this.core.clock.mono_now_ms());
-    const liveSig = live ? this.liveSignature(live) : null;
+    const liveSig = live ? this.liveStateKey(runtime, live) : null;
     if (nextView) {
       const previous = sub.view;
       if (previous === null) changed = true;
@@ -2027,6 +2145,34 @@ export class ExplorerService {
       uiautodev_endpoint: saved.settings.uiautodev_endpoint,
       appium_url: saved.settings.appium_url,
       wda_url: saved.settings.wda_url,
+    });
+    return { ...saved.settings, revision: saved.revision };
+  }
+
+  /** 环境配置：模拟人工输入开关读取（持久化覆盖优先，否则取启动配置）。 */
+  async getHumanizeSettings(ctx: ExplorerConnContext): Promise<Record<string, unknown>> {
+    principalIdOf(ctx);
+    const current = await readHumanizeSettings(this.core.stateStore, this.core.config);
+    return { ...current.settings, revision: current.revision };
+  }
+
+  /** 校验并持久化模拟人工输入开关；保存后热更新全部已注册适配器。 */
+  async saveHumanizeSettings(
+    req: Record<string, unknown>,
+    ctx: ExplorerConnContext,
+  ): Promise<Record<string, unknown>> {
+    const principal = principalIdOf(ctx);
+    const saved = await saveHumanizeSettings(
+      this.core.stateStore,
+      this.core.config,
+      req,
+      this.core.clock.wall_now_ms(),
+      principal,
+    );
+    this.core.applyHumanizeSettings(saved.settings);
+    this.core.logger.log('info', 'workbench.humanize_settings_saved', {
+      revision: saved.revision,
+      humanize: saved.settings.humanize,
     });
     return { ...saved.settings, revision: saved.revision };
   }

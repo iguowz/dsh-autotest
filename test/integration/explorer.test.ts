@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ExplorerConnContext, ExplorerEvent } from '../../src/optional/explorer/explorer-service.js';
-import type { CapturePairProof, CaptureRequest } from '../../src/contracts/raw.js';
+import type { CapturePairProof, CaptureRequest, RawNode } from '../../src/contracts/raw.js';
 import { createTestHarness, settle, type Harness } from '../support/engine-harness.js';
 import { defaultNodes } from '../support/fakes.js';
 
@@ -76,6 +76,153 @@ function conn(id = 'conn-1', principal = 'user-1'): ExplorerConnContext {
 }
 
 describe('Explorer application service', () => {
+  it('persists and hot-applies the humanize setting with optimistic revision checks', async () => {
+    const h = await createTestHarness({
+      config: { features: { target_explorer_ui: true } },
+    });
+    try {
+      const explorer = h.engine.explorer!;
+      const applied: boolean[] = [];
+      (
+        h.adapter as unknown as {
+          updateHumanizeSettings?: (settings: { humanize: boolean }) => void;
+        }
+      ).updateHumanizeSettings = (settings) => {
+        applied.push(settings.humanize);
+      };
+      expect(await explorer.getHumanizeSettings(conn())).toMatchObject({
+        humanize: true,
+        revision: 0,
+      });
+      expect(
+        await explorer.saveHumanizeSettings({ humanize: false, expected_revision: 0 }, conn()),
+      ).toMatchObject({ humanize: false, revision: 1 });
+      expect(applied).toEqual([false]);
+      expect(await explorer.getHumanizeSettings(conn())).toMatchObject({
+        humanize: false,
+        revision: 1,
+      });
+      // 旧 revision 保存冲突，不覆盖已保存设置。
+      await expect(
+        explorer.saveHumanizeSettings({ humanize: true, expected_revision: 0 }, conn()),
+      ).rejects.toMatchObject({ safe: { code: 'IDEMPOTENCY_CONFLICT' } });
+      await expect(
+        explorer.saveHumanizeSettings({ humanize: 'yes' as never, expected_revision: 1 }, conn()),
+      ).rejects.toMatchObject({ safe: { code: 'INVALID_ARGUMENT' } });
+      expect(
+        await explorer.saveHumanizeSettings({ humanize: true, expected_revision: 1 }, conn()),
+      ).toMatchObject({ humanize: true, revision: 2 });
+      expect(applied).toEqual([false, true]);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('projects more than 100 preview elements and tree nodes for the detail page', async () => {
+    const base = defaultNodes()[0]!;
+    const nodes = Array.from({ length: 150 }, (_, index) => ({
+      ...base,
+      node_id: `n-many-${index}`,
+      name: `按钮${index}`,
+      text: `按钮${index}`,
+      resource_id: `btn_${index}`,
+      bounds: { x: (index % 10) * 4, y: Math.floor(index / 10) * 4, w: 3, h: 3 },
+      locator: { type: 'id' as const, value: `btn_${index}` },
+    }));
+    const h = await createTestHarness({
+      adapter: { screen: { nodes } },
+      config: { features: { target_explorer_ui: true } },
+    });
+    try {
+      const explorer = h.engine.explorer!;
+      const view = await drive(
+        h,
+        explorer.subscribePreview({ target_id: 'android-fake-1', mode: 'thumb', include_tree: true }, conn()),
+      );
+      expect(view.elements?.length).toBe(150);
+      expect(view.elements_total).toBe(150);
+      const tree = view.tree as { nodes?: unknown[]; total_nodes?: number };
+      expect(tree.nodes?.length).toBe(150);
+      expect(tree.total_nodes).toBe(150);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('dedupes preview elements sharing identical bounds and keeps the labeled control', async () => {
+    const base = defaultNodes()[0]!;
+    const container: RawNode = {
+      node_id: 'n-container',
+      frame_path: ['main'],
+      role: 'viewgroup',
+      bounds: { x: 8, y: 8, w: 40, h: 20 },
+      enabled: true,
+      visible: true,
+      clickable: false,
+      inputable: false,
+      sensitive: false,
+    };
+    const h = await createTestHarness({
+      adapter: { screen: { nodes: [container, base] } },
+      config: { features: { target_explorer_ui: true } },
+    });
+    try {
+      const explorer = h.engine.explorer!;
+      const view = await drive(
+        h,
+        explorer.subscribePreview({ target_id: 'android-fake-1', mode: 'thumb', include_tree: true }, conn()),
+      );
+      expect(view.elements).toHaveLength(1);
+      expect(view.elements_total).toBe(1);
+      expect(view.elements?.[0]).toMatchObject({ name: '登录按钮', role: 'button' });
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('infers a preview label for an unlabeled clickable container from its child text', async () => {
+    const container: RawNode = {
+      node_id: 'n-share',
+      frame_path: ['main'],
+      role: 'viewgroup',
+      bounds: { x: 8, y: 8, w: 40, h: 20 },
+      enabled: true,
+      visible: true,
+      clickable: true,
+      inputable: false,
+      sensitive: false,
+      resource_id: 'btn_share',
+    };
+    const child: RawNode = {
+      node_id: 'n-share-text',
+      parent_id: 'n-share',
+      frame_path: ['main'],
+      role: 'text',
+      text: '分享',
+      bounds: { x: 8, y: 8, w: 40, h: 20 },
+      enabled: true,
+      visible: true,
+      clickable: false,
+      inputable: false,
+      sensitive: false,
+    };
+    const h = await createTestHarness({
+      adapter: { screen: { nodes: [container, child] } },
+      config: { features: { target_explorer_ui: true } },
+    });
+    try {
+      const explorer = h.engine.explorer!;
+      const view = await drive(
+        h,
+        explorer.subscribePreview({ target_id: 'android-fake-1', mode: 'thumb' }, conn()),
+      );
+      const share = view.elements?.find((item) => item.clickable === true);
+      expect(share).toMatchObject({ name: '分享', clickable: true });
+    } finally {
+      await h.close();
+    }
+  });
+
   it('shares the same Engine services: previews with TTL, control lease/act, evidence and connection teardown', async () => {
     const h = await createTestHarness({
       adapter: { mutateOnAct: true },
@@ -513,13 +660,44 @@ describe('Explorer application service', () => {
       expect(probeSpy).toHaveBeenCalledTimes(1);
       await explorer.listTargets({ refresh: true }, c);
       expect(probeSpy).toHaveBeenCalledTimes(2);
-      // 客户端每 5s 轮询一次；缓存必须跨过这个周期，不能每次轮询都触发完整探测。
+      // 客户端每 3s 轮询一次，TTL 2s 小于轮询间隔：每次轮询会重新探测设备，
+      // 保证插拔在数秒内反映到列表；同一轮并发请求仍共享一次探测。
       h.clock.advance(5_000);
       await explorer.listTargets({}, c);
-      expect(probeSpy).toHaveBeenCalledTimes(2);
+      expect(probeSpy).toHaveBeenCalledTimes(3);
       h.clock.advance(10_000);
       await explorer.listTargets({}, c);
-      expect(probeSpy).toHaveBeenCalledTimes(3);
+      expect(probeSpy).toHaveBeenCalledTimes(4);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('drops a disconnected target from the list once the adapter successfully enumerates devices', async () => {
+    const h = await createTestHarness({ config: { features: { target_explorer_ui: true } } });
+    try {
+      const explorer = h.engine.explorer!;
+      const c = conn();
+      const signal = new AbortController().signal;
+      await h.engine.sessions.attach('p1', { target_id: 'android-fake-1' }, signal);
+      const first = await explorer.listTargets({}, c);
+      expect(first.items.map((item) => item.target_id)).toContain('android-fake-1');
+      // 模拟设备物理断开：适配器成功枚举但不再返回该设备。旧实现会因仍有
+      // 活动 runtime 而把描述符永久保留，列表里一直挂着“故障”设备。
+      const runtime = h.engine.core.runtimes.get('android-fake-1')!;
+      h.adapter.listTargets = async () => [];
+      h.clock.advance(2_500);
+      const second = await explorer.listTargets({}, c);
+      expect(second.items.map((item) => item.target_id)).not.toContain('android-fake-1');
+      expect(second.total).toBe(0);
+      // 设备确认消失后运行时必须关闭：停止继续采集、撤销附件，并让健康列表
+      // 不再出现已拔出的幽灵目标。
+      expect(runtime.state).toBe('closed');
+      const health = await h.engine.observability.health('p', {}, new AbortController().signal);
+      expect(health.targets_total).toBe(0);
+      // 测试环境未挂载 Explorer Host（features.target_explorer_ui=true 但无 UI），
+      // 插件可因可选入口不可用标 degraded，但绝不能因幽灵目标变成 unavailable。
+      expect(health.status).not.toBe('unavailable');
     } finally {
       await h.close();
     }

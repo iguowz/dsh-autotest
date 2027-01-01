@@ -841,7 +841,7 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       };
       h.adapter.capture = async (req, ctx) => {
         const raw = await originalCapture(req, ctx);
-        if (animating && req.need.pair === false) {
+        if (animating && req.fast_live === true) {
           realtimeCaptures += 1;
           // 每次补采后动画继续推进：黄 -> 绿 -> 红 -> 稳定红。
           if (realtimeCaptures === 1) h.adapter.emitChange({ color: [10, 240, 10] });
@@ -917,7 +917,7 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       };
       h.adapter.capture = async (req, ctx) => {
         const raw = await originalCapture(req, ctx);
-        if (animating && req.need.pair === false) {
+        if (animating && req.fast_live === true) {
           realtimeCaptures += 1;
           // 每次补采后仅一个文本节点变化（类似时钟/计数跳动），画面不变。
           h.adapter.emitChange({ text: `时钟 ${realtimeCaptures}` });

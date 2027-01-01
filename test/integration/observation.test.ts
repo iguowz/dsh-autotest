@@ -709,6 +709,75 @@ describe('ObservationService static, dynamic, auto, query, preview and validatio
     }
   });
 
+  it('serves static observation and waitStable from stable live structure while pixels keep moving', async () => {
+    const h = await createTestHarness();
+    try {
+      const originalCapture = h.adapter.capture.bind(h.adapter);
+      let tick = 0;
+      // 模拟视频播放：每次采集像素颜色都变，但控件树与几何完全不变。
+      h.adapter.capture = async (req, ctx) => {
+        tick += 1;
+        h.adapter.emitChange({
+          color: [(tick * 53) % 256, (tick * 97) % 256, (tick * 31) % 256],
+        });
+        return originalCapture(req, ctx);
+      };
+      const signal = await attach(h);
+      const runtime = h.engine.core.runtimes.get('android-fake-1')!;
+      for (let i = 0; i < 300 && runtime.gate.currentExecutableFrame() === null; i += 1) {
+        await settle(8);
+        await new Promise<void>((resolve) => setTimeout(resolve, 2));
+        h.clock.advance(100);
+      }
+      expect(runtime.gate.currentStatic()).toBeNull();
+      expect(runtime.gate.currentExecutableFrame()).not.toBeNull();
+      const state = await drive(
+        h,
+        h.engine.observation.state(
+          'p1',
+          {
+            target_id: 'android-fake-1',
+            mode: 'static',
+            include_image: true,
+            timeout_ms: 1000,
+          },
+          signal,
+        ),
+      );
+      expect(state).toMatchObject({
+        mode: 'static',
+        observation: 'static',
+        valid: true,
+        refs_executable: true,
+      });
+      expect((state.elements as Array<Record<string, unknown>>).length).toBeGreaterThan(0);
+      expect((state.image as { data_base64?: string }).data_base64).toBeTruthy();
+      const preview = await drive(
+        h,
+        h.engine.observation.preview(
+          'p1',
+          { target_id: 'android-fake-1', mode: 'thumb', max_elements: 5, timeout_ms: 1000 },
+          signal,
+        ),
+      );
+      expect(preview).toMatchObject({ valid: true, stale: false, observation_only: true });
+      const previewElements = preview.elements as Array<Record<string, unknown>>;
+      expect(previewElements.length).toBeGreaterThan(0);
+      expect(previewElements.some((element) => typeof element.ref === 'string')).toBe(true);
+      const wait = await drive(
+        h,
+        h.engine.observation.waitStable(
+          'p1',
+          { target_id: 'android-fake-1', quiet_ms: 50, timeout_ms: 1000 },
+          signal,
+        ),
+      );
+      expect(wait).toMatchObject({ stable: true, structure_stable: true });
+    } finally {
+      await h.close();
+    }
+  });
+
   it('projects hierarchy and copyable locator metadata from the safe tree into state/preview/query elements', async () => {
     const nodes: RawNode[] = [
       {

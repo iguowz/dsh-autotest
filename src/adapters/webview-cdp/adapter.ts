@@ -419,6 +419,16 @@ function errorReason(error: AutomationError): string {
  * ownership/cleanup of forwards and WebSocket connections.
  */
 export class WebViewCdpAdapter implements AdapterPort {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = WEBVIEW_CDP_ADAPTER_ID;
   readonly kind = WEBVIEW_CDP_KIND;
   readonly transport = WEBVIEW_CDP_TRANSPORT;
@@ -2712,7 +2722,7 @@ export class WebViewCdpAdapter implements AdapterPort {
     seed: string,
   ): { x: number; y: number } | null {
     if (!(bounds.w > 0) || !(bounds.h > 0)) return null;
-    const point = this.config.humanize
+    const point = this.humanizeEnabled()
       ? humanizeClickPoint(bounds, {
           seed,
           screen: { width: context.captureWidth, height: context.captureHeight },
@@ -2801,7 +2811,7 @@ export class WebViewCdpAdapter implements AdapterPort {
       if (!geo.ok) return geo.outcome;
       const resolved = this.resolveLiveElement(session, geo.live, geo.context, cmd, 'click');
       if (!resolved.ok) return resolved.outcome;
-      const capturePoint = this.config.humanize
+      const capturePoint = this.humanizeEnabled()
         ? humanizeClickPoint(resolved.node.bounds, {
             seed: humanizeSeed(cmd.cmd_id, 'click', cmd.target.node_id ?? ''),
             screen: { width: geo.context.captureWidth, height: geo.context.captureHeight },
@@ -2992,7 +3002,7 @@ export class WebViewCdpAdapter implements AdapterPort {
         reason: 'capture_scale_mismatch',
       });
     }
-    const swipePath = this.config.humanize
+    const swipePath = this.humanizeEnabled()
       ? humanizeSwipePath(
           { x: fromX, y: fromY },
           { x: toX, y: toY },

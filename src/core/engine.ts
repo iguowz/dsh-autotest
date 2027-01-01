@@ -18,6 +18,7 @@ import { PLUGIN_VERSION } from '../contracts/constants.js';
 import { LocalAIService } from '../optional/local-ai/service.js';
 import { DependencyService, type DependencyServiceOptions } from './dependency-service.js';
 import { applyEndpointSettings, readEndpointSettings } from './endpoint-settings.js';
+import { applyHumanizeSettings, readHumanizeSettings } from './humanize-settings.js';
 import { ExplorerService } from '../optional/explorer/explorer-service.js';
 import type { DshLocalModelCatalog } from '../optional/local-ai/dsh-model-catalog.js';
 
@@ -372,6 +373,11 @@ export class Engine {
       const endpointSettings = await readEndpointSettings(this.deps.stateStore, this.config);
       if (endpointSettings.revision > 0)
         applyEndpointSettings(this.config, this.core.adapters, endpointSettings.settings);
+      // 恢复环境配置页保存的“模拟人工输入”开关；适配器实例在会话中按最新值判断。
+      const humanizeSettings = await readHumanizeSettings(this.deps.stateStore, this.config);
+      if (humanizeSettings.revision > 0) {
+        applyHumanizeSettings(this.core.adapters, humanizeSettings.settings);
+      }
       let evidenceRoot: string | null = null;
       try {
         evidenceRoot = await host.workspace.resolveEvidenceRoot(

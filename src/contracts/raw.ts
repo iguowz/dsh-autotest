@@ -154,6 +154,8 @@ export interface CaptureRequest {
   need: { image: boolean; structure: boolean; pair: boolean };
   quiet_ms: number;
   started_at_mono_ms?: number;
+  /** 本次采集是否由动作后立即补采（requestLiveObservation）触发的快速样本。 */
+  fast_live?: boolean;
 }
 
 export interface OpenSessionRequest {

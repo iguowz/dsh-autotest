@@ -405,6 +405,33 @@ describe('optional MCP stdio bridge (P2)', () => {
     await client.close();
   });
 
+  it('closes cleanly when the stdio output stream fails with EPIPE', async () => {
+    harness = await createTestHarness({ config: { features: { mcp_bridge: true } } });
+    const input = new PassThrough();
+    let writes = 0;
+    const server = serveMcpStdio({
+      engine: harness.engine,
+      config: harness.config,
+      input,
+      output: {
+        write() {
+          writes += 1;
+          throw new Error('EPIPE');
+        },
+      },
+    });
+    input.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) + '\n');
+    // 写入失败应关闭服务器并让 done 收敛，而不是把异常抛到 readline 事件
+    // 监听器导致进程崩溃或 Promise 永久悬挂。
+    await Promise.race([
+      server.done,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('stdio server did not close after write failure')), 2_000),
+      ),
+    ]);
+    expect(writes).toBe(1);
+  });
+
   it('refuses to start unless features.mcp_bridge is explicitly enabled and exposes CLI help/version', async () => {
     tempRoot = await mkdtemp(path.join(tmpdir(), 'dsh-auto-mcp-cli-'));
     const offConfig = path.join(tempRoot, 'off.json');

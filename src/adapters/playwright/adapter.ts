@@ -646,6 +646,16 @@ async function readLiveElementFlags(locator: any): Promise<{ inputable: boolean;
 // ---------------------------------------------------------------------------
 
 export class PlaywrightAdapter implements AdapterPort {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = PLAYWRIGHT_ADAPTER_ID;
   readonly kind = 'web' as const;
   readonly transport = 'playwright' as const;
@@ -2265,7 +2275,7 @@ export class PlaywrightAdapter implements AdapterPort {
           });
         }
         const element = await this.validateLiveElement(state, cmd, live, capture, ctx);
-        const clickCapture = this.config.humanize
+        const clickCapture = this.humanizeEnabled()
           ? humanizeClickPoint(element.clipped, {
               seed: humanizeSeed(cmd.cmd_id, 'click', cmd.target.node_id ?? ''),
               screen: { width: capture.width, height: capture.height },
@@ -2298,7 +2308,7 @@ export class PlaywrightAdapter implements AdapterPort {
             details: { reason: 'invalid_swipe_coordinates' },
           });
         }
-        const swipePoints: Point2D[] = this.config.humanize
+        const swipePoints: Point2D[] = this.humanizeEnabled()
           ? humanizeSwipePath(
               { x: from.x as number, y: from.y as number },
               { x: to.x as number, y: to.y as number },

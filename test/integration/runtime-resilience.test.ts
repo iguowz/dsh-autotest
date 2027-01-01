@@ -56,6 +56,79 @@ describe('capture resilience and health consistency', () => {
     }
   });
 
+  it('closes the session when capture reports device authorization revoked', async () => {
+    const h = await createTestHarness();
+    try {
+      const targetId = 'android-fake-1';
+      const signal = new AbortController().signal;
+      h.adapter.captureError = new AutomationError('PERMISSION_DENIED', 'Android 设备未授权 USB 调试', {
+        retryable: false,
+        details: { reason: 'device_unauthorized' },
+      });
+      await h.engine.sessions.attach('p1', { target_id: targetId }, signal);
+      const runtime = h.engine.core.runtimes.get(targetId)!;
+      await waitUntil(() => runtime.state === 'closed', h.clock, 100, 80);
+      expect(runtime.attachments.size).toBe(0);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('reports a still-discovered target as healthy with no session after its runtime closes', async () => {
+    const h = await createTestHarness();
+    try {
+      const targetId = 'android-fake-1';
+      const signal = new AbortController().signal;
+      h.adapter.captureError = new AutomationError('ADAPTER_UNAVAILABLE', 'Android 设备离线', {
+        retryable: true,
+        details: { reason: 'device_offline' },
+      });
+      await h.engine.sessions.attach('p1', { target_id: targetId }, signal);
+      const runtime = h.engine.core.runtimes.get(targetId)!;
+      await waitUntil(() => runtime.state === 'closed', h.clock, 100, 80);
+      const health = await h.engine.observability.health('p1', {}, signal);
+      expect(health.targets_total).toBe(1);
+      const target = (health.targets as Array<Record<string, unknown>>)[0]!;
+      expect(target.status).toBe('healthy');
+      expect(target.session).toMatchObject({ state: 'none', attached_principals: 0 });
+      expect(target.last_error).toBeUndefined();
+      expect(health.status).toBe('healthy');
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('degrades plugin health for partially unavailable targets and only marks unavailable when none are usable', async () => {
+    const h = await createTestHarness();
+    try {
+      const targetId = 'android-fake-1';
+      const signal = new AbortController().signal;
+      const ready = await h.adapter.listTargets({} as never);
+      const unavailable = {
+        ...ready[0]!,
+        target_id: 'android-fake-unavailable',
+        status: 'unavailable' as const,
+      };
+      // 一个可用 + 一个不可用：插件是局部降级，而不是整体不可用。
+      h.adapter.listTargets = async () => [ready[0]!, unavailable];
+      await h.engine.discovery.listTargets({}, 'p1', signal);
+      const partial = await h.engine.observability.health('p1', {}, signal);
+      expect(partial.targets_total).toBe(2);
+      expect((partial.plugin as { status: string }).status).toBe('degraded');
+      expect(partial.status).toBe('degraded');
+
+      // 所有已发现目标都不可用：插件才判定为不可用。
+      h.adapter.listTargets = async () => [unavailable];
+      await h.engine.discovery.listTargets({}, 'p1', signal);
+      const none = await h.engine.observability.health('p1', {}, signal);
+      expect((none.plugin as { status: string }).status).toBe('unavailable');
+      expect(none.status).toBe('unavailable');
+      expect(targetId).toBeTruthy();
+    } finally {
+      await h.close();
+    }
+  });
+
   it('reports a fresh valid static frame without stale fields after recovery', async () => {
     const h = await createTestHarness();
     try {

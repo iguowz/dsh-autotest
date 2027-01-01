@@ -239,6 +239,16 @@ function parseDeviceList(result: {
 }
 
 export class IphoneControlAdapter implements AdapterPort {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = IPHONE_CONTROL_ADAPTER_ID;
   readonly kind: TargetKind = 'ios';
   readonly transport: Transport = 'iphone-control';
@@ -1502,7 +1512,7 @@ export class IphoneControlAdapter implements AdapterPort {
     } else {
       const live = await this.liveResolve(state, ctx, target, 'click', geometry);
       if (!live.ok) return live.outcome;
-      capturePoint = this.config.humanize
+      capturePoint = this.humanizeEnabled()
         ? humanizeClickPoint(live.node.bounds, {
             seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
             screen: { width: geometry.width, height: geometry.height },
@@ -1595,7 +1605,7 @@ export class IphoneControlAdapter implements AdapterPort {
           reason: 'geometry_unavailable',
         });
       }
-      const center = this.config.humanize
+      const center = this.humanizeEnabled()
         ? humanizeClickPoint(live.node.bounds, {
             seed: humanizeSeed(cmd.cmd_id, 'input-focus', cmd.target.node_id ?? ''),
             screen: { width: geometry.width, height: geometry.height },

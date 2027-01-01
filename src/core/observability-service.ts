@@ -379,14 +379,31 @@ export class ObservabilityService {
   }
 
   private async collectTargetHealths(): Promise<TargetHealth[]> {
-    const ids = [...new Set([...this.core.targets.keys(), ...this.core.runtimes.keys()])].sort();
+    const ids = this.knownHealthTargetIds();
     const nowMono = this.core.clock.mono_now_ms();
     return Promise.all(ids.map((target_id) => this.targetHealth(target_id, nowMono)));
   }
 
+  /**
+   * 健康列表包含当前发现的目标与仍存活（active/idle）的运行时目标。
+   * 已关闭的运行时不再服务任何调用：如果目标也已从发现列表消失（设备拔出、
+   * 页面关闭），它不应继续以“不可用目标”污染健康汇总；如果目标仍在发现
+   * 列表中（例如空闲超时关闭会话），则只按发现到的目标本身报告健康状态。
+   */
+  private knownHealthTargetIds(): string[] {
+    const ids = new Set<string>(this.core.targets.keys());
+    for (const runtime of this.core.runtimes.values()) {
+      if (runtime.state !== 'closed') ids.add(runtime.target.target_id);
+    }
+    return [...ids].sort();
+  }
+
   private async targetHealth(target_id: string, nowMono: number): Promise<TargetHealth> {
-    const runtime = this.core.runtimes.get(target_id);
-    const target = this.core.targets.get(target_id) ?? runtime?.target;
+    const rawRuntime = this.core.runtimes.get(target_id);
+    // 已关闭的运行时等价于“当前没有会话”：仍按目标本身（若仍被发现）报告，
+    // 不能把目标误标为不可用，也不能回放上一个会话的帧/错误统计。
+    const runtime = rawRuntime !== undefined && rawRuntime.state !== 'closed' ? rawRuntime : undefined;
+    const target = this.core.targets.get(target_id) ?? rawRuntime?.target;
     if (!target) {
       throw new AutomationError('TARGET_NOT_FOUND', '未知目标', { details: { reason: 'not_found' } });
     }
@@ -401,9 +418,10 @@ export class ObservabilityService {
     }
     const probe = adapterId ? this.core.probes.get(adapterId) : undefined;
     const available = probe ? probe.available : target.status === 'ready';
-    const closed = runtime?.state === 'closed';
     const connected = runtime
-      ? !closed && (runtime.lastHealth ? runtime.lastHealth.connected : true)
+      ? runtime.lastHealth
+        ? runtime.lastHealth.connected
+        : true
       : target.status === 'ready';
     const degradedCapabilities = runtime
       ? [
@@ -422,12 +440,10 @@ export class ObservabilityService {
       !available ||
       target.status === 'unauthorized' ||
       target.status === 'unavailable' ||
-      closed ||
       (runtime?.lastHealth && !runtime.lastHealth.connected)
     ) {
       status = 'unavailable';
       if (target.status === 'unauthorized') reasons.push('TARGET_UNAUTHORIZED');
-      else if (closed) reasons.push('SESSION_CLOSED');
       else reasons.push('ADAPTER_UNAVAILABLE');
     } else {
       const failureReasons = runtime ? this.core.healthFailureReasons(runtime) : [];
@@ -439,14 +455,10 @@ export class ObservabilityService {
         runtime.lastUnstableSinceMonoMs !== undefined &&
         nowMono - runtime.lastUnstableSinceMonoMs > 5000;
       if (unstable) reasons.push('FRAME_UNSTABLE');
-      const optionalDegraded =
-        this.config.features.local_ai &&
-        Boolean(
-          this.core.optionalHealth.local_ai &&
-          (this.core.optionalHealth.local_ai as { degraded?: boolean }).degraded,
-        );
-      if (optionalDegraded) reasons.push('OPTIONAL_DEGRADED');
-      status = failureReasons.length > 0 || unstable || optionalDegraded ? 'degraded' : 'healthy';
+      // 可选模块（LocalAI 等）的可用性在 plugin.optional 中单独报告，不计入
+      // 目标健康：目标适配器/会话本身健康时不应因未使用/未探测的可选服务
+      // 被标成 degraded（否则每个目标都会被误报）。
+      status = failureReasons.length > 0 || unstable ? 'degraded' : 'healthy';
     }
     const age = runtime && current ? Math.max(0, nowMono - current.publishedAtMonoMs) : null;
     const health: TargetHealth = {
@@ -527,7 +539,7 @@ export class ObservabilityService {
       if (
         typeof req.target_id !== 'string' ||
         req.target_id.length === 0 ||
-        (!this.core.targets.has(req.target_id) && !this.core.runtimes.has(req.target_id))
+        !this.knownHealthTargetIds().includes(req.target_id)
       ) {
         throw new AutomationError('TARGET_NOT_FOUND', '未知目标', { details: { reason: 'not_found' } });
       }
@@ -558,7 +570,7 @@ export class ObservabilityService {
       allTargetHealths = await this.collectTargetHealths();
       targets = allTargetHealths.slice(0, 50);
     }
-    const allTargetCount = new Set([...this.core.targets.keys(), ...this.core.runtimes.keys()]).size;
+    const allTargetCount = this.knownHealthTargetIds().length;
     const displayedIds = new Set(targets.map((target) => target.target_id));
     const allStatuses = allTargetHealths;
     const activeSessions = [...this.core.runtimes.values()].filter(
@@ -578,10 +590,13 @@ export class ObservabilityService {
       if (enabledExplorer && enabledExplorer.available === false) pluginReasons.add('OPTIONAL_DEGRADED');
     }
     let pluginStatus: 'healthy' | 'degraded' | 'unavailable' = 'healthy';
-    if (!storageOk || allStatuses.some((target) => target.status === 'unavailable'))
-      pluginStatus = 'unavailable';
+    // 插件级不可用只在“基础能力不可用”或“所有已发现目标都不可用”时判定；
+    // 只要仍有可用目标（例如 Android 正常、部分 WebView 未开启调试），应区分
+    // 为局部降级而非整体不可用。
+    const anyUsableTarget = allStatuses.some((target) => target.status !== 'unavailable');
+    if (!storageOk || (allStatuses.length > 0 && !anyUsableTarget)) pluginStatus = 'unavailable';
     else if (
-      allStatuses.some((target) => target.status === 'degraded') ||
+      allStatuses.some((target) => target.status !== 'healthy') ||
       this.core.storageState.evidence === 'degraded' ||
       this.core.storageState.audit !== 'ok' ||
       pluginReasons.size > 0

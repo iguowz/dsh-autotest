@@ -264,7 +264,33 @@ export function parseUiBounds(raw: string | undefined): Rect {
 export function roleForUiClass(className: string): string {
   const mapped = ROLE_BY_CLASS[className];
   if (mapped !== undefined) return mapped;
-  const segment = className.split('.').pop()?.trim().toLowerCase() ?? '';
+  const rawSegment = className.split('.').pop()?.trim() ?? '';
+  // 应用自定义控件（如 ShortSeriesScaleTextView / HwButton）按基类后缀归一化，
+  // 否则 dumpsys 回退或自绘控件会把类名当成 role，界面元素列表出现
+  // “shortseriesscaletextview”这类与真实控件语义不一致的展示。
+  if (/^(?:[A-Za-z0-9_$]+)$/.test(rawSegment)) {
+    const suffixRoles: ReadonlyArray<readonly [RegExp, string]> = [
+      [/(?:EditText|AutoCompleteTextView)$/, 'textbox'],
+      [/RadioButton$/, 'radio'],
+      [/CheckBox$/, 'checkbox'],
+      [/ToggleButton$|Switch$/, 'switch'],
+      [/SeekBar$/, 'slider'],
+      [/ProgressBar$/, 'progressbar'],
+      [/Spinner$/, 'combobox'],
+      [/(?:ListView|RecyclerView|GridView)$/, 'list'],
+      [/ImageView$/, 'image'],
+      [/Button$/, 'button'],
+      [/TextView$/, 'text'],
+    ];
+    for (const [pattern, role] of suffixRoles) {
+      if (pattern.test(rawSegment)) return role;
+    }
+  }
+  const segment = rawSegment.toLowerCase();
+  // 混淆后的单字母容器（r / e / a / z 等）没有可读语义，统一归为 generic。
+  if (/^[a-z][a-z0-9_-]*$/.test(segment)) {
+    return segment.length <= 2 ? 'generic' : segment;
+  }
   return /^[a-z][a-z0-9_-]*$/.test(segment) ? segment : 'generic';
 }
 

@@ -115,6 +115,16 @@ function positiveInt(value: unknown): number | null {
 }
 
 export class UIAutomator2Adapter {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = UIAUTOMATOR2_ADAPTER_ID;
   readonly kind: TargetKind = 'android';
   readonly transport: Transport = 'uiautomator2';
@@ -1008,7 +1018,7 @@ export class UIAutomator2Adapter {
     }
     const bounds = cmd.target.bounds_capture as Rect | undefined;
     if (!bounds || bounds.w <= 0 || bounds.h <= 0) return null;
-    if (this.config.humanize) {
+    if (this.humanizeEnabled()) {
       // 人工化点击：在元素范围内随机落点，保留内边距避免点到边缘。
       return humanizeClickPoint(bounds, {
         seed: humanizeSeed(cmd.cmd_id, purpose, cmd.target.node_id ?? ''),
@@ -1252,7 +1262,7 @@ export class UIAutomator2Adapter {
             reason: 'coordinate_out_of_bounds',
           });
         }
-        if (this.config.humanize) {
+        if (this.humanizeEnabled()) {
           // 人工化滑动：用服务端 swipePoints 多点手势注入带弧度的路径；
           // 旧版服务不支持/拒绝该 RPC 时回退原直线 swipe，保证动作不丢失。
           const screen = { width: geometry.width, height: geometry.height };

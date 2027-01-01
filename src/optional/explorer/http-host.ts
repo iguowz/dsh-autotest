@@ -348,6 +348,11 @@ export class ExplorerHttpHost {
         path: '/settings/endpoints/save',
         handler: (body, request) => this.handleEndpointSettingsSave(body, request),
       },
+      { path: '/settings/humanize', handler: (_body, request) => this.handleHumanizeSettingsGet(request) },
+      {
+        path: '/settings/humanize/save',
+        handler: (body, request) => this.handleHumanizeSettingsSave(body, request),
+      },
       { path: '/evidence', handler: (body, request) => this.handleEvidence(body, request) },
       {
         path: '/evidence/artifact',
@@ -956,6 +961,19 @@ export class ExplorerHttpHost {
   ): Promise<Response> {
     const connection = this.requireConnection(request);
     return ok(await this.options.explorer.saveEndpointSettings(body, this.contextFor(connection)));
+  }
+
+  private async handleHumanizeSettingsGet(request: Request): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.getHumanizeSettings(this.contextFor(connection)));
+  }
+
+  private async handleHumanizeSettingsSave(
+    body: Record<string, unknown>,
+    request: Request,
+  ): Promise<Response> {
+    const connection = this.requireConnection(request);
+    return ok(await this.options.explorer.saveHumanizeSettings(body, this.contextFor(connection)));
   }
 
   // AutoTest 任务/计划路由：连接校验与参数外形校验在 HTTP 层完成，来源/DSL/计划语义

@@ -145,15 +145,12 @@ const zh: LocaleDict = {
   'preview.tier.static': '静止帧',
   'preview.tier.quasi_static': '准静止帧',
   'preview.tier.changing': '变化帧',
-  'auto.detail.liveStructureReadonly':
-    '只读结构：界面元素尚未连续稳定，仅展示同一实时安全树；稳定后将自动签发 ref 并开放元素操作',
   'auto.detail.elementActionsNeedStatic':
-    '界面元素尚未稳定：可查看、复制只读结构，或在预览画面手动点击坐标；连续帧元素稳定后自动签发 ref 并开放元素动作。',
-  'auto.detail.readonlyBadge': '只读',
+    '界面元素尚未稳定：可在预览画面手动点击坐标；连续帧元素稳定后自动签发 ref 并开放元素动作。',
   'auto.detail.selectedElementNotStable':
-    '该元素内容刚变化或尚未连续稳定，仅可查看/复制只读信息；待连续帧内容稳定后自动签发 ref 并开放元素动作。',
+    '该元素内容刚变化或尚未连续稳定，暂不可操作；待连续帧内容稳定后自动签发 ref 并开放元素动作。',
   'auto.detail.selectedElementNoArea':
-    '该元素当前没有可见的可点击区域（宽或高为 0，或完全位于截图之外），仅可查看/复制只读信息；请选择其他元素或直接操作预览画面。',
+    '该元素当前没有可见的可点击区域（宽或高为 0，或完全位于截图之外）；请选择其他元素或直接操作预览画面。',
   'preview.diff': '画面差异',
   'preview.frame': '帧',
   'auto.detail.staleReason.awaiting_static': '等待静止帧发布',
@@ -732,6 +729,16 @@ const zh: LocaleDict = {
   'auto.env.endpointSaving': '保存中…',
   'auto.env.endpointSaved': '端点配置已保存并生效',
   'auto.env.endpointLoading': '加载端点配置…',
+  'auto.env.humanize': '模拟人工',
+  'auto.env.humanizeHint': '让点击与滑动更接近真实手指操作，同时保持目标时长与证据叠加',
+  'auto.env.humanizeEnable': '启用模拟人工输入（humanize）',
+  'auto.env.humanizeDetail':
+    '开启后：元素点击在控件范围内随机落点（坐标点击保持精确），滑动使用弧度多点轨迹并校准总时长；ADB/u2 按设备实测开销选择点数与步数，Web/WebView 按目标时刻节拍发送。关闭后恢复精确坐标与直线滑动。保存后立即生效，无需重启插件。',
+  'auto.env.humanizeSave': '保存模拟人工设置',
+  'auto.env.humanizeSaving': '保存中…',
+  'auto.env.humanizeSaved': '模拟人工设置已保存并立即生效',
+  'auto.env.humanizeLoading': '正在加载模拟人工设置…',
+  'auto.env.humanizeLoadFailed': '模拟人工设置加载失败',
   'auto.safety.loading': '正在读取安全策略…',
   'auto.safety.loadFailed': '安全策略加载失败',
   'auto.safety.empty': '暂无条目',
@@ -763,6 +770,8 @@ const zh: LocaleDict = {
   'auto.detail.elementFilterInputable': '可输入',
   'auto.detail.elementFilterHasLabel': '含标签',
   'auto.detail.elementsFilterEmpty': '没有符合筛选条件的界面元素。',
+  'auto.detail.elementsTruncated': '共 {total} 个界面元素，当前展示前 {shown} 个。',
+  'auto.detail.treeTruncatedCount': '共 {total} 个结构节点，当前展示前 {shown} 个。',
   'auto.detail.elementsHint':
     '选择元素后可在右侧操作面板精确点击、输入或替换文本，并在界面检查顶部复制定位信息。',
   'auto.detail.noSelection': '尚未选中元素，也可直接操作屏幕。',
@@ -1059,15 +1068,12 @@ const en: LocaleDict = {
   'preview.tier.static': 'Static',
   'preview.tier.quasi_static': 'Quasi-static',
   'preview.tier.changing': 'Changing',
-  'auto.detail.liveStructureReadonly':
-    'Read-only structure: elements are not yet stable across frames. Once stable, refs and element actions appear automatically',
   'auto.detail.elementActionsNeedStatic':
-    'Interface elements are not stable yet: view or copy the read-only structure, or tap the preview to send coordinates. Refs and element actions appear automatically once elements stay stable across frames.',
-  'auto.detail.readonlyBadge': 'Read-only',
+    'Interface elements are not stable yet: tap the preview to send coordinates. Refs and element actions appear automatically once elements stay stable across frames.',
   'auto.detail.selectedElementNotStable':
-    'This element just changed or is not stable across frames yet. View/copy is read-only until its content stays stable; refs and element actions will then be issued automatically.',
+    'This element just changed or is not stable across frames yet. Refs and element actions will be issued automatically once its content stays stable.',
   'auto.detail.selectedElementNoArea':
-    'This element has no visible clickable area (zero width/height or entirely outside the capture). View/copy stays read-only; select another element or operate directly on the preview.',
+    'This element has no visible clickable area (zero width/height or entirely outside the capture). Select another element or operate directly on the preview.',
   'preview.diff': 'Visual diff',
   'preview.frame': 'Frame',
   'auto.detail.staleReason.awaiting_static': 'Waiting for a static frame',
@@ -1665,6 +1671,17 @@ const en: LocaleDict = {
   'auto.env.endpointSaving': 'Saving…',
   'auto.env.endpointSaved': 'Endpoint settings saved and applied',
   'auto.env.endpointLoading': 'Loading endpoint settings…',
+  'auto.env.humanize': 'Simulate human input',
+  'auto.env.humanizeHint':
+    'Make clicks and swipes closer to real touch input while preserving target duration and evidence overlays',
+  'auto.env.humanizeEnable': 'Enable simulated human input (humanize)',
+  'auto.env.humanizeDetail':
+    'When enabled: element clicks land at a random point inside the control (point clicks stay exact), swipes use a curved multi-point path calibrated to the target duration; ADB/u2 chooses points and per-segment steps from measured device cost, Web/WebView pace moves against absolute target times. When disabled, exact coordinates and straight swipes are restored. Changes apply immediately without restarting the plugin.',
+  'auto.env.humanizeSave': 'Save human input settings',
+  'auto.env.humanizeSaving': 'Saving…',
+  'auto.env.humanizeSaved': 'Human input settings saved and applied',
+  'auto.env.humanizeLoading': 'Loading human input settings…',
+  'auto.env.humanizeLoadFailed': 'Failed to load human input settings',
   'auto.safety.loading': 'Loading safety policy…',
   'auto.safety.loadFailed': 'Failed to load safety policy',
   'auto.safety.empty': 'No entries',
@@ -1698,6 +1715,8 @@ const en: LocaleDict = {
   'auto.detail.elementFilterInputable': 'Inputable',
   'auto.detail.elementFilterHasLabel': 'Labeled',
   'auto.detail.elementsFilterEmpty': 'No elements match the current filters.',
+  'auto.detail.elementsTruncated': '{total} interface elements in total; showing the first {shown}.',
+  'auto.detail.treeTruncatedCount': '{total} structure nodes in total; showing the first {shown}.',
   'auto.detail.elementsHint':
     'Select an element for precise clicks, input, or replacement, and copy its locators at the top of the inspect workspace.',
   'auto.detail.noSelection': 'No element selected; you can still operate the screen directly.',
@@ -2175,6 +2194,19 @@ function samePreviewElement(a: PreviewElement, b: PreviewElement): boolean {
   return ab.x === bb.x && ab.y === bb.y && ab.w === bb.w && ab.h === bb.h;
 }
 
+/** 宽松身份匹配：ref/稳定定位器或角色+文案一致即可跨帧延续已选元素，
+ * 覆盖实时帧结构短暂不稳定导致 ref 暂缺或位置轻微抖动的场景。 */
+function samePreviewElementLoose(a: PreviewElement, b: PreviewElement): boolean {
+  if (a.ref !== undefined && b.ref !== undefined && a.ref === b.ref) return true;
+  const aLocator = a.resource_id ?? a.test_id ?? a.accessibility_id ?? a.xpath ?? a.css_path;
+  const bLocator = b.resource_id ?? b.test_id ?? b.accessibility_id ?? b.xpath ?? b.css_path;
+  if (aLocator !== undefined && bLocator !== undefined && aLocator === bLocator) return true;
+  if (a.role !== b.role) return false;
+  const aLabel = a.name ?? a.text;
+  const bLabel = b.name ?? b.text;
+  return aLabel !== undefined && bLabel !== undefined && aLabel === bLabel;
+}
+
 interface PreviewView {
   target_id: string;
   session_id: string;
@@ -2193,6 +2225,8 @@ interface PreviewView {
     variant: 'thumb' | 'full';
   };
   elements?: PreviewElement[];
+  elements_total?: number;
+  elements_truncated?: boolean;
   tree?: PreviewTree;
   health: Record<string, unknown>;
   captured_at_ms: number;
@@ -2555,6 +2589,10 @@ interface EndpointSettingsView {
   uiautodev_endpoint: string;
   appium_url: string;
   wda_url: string;
+  revision: number;
+}
+interface HumanizeSettingsView {
+  humanize: boolean;
   revision: number;
 }
 
@@ -3007,6 +3045,17 @@ class ExplorerApi {
     expected_revision?: number;
   }): Promise<EndpointSettingsView> {
     return this.call('/settings/endpoints/save', body, { timeout_ms: 15_000 });
+  }
+
+  getHumanizeSettings(): Promise<HumanizeSettingsView> {
+    return this.call('/settings/humanize', {}, { timeout_ms: 15_000 });
+  }
+
+  saveHumanizeSettings(body: {
+    humanize: boolean;
+    expected_revision?: number;
+  }): Promise<HumanizeSettingsView> {
+    return this.call('/settings/humanize/save', body, { timeout_ms: 15_000 });
   }
 
   imageUrl(uri: string): string {
@@ -3868,6 +3917,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [endpointLoading, setEndpointLoading] = useState(false);
   const [endpointSaving, setEndpointSaving] = useState(false);
   const [endpointError, setEndpointError] = useState<SafeError | null>(null);
+  const [humanizeSettings, setHumanizeSettings] = useState<HumanizeSettingsView | null>(null);
+  const [humanizeForm, setHumanizeForm] = useState(true);
+  const [humanizeLoading, setHumanizeLoading] = useState(false);
+  const [humanizeSaving, setHumanizeSaving] = useState(false);
+  const [humanizeError, setHumanizeError] = useState<SafeError | null>(null);
 
   const tasksRef = useRef<TaskRunView[]>([]);
   const taskStatusRef = useRef<Map<string, { status: string; items: Map<number, string> }>>(new Map());
@@ -4020,6 +4074,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     pickedElement === null
       ? -1
       : detailElements.findIndex((candidate) => samePreviewElement(candidate, pickedElement));
+  const pickedLooseIndex =
+    pickedElement === null || pickedIndex >= 0
+      ? pickedIndex
+      : detailElements.findIndex((candidate) => samePreviewElementLoose(candidate, pickedElement));
   // 点击结构树中不在元素摘要里的容器时，不再把首项当作选中项，确保高亮只落在树节点边界。
   const safeIndex =
     detailElements.length === 0
@@ -4028,7 +4086,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         ? selectedTreeNode !== undefined && selectedTreeNodeElementIndex < 0
           ? -1
           : 0
-        : pickedIndex;
+        : pickedLooseIndex;
   const selectedElement = safeIndex >= 0 ? detailElements[safeIndex] : undefined;
   // 可复制定位信息统一放在界面检查模块顶部：界面元素页优先当前选中元素，
   // 结构树页优先当前选中树节点；终端/设备信息页不展示定位信息面板。
@@ -4074,19 +4132,24 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const canAct = Boolean(canUseControlPanel && previewElementsExecutable);
   const detailCaptureWidth = debugPreviewActive
     ? (debugInspect?.viewport.width ?? debugSession?.viewport.width ?? 0)
-    : (detailView?.capture_width ?? detailView?.image.width ?? 0);
+    : (detailView?.live?.width ?? detailView?.capture_width ?? detailView?.image.width ?? 0);
   const detailCaptureHeight = debugPreviewActive
     ? (debugInspect?.viewport.height ?? debugSession?.viewport.height ?? 0)
-    : (detailView?.capture_height ?? detailView?.image.height ?? 0);
+    : (detailView?.live?.height ?? detailView?.capture_height ?? detailView?.image.height ?? 0);
   // 真实设备的无障碍树常含 0 宽/越界的占位布局节点；它们可保留在列表中
   // 只读查看，但没有可点击区域，不能作为元素动作的依据或落点。
+  // 列表刷新可能因元素换 ref/轻微位移而暂时匹配不到当前选中项：高亮框回退到
+  // 上次选中的几何与最新采集尺寸，保证“选中的元素始终有框”，直到选中被清除。
+  const highlightElement = selectedElement ?? pickedElement ?? undefined;
   const selectedElementBounds = clipPreviewRect(
-    selectedElement?.bounds,
+    highlightElement?.bounds,
     detailCaptureWidth,
     detailCaptureHeight,
   );
   const selectedElementHasArea =
     selectedElement !== undefined && selectedElement.visible !== false && selectedElementBounds !== null;
+  const highlightElementHasArea =
+    highlightElement !== undefined && highlightElement.visible !== false && selectedElementBounds !== null;
   // 元素动作（含“点击选中元素”的坐标换算）只允许来自服务端签发 ref、
   // 非只读且有正面积可见区域的元素；内容未稳定或没有可点区域都禁止执行。
   const selectedElementExecutable = Boolean(
@@ -4397,6 +4460,23 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     }
   }, [api, connectionLost]);
 
+  const loadHumanizeSettings = useCallback(async (): Promise<void> => {
+    if (api.id === null) return;
+    setHumanizeLoading(true);
+    try {
+      const result = await api.getHumanizeSettings();
+      setHumanizeSettings(result);
+      setHumanizeForm(result.humanize);
+      setHumanizeError(null);
+    } catch (error) {
+      const safe = toSafeError(error);
+      setHumanizeError(safe);
+      connectionLost(safe);
+    } finally {
+      setHumanizeLoading(false);
+    }
+  }, [api, connectionLost]);
+
   const loadTaskConfig = useCallback(async (): Promise<void> => {
     if (api.id === null) return;
     try {
@@ -4539,7 +4619,14 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     void refreshSchedules(true);
     const targetTimer = window.setInterval(() => {
       if (!stopped) void refreshTargets('silent');
-    }, 5_000);
+    }, 3_000);
+    // 从其他标签页/窗口切回工作台时立即刷新一次，不再等下一个轮询周期；
+    // 设备插拔/授权状态变化能在回到页面的一瞬间反映出来。
+    const refreshOnVisible = (): void => {
+      if (!stopped && document.visibilityState === 'visible') void refreshTargets('silent');
+    };
+    document.addEventListener('visibilitychange', refreshOnVisible);
+    window.addEventListener('focus', refreshOnVisible);
     const caseTimer = window.setInterval(() => {
       if (!stopped) void refreshCases(false);
     }, 10_000);
@@ -4565,6 +4652,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       window.clearInterval(targetTimer);
       window.clearInterval(caseTimer);
       window.clearInterval(scheduleTimer);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
+      window.removeEventListener('focus', refreshOnVisible);
       if (taskTimer !== null) window.clearTimeout(taskTimer);
     };
   }, [
@@ -4625,7 +4714,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     void loadModelSettings();
     void loadSafetyPolicy();
     void loadEndpointSettings();
-  }, [phase, nav, loadModelSettings, loadSafetyPolicy, loadEndpointSettings]);
+    void loadHumanizeSettings();
+  }, [phase, nav, loadModelSettings, loadSafetyPolicy, loadEndpointSettings, loadHumanizeSettings]);
 
   // 详情预览开始后刷新一次目标卡片，让分辨率/电量尽快补齐（Host 指标环
   // 的首个采样通常在预览启动后 1 秒内出现）；不等待常规轮询。
@@ -4717,7 +4807,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           const failure = refreshed.errors.find((entry) => entry.subscription_id === subId);
           if (failure) {
             const code = failure.error.code;
-            if (code === 'STALE_REF' || code === 'PERMISSION_DENIED') {
+            if (code === 'STALE_REF' || code === 'PERMISSION_DENIED' || code === 'SESSION_NOT_FOUND') {
               const staleId = subId;
               subId = null;
               version = 0;
@@ -4744,11 +4834,12 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         if (stopped) return;
         const safe = toSafeError(error);
         if (connectionLost(safe)) return;
-        setIssue({
-          state: safe.code === 'STABILITY_TIMEOUT' || safe.code === 'FRAME_STALE' ? 'pending' : 'error',
-          error: safe,
-        });
-        if (!reportedError) {
+        const recoverableOpen =
+          safe.code === 'STABILITY_TIMEOUT' ||
+          safe.code === 'FRAME_STALE' ||
+          safe.code === 'SESSION_NOT_FOUND';
+        setIssue(recoverableOpen ? { state: 'pending' } : { state: 'error', error: safe });
+        if (!recoverableOpen && !reportedError) {
           reportedError = true;
           appendLog(
             'error',
@@ -5222,8 +5313,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 
   const elementBoxStyle = (bounds: Rect): Record<string, string> => {
     if (!detailView) return {};
-    const width = detailView.capture_width ?? detailView.image.width;
-    const height = detailView.capture_height ?? detailView.image.height;
+    const width = detailView.live?.width ?? detailView.capture_width ?? detailView.image.width;
+    const height = detailView.live?.height ?? detailView.capture_height ?? detailView.image.height;
     if (width <= 0 || height <= 0) return {};
     return {
       left: `${(bounds.x / width) * 100}%`,
@@ -6272,7 +6363,9 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   };
 
   const openNewCaseEditor = (): void => {
-    const targetId = readyTargets[0]?.target_id ?? targets[0]?.target_id ?? 'android-fake-1';
+    // 没有任何目标时保留空字符串，由用例校验提示用户填写真实 target_id；
+    // 不能写入测试替身 ID 冒充可用目标，否则保存/运行时才暴露错误。
+    const targetId = readyTargets[0]?.target_id ?? targets[0]?.target_id ?? '';
     const template = {
       dsl_version: 1,
       name: tRef.current('auto.cases.templateName'),
@@ -6612,6 +6705,30 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
         setNotice({ kind: 'error', error: safe });
       } finally {
         setEndpointSaving(false);
+      }
+    })();
+  };
+
+  const saveHumanizeSettings = (): void => {
+    if (humanizeSaving || humanizeSettings === null) return;
+    setHumanizeSaving(true);
+    setHumanizeError(null);
+    void (async () => {
+      try {
+        const result = await api.saveHumanizeSettings({
+          humanize: humanizeForm,
+          expected_revision: humanizeSettings.revision,
+        });
+        setHumanizeSettings(result);
+        setHumanizeForm(result.humanize);
+        setNotice({ kind: 'success', text: tRef.current('auto.env.humanizeSaved') });
+        appendLog('success', tRef.current('auto.env.humanizeSaved'));
+      } catch (error) {
+        const safe = toSafeError(error);
+        setHumanizeError(safe);
+        setNotice({ kind: 'error', error: safe });
+      } finally {
+        setHumanizeSaving(false);
       }
     })();
   };
@@ -8503,1545 +8620,1586 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
             )}
           </section>
         )}
-        <div className="autotest-detailWorkbench">
-          <section className="autotest-panel autotest-previewPanel">
-            <div className="autotest-viewerHead">
-              <div className="autotest-viewerSummary">
-                <div className="autotest-modeSwitch" role="group" aria-label={t('auto.detail.inspectMode')}>
-                  <button
-                    type="button"
-                    className={`autotest-segment ${!inspectMode ? 'isActive' : ''}`}
-                    aria-pressed={!inspectMode}
-                    onClick={() => {
-                      setInspectMode(false);
-                      setInspectError(null);
-                      setTouchFeedback(null);
-                    }}
-                  >
-                    {t('auto.detail.actMode')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`autotest-segment ${inspectMode ? 'isActive' : ''}`}
-                    aria-pressed={inspectMode}
-                    onClick={() => {
-                      setInspectMode(true);
-                      setInspectError(null);
-                      setTouchFeedback(null);
-                    }}
-                  >
-                    {t('auto.detail.inspectMode')}
-                  </button>
-                  <label className="autotest-checkRow" title={t('auto.detail.showRefs')}>
-                    <input
-                      type="checkbox"
-                      data-testid="autotest-toggle-ref-boxes"
-                      checked={showRefs}
-                      onChange={(event: CheckboxChange) => setShowRefs(event.currentTarget.checked)}
-                    />
-                    {t('auto.detail.showRefs')}
-                  </label>
-                </div>
-                <span className={`autotest-tier autotest-tier-${detailTier ?? 'pending'}`}>
-                  {t('auto.detail.tier')} ·{' '}
-                  {detailTier !== null ? t(`preview.tier.${detailTier}`) : t('auto.detail.waiting')}
-                </span>
-                {detailTier !== null &&
-                  detailTier !== 'static' &&
-                  (detailElements.length > 0 || detailTreeNodes.length > 0) &&
-                  detailView?.live?.refs_executable !== true && (
-                    <span
-                      className="autotest-metaChip autotest-readonlyChip"
-                      data-testid="autotest-live-structure-readonly"
+        <div className="autotest-detailGrid">
+          <div className="autotest-detailWorkbench">
+            <section className="autotest-panel autotest-previewPanel">
+              <div className="autotest-viewerHead">
+                <div className="autotest-viewerSummary">
+                  <div className="autotest-modeSwitch" role="group" aria-label={t('auto.detail.inspectMode')}>
+                    <button
+                      type="button"
+                      className={`autotest-segment ${!inspectMode ? 'isActive' : ''}`}
+                      aria-pressed={!inspectMode}
+                      onClick={() => {
+                        setInspectMode(false);
+                        setInspectError(null);
+                        setTouchFeedback(null);
+                      }}
                     >
-                      {t('auto.detail.liveStructureReadonly')}
+                      {t('auto.detail.actMode')}
+                    </button>
+                    <button
+                      type="button"
+                      className={`autotest-segment ${inspectMode ? 'isActive' : ''}`}
+                      aria-pressed={inspectMode}
+                      onClick={() => {
+                        setInspectMode(true);
+                        setInspectError(null);
+                        setTouchFeedback(null);
+                      }}
+                    >
+                      {t('auto.detail.inspectMode')}
+                    </button>
+                    <label className="autotest-checkRow" title={t('auto.detail.showRefs')}>
+                      <input
+                        type="checkbox"
+                        data-testid="autotest-toggle-ref-boxes"
+                        checked={showRefs}
+                        onChange={(event: CheckboxChange) => setShowRefs(event.currentTarget.checked)}
+                      />
+                      {t('auto.detail.showRefs')}
+                    </label>
+                  </div>
+                  <span className={`autotest-tier autotest-tier-${detailTier ?? 'pending'}`}>
+                    {t('auto.detail.tier')} ·{' '}
+                    {detailTier !== null ? t(`preview.tier.${detailTier}`) : t('auto.detail.waiting')}
+                  </span>
+                  {live !== undefined && live.diff !== null && typeof live.diff.ratio === 'number' && (
+                    <span className="autotest-metaChip">
+                      {t('preview.diff')}: {(live.diff.ratio * 100).toFixed(1)}%
+                      {live.diff.structural_changed ? ' · S' : ''}
                     </span>
                   )}
-                {live !== undefined && live.diff !== null && typeof live.diff.ratio === 'number' && (
                   <span className="autotest-metaChip">
-                    {t('preview.diff')}: {(live.diff.ratio * 100).toFixed(1)}%
-                    {live.diff.structural_changed ? ' · S' : ''}
+                    {t('preview.seq')} {live?.seq ?? detailView?.seq ?? '—'}
                   </span>
-                )}
-                <span className="autotest-metaChip">
-                  {t('preview.seq')} {live?.seq ?? detailView?.seq ?? '—'}
-                </span>
-                <span className="autotest-metaChip">
-                  {t('target.frameAge')} {formatMs(live?.frame_age_ms ?? detailView?.frame_age_ms)}
-                </span>
+                  <span className="autotest-metaChip">
+                    {t('target.frameAge')} {formatMs(live?.frame_age_ms ?? detailView?.frame_age_ms)}
+                  </span>
+                </div>
+                {viewerControls}
               </div>
-              {viewerControls}
-            </div>
-            <div className="autotest-viewport" aria-label={t('a11y.preview')}>
-              {detailTarget.kind === 'web' && debugSession !== null && debugEmbedded ? (
-                <div
-                  ref={debugStageRef}
-                  className="autotest-stage autotest-webDebugStage"
-                  data-testid="autotest-web-embedded-preview"
-                >
-                  {debugShot !== null ? (
+              <div className="autotest-viewport" aria-label={t('a11y.preview')}>
+                {detailTarget.kind === 'web' && debugSession !== null && debugEmbedded ? (
+                  <div
+                    ref={debugStageRef}
+                    className="autotest-stage autotest-webDebugStage"
+                    data-testid="autotest-web-embedded-preview"
+                  >
+                    {debugShot !== null ? (
+                      <img
+                        ref={debugImgRef}
+                        className={`autotest-stageImg autotest-webDebugImg ${
+                          inspectMode ? 'isInspecting' : 'isActionable'
+                        }`}
+                        data-testid="autotest-web-embedded-screenshot"
+                        src={debugShot}
+                        alt={t('auto.detail.webWorkspace')}
+                        draggable={false}
+                        decoding="async"
+                        onPointerDown={handleStagePointerDown}
+                        onPointerUp={handleStagePointerUp}
+                        onPointerCancel={() => {
+                          stagePointerRef.current = null;
+                        }}
+                      />
+                    ) : (
+                      <div className="autotest-stageEmpty">
+                        <span className="autotest-spinner" aria-hidden="true" />
+                        <p>{t('auto.detail.browserOpening')}</p>
+                      </div>
+                    )}
+                    {debugShot !== null &&
+                      overlayEnabled &&
+                      detailElements.map((element, index) => {
+                        if (index === safeIndex) return null;
+                        const box = clipElementBounds(element.bounds);
+                        if (box === null || element.visible === false || element.read_only === true)
+                          return null;
+                        return (
+                          <div
+                            key={`debug-${element.ref ?? index}`}
+                            aria-hidden="true"
+                            data-debug-element-ref={element.ref}
+                            className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
+                            style={elementBoxStyle(box)}
+                            onClick={() => pickElement(index)}
+                          />
+                        );
+                      })}
+                    {highlightElementHasArea && selectedElementBounds !== null && (
+                      <div
+                        aria-hidden="true"
+                        data-testid="autotest-debug-selected-element-highlight"
+                        className="autotest-box isSelected autotest-selectedBox"
+                        style={elementBoxStyle(selectedElementBounds)}
+                      />
+                    )}
+                    {debugShot !== null &&
+                      selectedTreeNode !== undefined &&
+                      previewElementsExecutable &&
+                      // 树选中高亮不依赖“显示元素方框”开关：即使取消勾选元素方框，
+                      // 仍要显示当前树节点高亮；方框开启且已映射到元素时由元素框负责选中态。
+                      (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
+                      selectedTreeNode.visible !== false &&
+                      clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
+                        <div
+                          aria-hidden="true"
+                          data-testid="autotest-debug-tree-highlight"
+                          className="autotest-box isSelected isTreeSelected"
+                          style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
+                        />
+                      )}
+                  </div>
+                ) : detailView ? (
+                  <div
+                    className={`autotest-stage ${inspectMode ? 'isInspecting' : ''}`}
+                    style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
+                  >
                     <img
-                      ref={debugImgRef}
-                      className={`autotest-stageImg autotest-webDebugImg ${
-                        inspectMode ? 'isInspecting' : 'isActionable'
-                      }`}
-                      data-testid="autotest-web-embedded-screenshot"
-                      src={debugShot}
-                      alt={t('auto.detail.webWorkspace')}
+                      key={detailView.subscription_id ?? detailView.image.uri ?? 'preview'}
+                      className={`autotest-stageImg ${
+                        previewActionable && !inspectMode ? 'isActionable' : ''
+                      } ${detailView !== undefined && inspectMode ? 'isInspecting' : ''}`}
+                      src={previewImageSrc(detailView)}
+                      alt={`${t('a11y.preview')} ${name}`}
                       draggable={false}
                       decoding="async"
+                      onError={(event: PreviewImageError) => retryLiveImage(event, detailView)}
                       onPointerDown={handleStagePointerDown}
                       onPointerUp={handleStagePointerUp}
                       onPointerCancel={() => {
                         stagePointerRef.current = null;
                       }}
                     />
-                  ) : (
-                    <div className="autotest-stageEmpty">
-                      <span className="autotest-spinner" aria-hidden="true" />
-                      <p>{t('auto.detail.browserOpening')}</p>
-                    </div>
-                  )}
-                  {debugShot !== null &&
-                    overlayEnabled &&
-                    detailElements.map((element, index) => {
-                      const box = clipElementBounds(element.bounds);
-                      if (box === null || element.visible === false || element.read_only === true)
-                        return null;
-                      return (
-                        <div
-                          key={`debug-${element.ref ?? index}`}
-                          aria-hidden="true"
-                          data-debug-element-ref={element.ref}
-                          className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
-                          style={elementBoxStyle(box)}
-                          onClick={() => pickElement(index)}
-                        />
-                      );
-                    })}
-                  {debugShot !== null &&
-                    selectedTreeNode !== undefined &&
-                    previewElementsExecutable &&
-                    // 树选中高亮不依赖“显示元素方框”开关：即使取消勾选元素方框，
-                    // 仍要显示当前树节点高亮；方框开启且已映射到元素时由元素框负责选中态。
-                    (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
-                    selectedTreeNode.visible !== false &&
-                    clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
+                    {overlayEnabled &&
+                      detailElements.map((element, index) => {
+                        if (index === safeIndex) return null;
+                        // 先裁剪到截图范围：无障碍树里的零宽/越界占位节点若照原
+                        // bounds 绘制，会画出伪边框并撑出横向滚动条；裁剪后没有
+                        // 正面积时只保留列表条目，不生成视觉或动作区域。
+                        const box = clipElementBounds(element.bounds);
+                        if (box === null) return null;
+                        // 逐元素签权：只有服务端已签发 ref、非只读且可见的稳定
+                        // 元素才渲染可执行坐标框；刚变化/新增的只读元素不画框。
+                        if (
+                          element.visible === false ||
+                          element.read_only === true ||
+                          typeof element.ref !== 'string' ||
+                          element.ref.length === 0
+                        ) {
+                          return null;
+                        }
+                        const hasLabel =
+                          (typeof element.name === 'string' &&
+                            element.name.length > 0 &&
+                            element.name !== '—') ||
+                          (typeof element.text === 'string' &&
+                            element.text.length > 0 &&
+                            element.text !== '[REDACTED]');
+                        if (
+                          index !== safeIndex &&
+                          element.clickable !== true &&
+                          element.inputable !== true &&
+                          !hasLabel
+                        ) {
+                          return null;
+                        }
+                        // 结构框仅用于可视化命中范围：pointer-events 在 CSS 中关闭，
+                        // 让真实的指针事件始终命中底层图片并换算到采集坐标。
+                        return (
+                          <div
+                            key={`${element.ref ?? index}`}
+                            aria-hidden="true"
+                            data-element-ref={element.ref}
+                            className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
+                            style={elementBoxStyle(box)}
+                            onClick={() => pickElement(index)}
+                          />
+                        );
+                      })}
+                    {highlightElementHasArea && selectedElementBounds !== null && (
                       <div
                         aria-hidden="true"
-                        data-testid="autotest-debug-tree-highlight"
-                        className="autotest-box isSelected isTreeSelected"
-                        style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
+                        data-testid="autotest-selected-element-highlight"
+                        className="autotest-box isSelected autotest-selectedBox"
+                        style={elementBoxStyle(selectedElementBounds)}
                       />
                     )}
-                </div>
-              ) : detailView ? (
-                <div
-                  className={`autotest-stage ${inspectMode ? 'isInspecting' : ''}`}
-                  style={{ transform: `scale(${zoom}) rotate(${rotation}deg)` }}
-                >
-                  <img
-                    key={detailView.subscription_id ?? detailView.image.uri ?? 'preview'}
-                    className={`autotest-stageImg ${
-                      previewActionable && !inspectMode ? 'isActionable' : ''
-                    } ${detailView !== undefined && inspectMode ? 'isInspecting' : ''}`}
-                    src={previewImageSrc(detailView)}
-                    alt={`${t('a11y.preview')} ${name}`}
-                    draggable={false}
-                    decoding="async"
-                    onError={(event: PreviewImageError) => retryLiveImage(event, detailView)}
-                    onPointerDown={handleStagePointerDown}
-                    onPointerUp={handleStagePointerUp}
-                    onPointerCancel={() => {
-                      stagePointerRef.current = null;
-                    }}
-                  />
-                  {overlayEnabled &&
-                    detailElements.map((element, index) => {
-                      // 先裁剪到截图范围：无障碍树里的零宽/越界占位节点若照原
-                      // bounds 绘制，会画出伪边框并撑出横向滚动条；裁剪后没有
-                      // 正面积时只保留列表条目，不生成视觉或动作区域。
-                      const box = clipElementBounds(element.bounds);
-                      if (box === null) return null;
-                      // 逐元素签权：只有服务端已签发 ref、非只读且可见的稳定
-                      // 元素才渲染可执行坐标框；刚变化/新增的只读元素不画框。
-                      if (
-                        element.visible === false ||
-                        element.read_only === true ||
-                        typeof element.ref !== 'string' ||
-                        element.ref.length === 0
-                      ) {
-                        return null;
-                      }
-                      const hasLabel =
-                        (typeof element.name === 'string' &&
-                          element.name.length > 0 &&
-                          element.name !== '—') ||
-                        (typeof element.text === 'string' &&
-                          element.text.length > 0 &&
-                          element.text !== '[REDACTED]');
-                      if (
-                        index !== safeIndex &&
-                        element.clickable !== true &&
-                        element.inputable !== true &&
-                        !hasLabel
-                      ) {
-                        return null;
-                      }
-                      // 结构框仅用于可视化命中范围：pointer-events 在 CSS 中关闭，
-                      // 让真实的指针事件始终命中底层图片并换算到采集坐标。
-                      return (
+                    {selectedTreeNode !== undefined &&
+                      previewElementsExecutable &&
+                      // 同调试分支：树选中是用户显式定位结果，不应被取消勾选的
+                      // ref 方框开关隐藏，否则选中结构树后预览区没有任何反馈。
+                      (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
+                      selectedTreeNode.visible !== false &&
+                      clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
                         <div
-                          key={`${element.ref ?? index}`}
                           aria-hidden="true"
-                          data-element-ref={element.ref}
-                          className={`autotest-box ${index === safeIndex ? 'isSelected' : ''}`}
-                          style={elementBoxStyle(box)}
-                          onClick={() => pickElement(index)}
+                          data-testid="autotest-tree-highlight"
+                          className="autotest-box isSelected isTreeSelected"
+                          style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
                         />
-                      );
-                    })}
-                  {selectedTreeNode !== undefined &&
-                    previewElementsExecutable &&
-                    // 同调试分支：树选中是用户显式定位结果，不应被取消勾选的
-                    // ref 方框开关隐藏，否则选中结构树后预览区没有任何反馈。
-                    (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
-                    selectedTreeNode.visible !== false &&
-                    clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
-                      <div
-                        aria-hidden="true"
-                        data-testid="autotest-tree-highlight"
-                        className="autotest-box isSelected isTreeSelected"
-                        style={elementBoxStyle(clipElementBounds(selectedTreeNode.bounds_rounded)!)}
-                      />
-                    )}
-                  {touchMarkStyle !== undefined && touchFeedback !== null && (
-                    <span
-                      className={`autotest-touchMark autotest-touchMark-${touchFeedback.kind}`}
-                      style={touchMarkStyle}
-                      aria-hidden="true"
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="autotest-stageEmpty">
-                  {activePreviewIssue?.state === 'error' && activePreviewIssue.error ? (
-                    <>
-                      <p className="autotest-errorText">
-                        [{activePreviewIssue.error.code}] {errorSummary(t, activePreviewIssue.error)}
-                      </p>
-                      <button
-                        type="button"
-                        className="autotest-btnSmall"
-                        onClick={() => setPreviewRetryNonce((value) => value + 1)}
-                      >
-                        {t('auto.retry')}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="autotest-spinner" aria-hidden="true" />
-                      <p>{t('auto.detail.waiting')}</p>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            <div className="autotest-previewFoot">
-              <span className={actBlockedMessage !== null ? 'autotest-warnText' : 'autotest-hint'}>
-                {inspectMode
-                  ? t('auto.detail.inspectHint')
-                  : debugPreviewActive
-                    ? t('auto.detail.webDebugControlHint')
-                    : (actBlockedMessage ??
-                      (stageInteractive && !inspectMode
-                        ? t('auto.detail.actScreenHint')
-                        : t('auto.detail.frameHint')))}
-              </span>
-              {captureWidth !== undefined && captureHeight !== undefined && (
-                <span className="autotest-metaChip">
-                  {t('preview.captureSize')} {captureWidth} × {captureHeight}
-                </span>
-              )}
-              {detailView?.stale_reason && !detailView.valid && (
-                <span className="autotest-warnText">
-                  {t('preview.frame')}:{' '}
-                  {detailStaleReasonKey !== null ? t(detailStaleReasonKey) : detailView.stale_reason}
-                </span>
-              )}
-            </div>
-            {inspectMode && (
-              <div className="autotest-inspectPanel" aria-live="polite">
-                {inspectError && <p className="autotest-warnText">{inspectError}</p>}
-                {inspectedPoint && (
-                  <>
-                    <div className="autotest-inspectSummary">
-                      <span
-                        className="autotest-colorSwatch"
-                        style={{ background: inspectedPoint.hex }}
-                        aria-hidden="true"
-                      />
-                      <strong className="autotest-mono" data-testid="autotest-picked-color">
-                        {inspectedPoint.hex} · {inspectedPoint.color}
-                      </strong>
-                      <span className="autotest-metaChip">
-                        {t('auto.detail.sampledPoint')}: {inspectedPoint.x}, {inspectedPoint.y}
-                      </span>
-                      <span className="autotest-metaChip">
-                        {t('preview.seq')} {inspectedPoint.seq}
-                      </span>
-                    </div>
-                    <div className="autotest-inspectGrid">
-                      <div>
-                        <h4 className="autotest-h4">{t('auto.detail.hierarchy')}</h4>
-                        {inspectedPoint.chain === undefined || inspectedPoint.chain.length === 0 ? (
-                          <p className="autotest-empty autotest-smallEmpty">
-                            {t('auto.detail.hierarchyEmpty')}
-                          </p>
-                        ) : (
-                          <ol className="autotest-hierarchyList" data-testid="autotest-hierarchy">
-                            {inspectedPoint.chain.map((node, index) => (
-                              <li
-                                key={`${node.role ?? 'node'}-${index}`}
-                                className={node === inspectedPoint.node ? 'isDeepest' : ''}
-                              >
-                                <span className="autotest-elementRole">{node.role ?? 'element'}</span>
-                                <span>{previewTreeLabel(node) || previewTreeNodeId(node) || '—'}</span>
-                                {node.bounds_rounded && (
-                                  <span className="autotest-elementMeta">
-                                    {node.bounds_rounded.x},{node.bounds_rounded.y} {node.bounds_rounded.w}×
-                                    {node.bounds_rounded.h}
-                                  </span>
-                                )}
-                              </li>
-                            ))}
-                          </ol>
-                        )}
-                      </div>
-                      {inspectedPoint.node !== undefined && (
-                        <div>
-                          <h4 className="autotest-h4">{t('auto.detail.nodeInfo')}</h4>
-                          <div className="autotest-nodeSummary">
-                            <span className="autotest-chip autotest-chipBlue">
-                              {inspectedPoint.node.role ?? 'element'}
-                            </span>
-                            {previewTreeLabel(inspectedPoint.node) && (
-                              <span>{previewTreeLabel(inspectedPoint.node)}</span>
-                            )}
-                            {previewTreeNodeId(inspectedPoint.node) && (
-                              <span className="autotest-mono">{previewTreeNodeId(inspectedPoint.node)}</span>
-                            )}
-                          </div>
-                          {inspectedPoint.node.bounds_rounded && (
-                            <p className="autotest-mono">
-                              {inspectedPoint.node.bounds_rounded.x},{inspectedPoint.node.bounds_rounded.y}{' '}
-                              {inspectedPoint.node.bounds_rounded.w}×{inspectedPoint.node.bounds_rounded.h}
-                            </p>
-                          )}
-                          <div className="autotest-nodeFlags">
-                            <span className="autotest-metaChip">
-                              {inspectedPoint.node.visible === false
-                                ? t('auto.detail.invisible')
-                                : t('auto.detail.visible')}
-                            </span>
-                            {inspectedPoint.node.clickable === true && (
-                              <span className="autotest-metaChip">{t('auto.detail.clickable')}</span>
-                            )}
-                            {inspectedPoint.node.inputable === true && (
-                              <span className="autotest-metaChip">{t('auto.detail.inputable')}</span>
-                            )}
-                            {inspectedPoint.node.sensitive === true && (
-                              <span className="autotest-metaChip">{t('auto.detail.sensitive')}</span>
-                            )}
-                            <span className="autotest-metaChip">
-                              {inspectedPoint.node.enabled === false
-                                ? t('auto.detail.disabled')
-                                : t('auto.detail.enabled')}
-                            </span>
-                          </div>
-                        </div>
                       )}
-                    </div>
-                  </>
+                    {touchMarkStyle !== undefined && touchFeedback !== null && (
+                      <span
+                        className={`autotest-touchMark autotest-touchMark-${touchFeedback.kind}`}
+                        style={touchMarkStyle}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="autotest-stageEmpty">
+                    {activePreviewIssue?.state === 'error' && activePreviewIssue.error ? (
+                      <>
+                        <p className="autotest-errorText">
+                          [{activePreviewIssue.error.code}] {errorSummary(t, activePreviewIssue.error)}
+                        </p>
+                        <button
+                          type="button"
+                          className="autotest-btnSmall"
+                          onClick={() => setPreviewRetryNonce((value) => value + 1)}
+                        >
+                          {t('auto.retry')}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="autotest-spinner" aria-hidden="true" />
+                        <p>{t('auto.detail.waiting')}</p>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </section>
-          <section className="autotest-panel autotest-controlPanel">
-            <div className="autotest-panelHead">
-              <h3 className="autotest-h3">{t('auto.detail.control')}</h3>
-              {ownLease && (
-                <div className="autotest-inlineActions">
-                  {autoLeaseStatus === 'held' && (
-                    <span className="autotest-chip autotest-chipBlue">{t('leases.autoHeld')}</span>
-                  )}
+              <div className="autotest-previewFoot">
+                <span className={actBlockedMessage !== null ? 'autotest-warnText' : 'autotest-hint'}>
+                  {inspectMode
+                    ? t('auto.detail.inspectHint')
+                    : debugPreviewActive
+                      ? t('auto.detail.webDebugControlHint')
+                      : (actBlockedMessage ??
+                        (stageInteractive && !inspectMode
+                          ? t('auto.detail.actScreenHint')
+                          : t('auto.detail.frameHint')))}
+                </span>
+                {captureWidth !== undefined && captureHeight !== undefined && (
                   <span className="autotest-metaChip">
-                    {t(`leases.mode.${ownLease.mode}`)} · {formatMs(ownLease.remaining_ttl_ms)}
+                    {t('preview.captureSize')} {captureWidth} × {captureHeight}
                   </span>
+                )}
+                {detailView?.stale_reason && !detailView.valid && (
+                  <span className="autotest-warnText">
+                    {t('preview.frame')}:{' '}
+                    {detailStaleReasonKey !== null ? t(detailStaleReasonKey) : detailView.stale_reason}
+                  </span>
+                )}
+              </div>
+              {inspectMode && (
+                <div className="autotest-inspectPanel" aria-live="polite">
+                  {inspectError && <p className="autotest-warnText">{inspectError}</p>}
+                  {inspectedPoint && (
+                    <>
+                      <div className="autotest-inspectSummary">
+                        <span
+                          className="autotest-colorSwatch"
+                          style={{ background: inspectedPoint.hex }}
+                          aria-hidden="true"
+                        />
+                        <strong className="autotest-mono" data-testid="autotest-picked-color">
+                          {inspectedPoint.hex} · {inspectedPoint.color}
+                        </strong>
+                        <span className="autotest-metaChip">
+                          {t('auto.detail.sampledPoint')}: {inspectedPoint.x}, {inspectedPoint.y}
+                        </span>
+                        <span className="autotest-metaChip">
+                          {t('preview.seq')} {inspectedPoint.seq}
+                        </span>
+                      </div>
+                      <div className="autotest-inspectGrid">
+                        <div>
+                          <h4 className="autotest-h4">{t('auto.detail.hierarchy')}</h4>
+                          {inspectedPoint.chain === undefined || inspectedPoint.chain.length === 0 ? (
+                            <p className="autotest-empty autotest-smallEmpty">
+                              {t('auto.detail.hierarchyEmpty')}
+                            </p>
+                          ) : (
+                            <ol className="autotest-hierarchyList" data-testid="autotest-hierarchy">
+                              {inspectedPoint.chain.map((node, index) => (
+                                <li
+                                  key={`${node.role ?? 'node'}-${index}`}
+                                  className={node === inspectedPoint.node ? 'isDeepest' : ''}
+                                >
+                                  <span className="autotest-elementRole">{node.role ?? 'element'}</span>
+                                  <span>{previewTreeLabel(node) || previewTreeNodeId(node) || '—'}</span>
+                                  {node.bounds_rounded && (
+                                    <span className="autotest-elementMeta">
+                                      {node.bounds_rounded.x},{node.bounds_rounded.y} {node.bounds_rounded.w}×
+                                      {node.bounds_rounded.h}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                        {inspectedPoint.node !== undefined && (
+                          <div>
+                            <h4 className="autotest-h4">{t('auto.detail.nodeInfo')}</h4>
+                            <div className="autotest-nodeSummary">
+                              <span className="autotest-chip autotest-chipBlue">
+                                {inspectedPoint.node.role ?? 'element'}
+                              </span>
+                              {previewTreeLabel(inspectedPoint.node) && (
+                                <span>{previewTreeLabel(inspectedPoint.node)}</span>
+                              )}
+                              {previewTreeNodeId(inspectedPoint.node) && (
+                                <span className="autotest-mono">
+                                  {previewTreeNodeId(inspectedPoint.node)}
+                                </span>
+                              )}
+                            </div>
+                            {inspectedPoint.node.bounds_rounded && (
+                              <p className="autotest-mono">
+                                {inspectedPoint.node.bounds_rounded.x},{inspectedPoint.node.bounds_rounded.y}{' '}
+                                {inspectedPoint.node.bounds_rounded.w}×{inspectedPoint.node.bounds_rounded.h}
+                              </p>
+                            )}
+                            <div className="autotest-nodeFlags">
+                              <span className="autotest-metaChip">
+                                {inspectedPoint.node.visible === false
+                                  ? t('auto.detail.invisible')
+                                  : t('auto.detail.visible')}
+                              </span>
+                              {inspectedPoint.node.clickable === true && (
+                                <span className="autotest-metaChip">{t('auto.detail.clickable')}</span>
+                              )}
+                              {inspectedPoint.node.inputable === true && (
+                                <span className="autotest-metaChip">{t('auto.detail.inputable')}</span>
+                              )}
+                              {inspectedPoint.node.sensitive === true && (
+                                <span className="autotest-metaChip">{t('auto.detail.sensitive')}</span>
+                              )}
+                              <span className="autotest-metaChip">
+                                {inspectedPoint.node.enabled === false
+                                  ? t('auto.detail.disabled')
+                                  : t('auto.detail.enabled')}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
-            </div>
-            {ownLease ? (
-              <div className="autotest-leaseBox">
-                <p className="autotest-okText">{t('leases.current')}</p>
-                <p className="autotest-hint">{t('leases.autoHint')}</p>
+            </section>
+            <section className="autotest-panel autotest-controlPanel">
+              <div className="autotest-panelHead">
+                <h3 className="autotest-h3">{t('auto.detail.control')}</h3>
+                {ownLease && (
+                  <div className="autotest-inlineActions">
+                    {autoLeaseStatus === 'held' && (
+                      <span className="autotest-chip autotest-chipBlue">{t('leases.autoHeld')}</span>
+                    )}
+                    <span className="autotest-metaChip">
+                      {t(`leases.mode.${ownLease.mode}`)} · {formatMs(ownLease.remaining_ttl_ms)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              {ownLease ? (
+                <div className="autotest-leaseBox">
+                  <p className="autotest-okText">{t('leases.current')}</p>
+                  <p className="autotest-hint">{t('leases.autoHint')}</p>
+                  <div className="autotest-inlineActions">
+                    <button
+                      type="button"
+                      className="autotest-btnSmall"
+                      onClick={renewLease}
+                      disabled={busy !== null}
+                    >
+                      {t('leases.renew')}
+                    </button>
+                    <button
+                      type="button"
+                      className="autotest-btnSmall autotest-btnDanger"
+                      onClick={releaseLease}
+                      disabled={busy !== null}
+                    >
+                      {t('leases.release')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="autotest-leaseBox" data-testid="autotest-auto-lease-state">
+                  {autoLeaseStatus === 'acquiring' && (
+                    <p className="autotest-hint autotest-inlineActions" role="status">
+                      <span className="autotest-spinner" aria-hidden="true" />
+                      {t('leases.autoAcquiring')}
+                    </p>
+                  )}
+                  {autoLeaseStatus === 'paused' && (
+                    <p className="autotest-hint" role="status">
+                      {t('leases.autoPaused')}
+                    </p>
+                  )}
+                  {autoLeaseStatus === 'error' && autoLeaseError !== null && (
+                    <div className="autotest-banner autotest-bannerWarn" role="alert">
+                      <div className="autotest-bannerContent">
+                        <span>{t('leases.autoConflict', { error: errorSummary(t, autoLeaseError) })}</span>
+                        {quickWhitelistError !== null && (
+                          <span className="autotest-bannerDetail">
+                            {errorSummary(t, quickWhitelistError)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="autotest-inlineActions autotest-bannerActions">
+                        {blockedPackageForWhitelist !== null && (
+                          <button
+                            type="button"
+                            className="autotest-btnSmall autotest-btnQuickAllow"
+                            data-testid="autotest-lease-whitelist-add"
+                            data-package={blockedPackageForWhitelist}
+                            title={t('leases.autoAllowPackageHint')}
+                            onClick={allowBlockedPackageAndRetry}
+                            disabled={quickWhitelistBusy || busy !== null}
+                          >
+                            <span aria-hidden="true">＋</span>{' '}
+                            {quickWhitelistBusy
+                              ? t('leases.autoAllowPackageBusy')
+                              : t('leases.autoAllowPackage')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="autotest-btnSmall"
+                          onClick={retryAutoLease}
+                          disabled={quickWhitelistBusy}
+                        >
+                          {t('leases.autoRetry')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <p className="autotest-hint">{t('leases.autoHint')}</p>
+                  {allowShared && (
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        checked={sharedOptIn}
+                        onChange={(event: CheckboxChange) => setSharedOptIn(event.currentTarget.checked)}
+                      />
+                      {t('leases.sharedRisk')}
+                    </label>
+                  )}
+                  {allowShared && sharedOptIn && (
+                    <p className="autotest-warnText">{t('leases.sharedHint')}</p>
+                  )}
+                  <div className="autotest-inlineActions">
+                    <button
+                      type="button"
+                      className="autotest-btn autotest-btnPrimary"
+                      onClick={() => requestLease('exclusive')}
+                      disabled={busy !== null || phase !== 'ready' || autoLeaseStatus === 'acquiring'}
+                    >
+                      {t('leases.acquireExclusive')}
+                    </button>
+                    {allowShared && (
+                      <button
+                        type="button"
+                        className="autotest-btn autotest-btnDanger"
+                        onClick={() => requestLease('shared')}
+                        disabled={
+                          busy !== null ||
+                          !sharedOptIn ||
+                          phase !== 'ready' ||
+                          autoLeaseStatus === 'acquiring'
+                        }
+                      >
+                        {t('leases.acquireShared')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {leases.length > 0 && (
+                <ul className="autotest-leaseList">
+                  {leases.map((entry, index) => (
+                    <li key={entry.lease_id ?? `lease-${index}`}>
+                      <span>{entry.mine ? t('leases.me') : (entry.owner_label ?? t('leases.other'))}</span>
+                      <span>
+                        {t(`leases.mode.${entry.mode}`)} · {formatMs(entry.remaining_ttl_ms)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="autotest-controlDivider" />
+              {actBlockedMessage !== null && <p className="autotest-warnText">{actBlockedMessage}</p>}
+              <div className="autotest-controlSection">
+                <div className="autotest-controlSectionTitle">{t('auto.detail.gestures')}</div>
+                <div className="autotest-gestureRow">
+                  <button
+                    type="button"
+                    className="autotest-keyBtn"
+                    disabled={!canUseControlPanel || debugBusy}
+                    onClick={() => performSwipe('up')}
+                  >
+                    ↑ {t('auto.detail.swipeUp')}
+                  </button>
+                  <button
+                    type="button"
+                    className="autotest-keyBtn"
+                    disabled={!canUseControlPanel || debugBusy}
+                    onClick={() => performSwipe('down')}
+                  >
+                    ↓ {t('auto.detail.swipeDown')}
+                  </button>
+                  <button
+                    type="button"
+                    className="autotest-keyBtn"
+                    disabled={!canUseControlPanel || debugBusy}
+                    onClick={() => sendKeyAction('home')}
+                  >
+                    {t('actions.key.home')}
+                  </button>
+                  <button
+                    type="button"
+                    className="autotest-keyBtn"
+                    disabled={!canUseControlPanel || debugBusy}
+                    onClick={() => sendKeyAction('back')}
+                  >
+                    {t('actions.key.back')}
+                  </button>
+                </div>
+              </div>
+              <div className="autotest-controlSection">
+                <label className="autotest-fieldLabel" htmlFor="autotest-input">
+                  {t('actions.inputLabel')}
+                </label>
+                <textarea
+                  id="autotest-input"
+                  className="autotest-textInput"
+                  rows={2}
+                  value={inputText}
+                  placeholder={t('actions.inputPlaceholder')}
+                  onChange={(event: TextControlChange) => setInputText(event.currentTarget.value)}
+                />
                 <div className="autotest-inlineActions">
                   <button
                     type="button"
                     className="autotest-btnSmall"
-                    onClick={renewLease}
-                    disabled={busy !== null}
+                    disabled={
+                      !canAct ||
+                      debugBusy ||
+                      inputText.length === 0 ||
+                      (selectedElement !== undefined && (!selectedInputable || !selectedElementExecutable))
+                    }
+                    onClick={() => inputIntoSelected('input')}
                   >
-                    {t('leases.renew')}
+                    {t('actions.input')}
                   </button>
                   <button
                     type="button"
-                    className="autotest-btnSmall autotest-btnDanger"
-                    onClick={releaseLease}
-                    disabled={busy !== null}
+                    className="autotest-btnSmall"
+                    disabled={
+                      !canAct ||
+                      debugBusy ||
+                      inputText.length === 0 ||
+                      !selectedInputable ||
+                      !selectedElementExecutable
+                    }
+                    onClick={() => inputIntoSelected('set_text')}
                   >
-                    {t('leases.release')}
+                    {t('actions.set_text')}
+                  </button>
+                  <button
+                    type="button"
+                    className="autotest-btnSmall autotest-btnSmallPrimary"
+                    disabled={!selectedElementExecutable || debugBusy}
+                    onClick={clickSelectedElement}
+                  >
+                    {t('actions.clickElement')}
                   </button>
                 </div>
-              </div>
-            ) : (
-              <div className="autotest-leaseBox" data-testid="autotest-auto-lease-state">
-                {autoLeaseStatus === 'acquiring' && (
-                  <p className="autotest-hint autotest-inlineActions" role="status">
-                    <span className="autotest-spinner" aria-hidden="true" />
-                    {t('leases.autoAcquiring')}
-                  </p>
-                )}
-                {autoLeaseStatus === 'paused' && (
-                  <p className="autotest-hint" role="status">
-                    {t('leases.autoPaused')}
-                  </p>
-                )}
-                {autoLeaseStatus === 'error' && autoLeaseError !== null && (
-                  <div className="autotest-banner autotest-bannerWarn" role="alert">
-                    <div className="autotest-bannerContent">
-                      <span>{t('leases.autoConflict', { error: errorSummary(t, autoLeaseError) })}</span>
-                      {quickWhitelistError !== null && (
-                        <span className="autotest-bannerDetail">{errorSummary(t, quickWhitelistError)}</span>
-                      )}
-                    </div>
-                    <div className="autotest-inlineActions autotest-bannerActions">
-                      {blockedPackageForWhitelist !== null && (
-                        <button
-                          type="button"
-                          className="autotest-btnSmall autotest-btnQuickAllow"
-                          data-testid="autotest-lease-whitelist-add"
-                          data-package={blockedPackageForWhitelist}
-                          title={t('leases.autoAllowPackageHint')}
-                          onClick={allowBlockedPackageAndRetry}
-                          disabled={quickWhitelistBusy || busy !== null}
-                        >
-                          <span aria-hidden="true">＋</span>{' '}
-                          {quickWhitelistBusy
-                            ? t('leases.autoAllowPackageBusy')
-                            : t('leases.autoAllowPackage')}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="autotest-btnSmall"
-                        onClick={retryAutoLease}
-                        disabled={quickWhitelistBusy}
-                      >
-                        {t('leases.autoRetry')}
-                      </button>
-                    </div>
-                  </div>
-                )}
-                <p className="autotest-hint">{t('leases.autoHint')}</p>
-                {allowShared && (
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={sharedOptIn}
-                      onChange={(event: CheckboxChange) => setSharedOptIn(event.currentTarget.checked)}
-                    />
-                    {t('leases.sharedRisk')}
-                  </label>
-                )}
-                {allowShared && sharedOptIn && <p className="autotest-warnText">{t('leases.sharedHint')}</p>}
-                <div className="autotest-inlineActions">
-                  <button
-                    type="button"
-                    className="autotest-btn autotest-btnPrimary"
-                    onClick={() => requestLease('exclusive')}
-                    disabled={busy !== null || phase !== 'ready' || autoLeaseStatus === 'acquiring'}
+                {(!canAct || (selectedElement !== undefined && !selectedElementExecutable)) && (
+                  <p
+                    className="autotest-hint autotest-readonlyHint"
+                    data-testid="autotest-element-actions-disabled-hint"
                   >
-                    {t('leases.acquireExclusive')}
-                  </button>
-                  {allowShared && (
+                    {selectedElement !== undefined && !selectedElementExecutable
+                      ? !selectedElementHasArea
+                        ? t('auto.detail.selectedElementNoArea')
+                        : t('auto.detail.selectedElementNotStable')
+                      : t('auto.detail.elementActionsNeedStatic')}
+                  </p>
+                )}
+              </div>
+              <div className="autotest-controlSection">
+                <div className="autotest-controlSectionTitle">{t('auto.detail.keys')}</div>
+                <div className="autotest-keyGrid">
+                  {keyNames.map((key) => (
                     <button
+                      key={key}
                       type="button"
-                      className="autotest-btn autotest-btnDanger"
-                      onClick={() => requestLease('shared')}
-                      disabled={
-                        busy !== null || !sharedOptIn || phase !== 'ready' || autoLeaseStatus === 'acquiring'
-                      }
+                      className="autotest-keyBtn"
+                      disabled={!canUseControlPanel || debugBusy}
+                      onClick={() => sendKey(key)}
                     >
-                      {t('leases.acquireShared')}
+                      {t(`actions.key.${key}`)}
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
-            )}
-            {leases.length > 0 && (
-              <ul className="autotest-leaseList">
-                {leases.map((entry, index) => (
-                  <li key={entry.lease_id ?? `lease-${index}`}>
-                    <span>{entry.mine ? t('leases.me') : (entry.owner_label ?? t('leases.other'))}</span>
-                    <span>
-                      {t(`leases.mode.${entry.mode}`)} · {formatMs(entry.remaining_ttl_ms)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="autotest-controlDivider" />
-            {actBlockedMessage !== null && <p className="autotest-warnText">{actBlockedMessage}</p>}
-            <div className="autotest-controlSection">
-              <div className="autotest-controlSectionTitle">{t('auto.detail.gestures')}</div>
-              <div className="autotest-gestureRow">
-                <button
-                  type="button"
-                  className="autotest-keyBtn"
-                  disabled={!canUseControlPanel || debugBusy}
-                  onClick={() => performSwipe('up')}
-                >
-                  ↑ {t('auto.detail.swipeUp')}
-                </button>
-                <button
-                  type="button"
-                  className="autotest-keyBtn"
-                  disabled={!canUseControlPanel || debugBusy}
-                  onClick={() => performSwipe('down')}
-                >
-                  ↓ {t('auto.detail.swipeDown')}
-                </button>
-                <button
-                  type="button"
-                  className="autotest-keyBtn"
-                  disabled={!canUseControlPanel || debugBusy}
-                  onClick={() => sendKeyAction('home')}
-                >
-                  {t('actions.key.home')}
-                </button>
-                <button
-                  type="button"
-                  className="autotest-keyBtn"
-                  disabled={!canUseControlPanel || debugBusy}
-                  onClick={() => sendKeyAction('back')}
-                >
-                  {t('actions.key.back')}
-                </button>
-              </div>
-            </div>
-            <div className="autotest-controlSection">
-              <label className="autotest-fieldLabel" htmlFor="autotest-input">
-                {t('actions.inputLabel')}
-              </label>
-              <textarea
-                id="autotest-input"
-                className="autotest-textInput"
-                rows={2}
-                value={inputText}
-                placeholder={t('actions.inputPlaceholder')}
-                onChange={(event: TextControlChange) => setInputText(event.currentTarget.value)}
-              />
-              <div className="autotest-inlineActions">
+              <div className="autotest-controlFoot">
+                {selectedElement ? (
+                  <span className="autotest-selectedElement">
+                    {t('auto.detail.selected')}: {selectedElement.role ?? 'element'}
+                    {selectedElement.name ? ` · ${selectedElement.name}` : ''}
+                  </span>
+                ) : (
+                  <span className="autotest-selectedElement">{t('auto.detail.noSelection')}</span>
+                )}
                 <button
                   type="button"
                   className="autotest-btnSmall"
-                  disabled={
-                    !canAct ||
-                    debugBusy ||
-                    inputText.length === 0 ||
-                    (selectedElement !== undefined && (!selectedInputable || !selectedElementExecutable))
-                  }
-                  onClick={() => inputIntoSelected('input')}
+                  onClick={releaseControl}
+                  disabled={busy !== null || phase !== 'ready'}
                 >
-                  {t('actions.input')}
-                </button>
-                <button
-                  type="button"
-                  className="autotest-btnSmall"
-                  disabled={
-                    !canAct ||
-                    debugBusy ||
-                    inputText.length === 0 ||
-                    !selectedInputable ||
-                    !selectedElementExecutable
-                  }
-                  onClick={() => inputIntoSelected('set_text')}
-                >
-                  {t('actions.set_text')}
-                </button>
-                <button
-                  type="button"
-                  className="autotest-btnSmall autotest-btnSmallPrimary"
-                  disabled={!selectedElementExecutable || debugBusy}
-                  onClick={clickSelectedElement}
-                >
-                  {t('actions.clickElement')}
+                  {t('leases.releaseControl')}
                 </button>
               </div>
-              {(!canAct || (selectedElement !== undefined && !selectedElementExecutable)) && (
-                <p
-                  className="autotest-hint autotest-readonlyHint"
-                  data-testid="autotest-element-actions-disabled-hint"
-                >
-                  {selectedElement !== undefined && !selectedElementExecutable
-                    ? !selectedElementHasArea
-                      ? t('auto.detail.selectedElementNoArea')
-                      : t('auto.detail.selectedElementNotStable')
-                    : t('auto.detail.elementActionsNeedStatic')}
-                </p>
-              )}
-            </div>
-            <div className="autotest-controlSection">
-              <div className="autotest-controlSectionTitle">{t('auto.detail.keys')}</div>
-              <div className="autotest-keyGrid">
-                {keyNames.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="autotest-keyBtn"
-                    disabled={!canUseControlPanel || debugBusy}
-                    onClick={() => sendKey(key)}
-                  >
-                    {t(`actions.key.${key}`)}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="autotest-controlFoot">
-              {selectedElement ? (
-                <span className="autotest-selectedElement">
-                  {t('auto.detail.selected')}: {selectedElement.role ?? 'element'}
-                  {selectedElement.name ? ` · ${selectedElement.name}` : ''}
-                  {selectedElement.read_only === true ? ` · ${t('auto.detail.readonlyBadge')}` : ''}
-                </span>
-              ) : (
-                <span className="autotest-selectedElement">{t('auto.detail.noSelection')}</span>
-              )}
-              <button
-                type="button"
-                className="autotest-btnSmall"
-                onClick={releaseControl}
-                disabled={busy !== null || phase !== 'ready'}
-              >
-                {t('leases.releaseControl')}
-              </button>
-            </div>
-          </section>
-        </div>
-        <section className="autotest-panel autotest-inspectorPanel">
-          <div className="autotest-inspectorHead">
-            <div>
-              <h3 className="autotest-h3">{t('auto.detail.inspector')}</h3>
-              <p className="autotest-pageSub">{t('auto.detail.inspectorHint')}</p>
-            </div>
-            <div className="autotest-inspectorTabs" role="tablist" aria-label={t('auto.detail.inspector')}>
-              <button
-                id="autotest-detail-tab-elements"
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'elements'}
-                aria-controls="autotest-detail-tabpanel"
-                className={`autotest-inspectorTab ${detailTab === 'elements' ? 'isActive' : ''}`}
-                onClick={() => setDetailTab('elements')}
-              >
-                {t('auto.detail.tabElements')}
-                <span className="autotest-tabCount" data-testid="autotest-element-count">
-                  {elementFiltersActive
-                    ? `${displayedDetailElements.length}/${detailElements.length}`
-                    : detailElements.length}
-                </span>
-              </button>
-              <button
-                id="autotest-detail-tab-tree"
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'tree'}
-                aria-controls="autotest-detail-tabpanel"
-                className={`autotest-inspectorTab ${detailTab === 'tree' ? 'isActive' : ''}`}
-                onClick={() => setDetailTab('tree')}
-              >
-                {t('auto.detail.tabTree')}
-                <span className="autotest-tabCount" data-testid="autotest-tree-count">
-                  {treeRows.length}/{totalTreeNodes}
-                </span>
-              </button>
-              <button
-                id="autotest-detail-tab-terminal"
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'terminal'}
-                aria-controls="autotest-detail-tabpanel"
-                className={`autotest-inspectorTab ${detailTab === 'terminal' ? 'isActive' : ''}`}
-                onClick={() => setDetailTab('terminal')}
-              >
-                {t('auto.detail.tabTerminal')}
-              </button>
-              <button
-                id="autotest-detail-tab-info"
-                type="button"
-                role="tab"
-                aria-selected={detailTab === 'info'}
-                aria-controls="autotest-detail-tabpanel"
-                className={`autotest-inspectorTab ${detailTab === 'info' ? 'isActive' : ''}`}
-                onClick={() => setDetailTab('info')}
-              >
-                {t('auto.detail.tabInfo')}
-              </button>
-            </div>
+            </section>
           </div>
-          {inspectorCopy !== null &&
-            renderCopyPanel(inspectorCopy.scope, inspectorCopy.fields, inspectorCopy.testId)}
-          <div
-            id="autotest-detail-tabpanel"
-            className="autotest-inspectorBody"
-            role="tabpanel"
-            aria-labelledby={`autotest-detail-tab-${detailTab}`}
-          >
-            {detailTab === 'elements' && (
-              <div className="autotest-elementsPanel">
-                <div className="autotest-treeFilters">
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      data-testid="autotest-element-filter-clickable"
-                      checked={elementFilterClickable}
-                      onChange={(event: CheckboxChange) =>
-                        setElementFilterClickable(event.currentTarget.checked)
-                      }
-                    />
-                    {t('auto.detail.elementFilterClickable')}
-                  </label>
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      data-testid="autotest-element-filter-inputable"
-                      checked={elementFilterInputable}
-                      onChange={(event: CheckboxChange) =>
-                        setElementFilterInputable(event.currentTarget.checked)
-                      }
-                    />
-                    {t('auto.detail.elementFilterInputable')}
-                  </label>
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      data-testid="autotest-element-filter-has-label"
-                      checked={elementFilterHasLabel}
-                      onChange={(event: CheckboxChange) =>
-                        setElementFilterHasLabel(event.currentTarget.checked)
-                      }
-                    />
-                    {t('auto.detail.elementFilterHasLabel')}
-                  </label>
-                </div>
-                <p className="autotest-hint">{t('auto.detail.elementsHint')}</p>
-                {detailElements.length === 0 ? (
-                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
-                ) : displayedDetailElements.length === 0 ? (
-                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsFilterEmpty')}</p>
-                ) : (
-                  <div className="autotest-elementList" role="list">
-                    {displayedDetailElements.map(({ element, index }) => (
-                      <button
-                        key={`${element.ref ?? index}`}
-                        type="button"
-                        role="listitem"
-                        aria-pressed={index === safeIndex}
-                        className={`autotest-element ${index === safeIndex ? 'isSelected' : ''}`}
-                        data-element-ref={element.ref ?? ''}
-                        data-readonly={element.read_only === true ? 'true' : 'false'}
-                        data-clickable={element.clickable === true ? 'true' : 'false'}
-                        data-inputable={element.inputable === true ? 'true' : 'false'}
-                        onClick={() => pickElement(index)}
-                      >
-                        <span className="autotest-elementRole">{element.role ?? 'element'}</span>
-                        <span className="autotest-elementText">
-                          {element.name ?? element.text ?? (showRefs ? element.ref : undefined) ?? '—'}
-                        </span>
-                        <span className="autotest-elementFlags">
-                          {element.clickable === true && (
-                            <span className="autotest-chip autotest-chipBlue" data-flag="clickable">
-                              {t('auto.detail.clickable')}
-                            </span>
-                          )}
-                          {element.inputable === true && (
-                            <span className="autotest-chip autotest-chipBlue" data-flag="inputable">
-                              {t('auto.detail.inputable')}
-                            </span>
-                          )}
-                        </span>
-                        <span className="autotest-elementMeta">
-                          {element.bounds !== undefined
-                            ? `${Math.round(element.bounds.x)},${Math.round(element.bounds.y)} ${Math.round(
-                                element.bounds.w,
-                              )}×${Math.round(element.bounds.h)}`
-                            : '—'}
-                          {element.sensitive ? ` · ${t('elements.sensitive')}` : ''}
-                          {element.read_only === true ? ` · ${t('auto.detail.readonlyBadge')}` : ''}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+          <section className="autotest-panel autotest-inspectorPanel">
+            <div className="autotest-inspectorHead">
+              <div>
+                <h3 className="autotest-h3">{t('auto.detail.inspector')}</h3>
+                <p className="autotest-pageSub">{t('auto.detail.inspectorHint')}</p>
               </div>
-            )}
-            {detailTab === 'tree' && (
-              <div className="autotest-treePanel">
-                <div className="autotest-treeFilters">
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={treeHideInvisible}
-                      onChange={(event: CheckboxChange) => setTreeHideInvisible(event.currentTarget.checked)}
-                    />
-                    {t('auto.detail.treeHideInvisible')}
-                  </label>
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={treeHideSmall}
-                      onChange={(event: CheckboxChange) => setTreeHideSmall(event.currentTarget.checked)}
-                    />
-                    {t('auto.detail.treeHideSmall')}
-                  </label>
-                  <label className="autotest-treePx">
-                    <span>{t('auto.detail.treeMinPx')}</span>
-                    <input
-                      className="autotest-input autotest-pxInput"
-                      type="number"
-                      min={0}
-                      max={10000}
-                      step={1}
-                      value={treeMinPx}
-                      onChange={(event: TextControlChange) => setTreeMinPx(event.currentTarget.value)}
-                    />
-                  </label>
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={treeInteractiveOnly}
-                      onChange={(event: CheckboxChange) =>
-                        setTreeInteractiveOnly(event.currentTarget.checked)
-                      }
-                    />
-                    {t('auto.detail.treeInteractiveOnly')}
-                  </label>
-                  <label className="autotest-checkRow">
-                    <input
-                      type="checkbox"
-                      checked={treeHasLabel}
-                      onChange={(event: CheckboxChange) => setTreeHasLabel(event.currentTarget.checked)}
-                    />
-                    {t('auto.detail.treeHasLabel')}
-                  </label>
-                  <input
-                    className="autotest-input autotest-treeSearch"
-                    type="search"
-                    aria-label={t('auto.detail.treeSearch')}
-                    placeholder={t('auto.detail.treeSearch')}
-                    value={treeSearch}
-                    onChange={(event: TextControlChange) => setTreeSearch(event.currentTarget.value)}
-                  />
-                </div>
-                {(debugPreviewActive
-                  ? debugInspect?.truncated === true
-                  : detailView?.tree?.truncated === true) && (
-                  <p className="autotest-warnText">{t('auto.detail.treeTruncated')}</p>
-                )}
-                <p className="autotest-hint">{t('auto.detail.treeHint')}</p>
-                {rawTreeNodes.length === 0 ? (
-                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
-                ) : treeRows.length === 0 ? (
-                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.treeEmpty')}</p>
-                ) : (
-                  <div
-                    className="autotest-treeList"
-                    role="tree"
-                    aria-label={t('auto.detail.tree')}
-                    data-testid="autotest-tree-list"
-                  >
-                    {displayedTreeRows.map((row) => {
-                      const node = rawTreeNodes[row.index]!;
-                      const bounds = node.bounds_rounded;
-                      const label = previewTreeLabel(node);
-                      const nodeId = previewTreeNodeId(node);
-                      const selected = selectedTreeNodeIndex === row.index;
-                      const collapsed = treeCollapsed.has(row.index);
-                      return (
-                        <div
-                          key={`${row.index}-${node.role ?? 'node'}-${bounds?.x ?? 0}-${bounds?.y ?? 0}`}
-                          role="treeitem"
-                          tabIndex={0}
-                          aria-level={row.depth + 1}
-                          aria-selected={selected}
-                          aria-expanded={row.hasChildren ? !collapsed : undefined}
-                          data-tree-index={row.index}
-                          data-depth={row.depth}
-                          data-parent-index={row.parentIndex ?? ''}
-                          data-matched={row.matched ? 'true' : 'false'}
-                          className={`autotest-treeRow ${node.visible === false ? 'isHidden' : ''} ${
-                            node.sensitive === true ? 'isSensitive' : ''
-                          } ${selected ? 'isSelected' : ''} ${!row.matched ? 'isContext' : ''}`}
-                          data-visible={node.visible === false ? 'false' : 'true'}
-                          // 深层真实树（实测可达 20+ 层）视觉缩进封顶，避免把节点内容挤出窄屏；
-                          // 实际 depth 仍完整保留在 data-depth 与 aria-level 中。
-                          style={{ paddingLeft: `${8 + Math.min(row.depth, 12) * 16}px` }}
-                          onClick={() => selectTreeNode(row.index)}
-                          onKeyDown={(event: { key: string; preventDefault: () => void }) => {
-                            if (event.key !== 'Enter' && event.key !== ' ') return;
-                            event.preventDefault();
-                            selectTreeNode(row.index);
-                          }}
+              <div className="autotest-inspectorTabs" role="tablist" aria-label={t('auto.detail.inspector')}>
+                <button
+                  id="autotest-detail-tab-elements"
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'elements'}
+                  aria-controls="autotest-detail-tabpanel"
+                  className={`autotest-inspectorTab ${detailTab === 'elements' ? 'isActive' : ''}`}
+                  onClick={() => setDetailTab('elements')}
+                >
+                  {t('auto.detail.tabElements')}
+                  <span className="autotest-tabCount" data-testid="autotest-element-count">
+                    {elementFiltersActive
+                      ? `${displayedDetailElements.length}/${detailElements.length}`
+                      : detailElements.length}
+                  </span>
+                </button>
+                <button
+                  id="autotest-detail-tab-tree"
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'tree'}
+                  aria-controls="autotest-detail-tabpanel"
+                  className={`autotest-inspectorTab ${detailTab === 'tree' ? 'isActive' : ''}`}
+                  onClick={() => setDetailTab('tree')}
+                >
+                  {t('auto.detail.tabTree')}
+                  <span className="autotest-tabCount" data-testid="autotest-tree-count">
+                    {treeRows.length}/{totalTreeNodes}
+                  </span>
+                </button>
+                <button
+                  id="autotest-detail-tab-terminal"
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'terminal'}
+                  aria-controls="autotest-detail-tabpanel"
+                  className={`autotest-inspectorTab ${detailTab === 'terminal' ? 'isActive' : ''}`}
+                  onClick={() => setDetailTab('terminal')}
+                >
+                  {t('auto.detail.tabTerminal')}
+                </button>
+                <button
+                  id="autotest-detail-tab-info"
+                  type="button"
+                  role="tab"
+                  aria-selected={detailTab === 'info'}
+                  aria-controls="autotest-detail-tabpanel"
+                  className={`autotest-inspectorTab ${detailTab === 'info' ? 'isActive' : ''}`}
+                  onClick={() => setDetailTab('info')}
+                >
+                  {t('auto.detail.tabInfo')}
+                </button>
+              </div>
+            </div>
+            {inspectorCopy !== null &&
+              renderCopyPanel(inspectorCopy.scope, inspectorCopy.fields, inspectorCopy.testId)}
+            <div
+              id="autotest-detail-tabpanel"
+              className="autotest-inspectorBody"
+              role="tabpanel"
+              aria-labelledby={`autotest-detail-tab-${detailTab}`}
+            >
+              {detailTab === 'elements' && (
+                <div className="autotest-elementsPanel">
+                  <div className="autotest-treeFilters">
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        data-testid="autotest-element-filter-clickable"
+                        checked={elementFilterClickable}
+                        onChange={(event: CheckboxChange) =>
+                          setElementFilterClickable(event.currentTarget.checked)
+                        }
+                      />
+                      {t('auto.detail.elementFilterClickable')}
+                    </label>
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        data-testid="autotest-element-filter-inputable"
+                        checked={elementFilterInputable}
+                        onChange={(event: CheckboxChange) =>
+                          setElementFilterInputable(event.currentTarget.checked)
+                        }
+                      />
+                      {t('auto.detail.elementFilterInputable')}
+                    </label>
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        data-testid="autotest-element-filter-has-label"
+                        checked={elementFilterHasLabel}
+                        onChange={(event: CheckboxChange) =>
+                          setElementFilterHasLabel(event.currentTarget.checked)
+                        }
+                      />
+                      {t('auto.detail.elementFilterHasLabel')}
+                    </label>
+                  </div>
+                  <p className="autotest-hint">{t('auto.detail.elementsHint')}</p>
+                  {detailView?.elements_truncated === true ||
+                  (detailView?.elements_total ?? 0) > detailElements.length ? (
+                    <p className="autotest-hint" data-testid="autotest-elements-truncated">
+                      {t('auto.detail.elementsTruncated', {
+                        total: detailView?.elements_total ?? detailElements.length,
+                        shown: detailElements.length,
+                      })}
+                    </p>
+                  ) : null}
+                  {detailElements.length === 0 ? (
+                    <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
+                  ) : displayedDetailElements.length === 0 ? (
+                    <p className="autotest-empty autotest-smallEmpty">
+                      {t('auto.detail.elementsFilterEmpty')}
+                    </p>
+                  ) : (
+                    <div className="autotest-elementList" role="list">
+                      {displayedDetailElements.map(({ element, index }) => (
+                        <button
+                          key={`${element.ref ?? index}`}
+                          type="button"
+                          role="listitem"
+                          aria-pressed={index === safeIndex}
+                          className={`autotest-element ${index === safeIndex ? 'isSelected' : ''}`}
+                          data-element-ref={element.ref ?? ''}
+                          data-readonly={element.read_only === true ? 'true' : 'false'}
+                          data-clickable={element.clickable === true ? 'true' : 'false'}
+                          data-inputable={element.inputable === true ? 'true' : 'false'}
+                          onClick={() => pickElement(index)}
                         >
-                          {row.hasChildren ? (
-                            <button
-                              type="button"
-                              className="autotest-treeToggle"
-                              aria-label={
-                                collapsed ? t('auto.detail.treeExpand') : t('auto.detail.treeCollapse')
-                              }
-                              aria-expanded={!collapsed}
-                              onClick={(event: { stopPropagation: () => void }) => {
-                                event.stopPropagation();
-                                toggleTreeNode(row.index);
-                              }}
-                            >
-                              {collapsed ? '▸' : '▾'}
-                            </button>
-                          ) : (
-                            <span className="autotest-treeToggleSpacer" aria-hidden="true" />
-                          )}
-                          <span className="autotest-elementRole">{node.role ?? 'element'}</span>
-                          <span className="autotest-treeLabel">
-                            {label || '—'}
-                            {showRefs && nodeId && (
-                              <span className="autotest-mono autotest-treeNodeId"> · {nodeId}</span>
-                            )}
+                          <span className="autotest-elementRole">{element.role ?? 'element'}</span>
+                          <span className="autotest-elementText">
+                            {element.name ?? element.text ?? (showRefs ? element.ref : undefined) ?? '—'}
                           </span>
-                          <span className="autotest-treeFlags">
-                            {node.visible === false && (
-                              <span className="autotest-chip">{t('auto.detail.invisible')}</span>
-                            )}
-                            {node.clickable === true && (
-                              <span className="autotest-chip autotest-chipBlue">
+                          <span className="autotest-elementFlags">
+                            {element.clickable === true && (
+                              <span className="autotest-chip autotest-chipBlue" data-flag="clickable">
                                 {t('auto.detail.clickable')}
                               </span>
                             )}
-                            {node.inputable === true && (
-                              <span className="autotest-chip autotest-chipBlue">
+                            {element.inputable === true && (
+                              <span className="autotest-chip autotest-chipBlue" data-flag="inputable">
                                 {t('auto.detail.inputable')}
                               </span>
                             )}
-                            {node.sensitive === true && (
-                              <span className="autotest-chip">{t('auto.detail.sensitive')}</span>
-                            )}
                           </span>
                           <span className="autotest-elementMeta">
-                            {bounds ? `${bounds.x},${bounds.y} ${bounds.w}×${bounds.h}` : '—'}
+                            {element.bounds !== undefined
+                              ? `${Math.round(element.bounds.x)},${Math.round(element.bounds.y)} ${Math.round(
+                                  element.bounds.w,
+                                )}×${Math.round(element.bounds.h)}`
+                              : '—'}
+                            {element.sensitive ? ` · ${t('elements.sensitive')}` : ''}
                           </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-            {detailTab === 'terminal' && (
-              <div className="autotest-terminalPanel">
-                {detailTarget.kind !== 'android' ? (
-                  detailTarget.kind === 'web' ? (
-                    <div className="autotest-browserDebug">
-                      <h4 className="autotest-h4">{t('auto.detail.browserDebug')}</h4>
-                      <p className="autotest-hint">{t('auto.detail.browserDebugHint')}</p>
-                      {debugError !== null && (
-                        <p className="autotest-warnText">
-                          [{debugError.code}] {errorSummary(t, debugError)}
-                        </p>
-                      )}
-                      <label className="autotest-fieldLabel" htmlFor="autotest-debug-url">
-                        {t('auto.detail.browserUrl')}
-                      </label>
-                      <input
-                        id="autotest-debug-url"
-                        className="autotest-textInput"
-                        type="url"
-                        value={debugUrl}
-                        placeholder="https://example.com"
-                        disabled={debugBusy || debugSession !== null}
-                        onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
-                      />
-                      <div className="autotest-inlineActions">
-                        <select
-                          id="autotest-debug-browser"
-                          className="autotest-select"
-                          aria-label="Browser"
-                          value={debugBrowser}
-                          disabled={debugBusy || debugSession !== null}
-                          onChange={(event: TextControlChange) => setDebugBrowser(event.currentTarget.value)}
-                        >
-                          <option value="chromium">Chromium（默认）</option>
-                          <option value="chrome">Google Chrome</option>
-                          <option value="msedge">Microsoft Edge</option>
-                          <option value="firefox">Mozilla Firefox</option>
-                          <option value="webkit">WebKit / Safari</option>
-                        </select>
-                        <select
-                          id="autotest-debug-device"
-                          className="autotest-select"
-                          aria-label={t('auto.detail.browserDevice')}
-                          value={debugDevice}
-                          disabled={debugBusy || debugSession !== null}
-                          onChange={(event: TextControlChange) => setDebugDevice(event.currentTarget.value)}
-                        >
-                          <option value="">{t('auto.detail.browserNoDevice')}</option>
-                          {debugDevices.map((item) => (
-                            <option key={item.name} value={item.name}>
-                              {item.name} · {item.viewport.width}×{item.viewport.height}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          className="autotest-btnSmall"
-                          onClick={loadBrowserDebugDevices}
-                          disabled={debugBusy}
-                        >
-                          {t('auto.detail.browserDevices')}
-                        </button>
-                      </div>
-                      <div className="autotest-inlineActions">
-                        <input
-                          id="autotest-debug-width"
-                          className="autotest-textInput"
-                          type="number"
-                          aria-label={t('auto.detail.browserWidth')}
-                          placeholder={t('auto.detail.browserWidth')}
-                          value={debugWidth}
-                          disabled={debugBusy || debugSession !== null}
-                          onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
-                        />
-                        <input
-                          id="autotest-debug-height"
-                          className="autotest-textInput"
-                          type="number"
-                          aria-label={t('auto.detail.browserHeight')}
-                          placeholder={t('auto.detail.browserHeight')}
-                          value={debugHeight}
-                          disabled={debugBusy || debugSession !== null}
-                          onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
-                        />
-                      </div>
-                      <div className="autotest-inlineActions">
-                        {debugSession === null ? (
-                          <button
-                            type="button"
-                            className="autotest-btnSmall autotest-btnSmallPrimary"
-                            data-testid="autotest-debug-open"
-                            onClick={() => setDebugModalOpen(true)}
-                            disabled={debugBusy || phase !== 'ready'}
-                          >
-                            {debugBusy ? t('auto.detail.browserOpening') : t('auto.detail.browserOpen')}
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              className="autotest-btnSmall autotest-btnSmallPrimary"
-                              data-testid="autotest-debug-mirror"
-                              onClick={captureBrowserDebug}
-                              disabled={debugBusy}
-                            >
-                              {t('auto.detail.browserMirror')}
-                            </button>
-                            <button
-                              type="button"
-                              className="autotest-btnSmall"
-                              data-testid="autotest-debug-close"
-                              onClick={closeBrowserDebug}
-                            >
-                              {t('auto.detail.browserClose')}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      {debugSession === null ? (
-                        <p className="autotest-hint">{t('auto.detail.browserNoSession')}</p>
-                      ) : (
-                        <>
-                          <p className="autotest-mono">
-                            {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
-                            {debugSession.viewport.height} · {debugSession.url}
-                          </p>
-                          {debugShot !== null && (
-                            <img
-                              className="autotest-mirrorImg"
-                              src={debugShot}
-                              alt={t('auto.detail.browserMirror')}
-                            />
-                          )}
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="autotest-warnText">{t('auto.detail.terminalUnsupported')}</p>
-                  )
-                ) : (
-                  <>
-                    <p className="autotest-hint">{t('auto.detail.terminalHint')}</p>
-                    {!ownLease && <p className="autotest-warnText">{t('auto.detail.terminalNeedLease')}</p>}
-                    <label className="autotest-fieldLabel" htmlFor="autotest-terminal-command">
-                      {t('auto.detail.terminal')}
-                    </label>
-                    <textarea
-                      id="autotest-terminal-command"
-                      className="autotest-textInput autotest-terminalInput"
-                      rows={2}
-                      value={terminalCommand}
-                      placeholder={t('auto.detail.terminalPlaceholder')}
-                      onChange={(event: TextControlChange) => setTerminalCommand(event.currentTarget.value)}
-                    />
-                    <div className="autotest-inlineActions">
-                      <button
-                        type="button"
-                        className="autotest-btnSmall autotest-btnSmallPrimary"
-                        onClick={runTerminalCommand}
-                        disabled={
-                          terminalBusy ||
-                          !ownLease ||
-                          busy !== null ||
-                          terminalCommand.trim().length === 0 ||
-                          phase !== 'ready'
-                        }
-                      >
-                        {terminalBusy ? t('auto.detail.terminalRunning') : t('auto.detail.terminalRun')}
-                      </button>
-                    </div>
-                    <div className="autotest-terminalOutput" role="log" aria-live="polite">
-                      {terminalEntries.length === 0 ? (
-                        <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.terminalEmpty')}</p>
-                      ) : (
-                        terminalEntries.map((entry) => (
-                          <div key={entry.id} className="autotest-terminalEntry">
-                            <div className="autotest-terminalCommand">
-                              <span aria-hidden="true">$</span> {entry.command}
-                            </div>
-                            {entry.result !== undefined ? (
-                              <>
-                                {entry.result.stdout.length > 0 && (
-                                  <pre className="autotest-terminalPre">{entry.result.stdout}</pre>
-                                )}
-                                {entry.result.stderr.length > 0 && (
-                                  <pre className="autotest-terminalPre isStderr">{entry.result.stderr}</pre>
-                                )}
-                                <div className="autotest-terminalMeta">
-                                  <span>
-                                    {entry.result.timed_out
-                                      ? t('auto.detail.terminalTimeout')
-                                      : t('auto.detail.terminalExit', {
-                                          code: entry.result.exit_code ?? '—',
-                                        })}
-                                  </span>
-                                  <span>{formatMs(entry.result.duration_ms)}</span>
-                                  {entry.result.truncated && (
-                                    <span>{t('auto.detail.terminalTruncated')}</span>
-                                  )}
-                                  {entry.result.redaction_masks > 0 && (
-                                    <span>
-                                      {t('elements.sensitive')} × {entry.result.redaction_masks}
-                                    </span>
-                                  )}
-                                </div>
-                              </>
-                            ) : entry.error !== undefined ? (
-                              <p className="autotest-warnText">
-                                [{entry.error.code}] {errorSummary(t, entry.error)}
-                              </p>
-                            ) : (
-                              <div className="autotest-empty autotest-smallEmpty">
-                                <span className="autotest-spinner" aria-hidden="true" />
-                                {t('auto.detail.terminalRunning')}
-                              </div>
-                            )}
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-            {detailTab === 'info' && (
-              <div className="autotest-infoPanel">
-                <h4 className="autotest-h4 autotest-infoSectionTitle">{t('auto.info.basics')}</h4>
-                <dl className="autotest-infoList autotest-infoGrid">
-                  <div>
-                    <dt>{t('auto.detail.status')}</dt>
-                    <dd>{badge.label}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.detail.channel')}</dt>
-                    <dd>{detailTarget.transport}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.devices.metaOs')}</dt>
-                    <dd>{kindLabel(detailTarget.kind)}</dd>
-                  </div>
-                  <div>
-                    <dt>Target ID</dt>
-                    <dd className="autotest-mono">{detailTarget.target_id}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.devices.metaResolution')}</dt>
-                    <dd>
-                      {captureWidth !== undefined && captureHeight !== undefined
-                        ? `${captureWidth} × ${captureHeight}`
-                        : t('auto.devices.unknown')}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.devices.metaBattery')}</dt>
-                    <dd>{batteryText}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('target.leases')}</dt>
-                    <dd>{activeLeaseCount}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.detail.alternateChannels')}</dt>
-                    <dd>
-                      {(detailTarget.alternate_transports ?? []).length > 0
-                        ? (detailTarget.alternate_transports ?? []).join(' / ')
-                        : '—'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>{t('preview.health')}</dt>
-                    <dd>{detailTarget.health ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('auto.detail.tier')}</dt>
-                    <dd>{detailTier !== null ? t(`preview.tier.${detailTier}`) : '—'}</dd>
-                  </div>
-                </dl>
-                <div className="autotest-batteryCard" data-testid="autotest-battery-card">
-                  <div
-                    className={`autotest-batteryGauge ${
-                      batteryPercent !== null && batteryPercent <= 20 ? 'isLow' : ''
-                    }`}
-                    role="img"
-                    aria-label={`${t('auto.info.battery')} ${batteryText}`}
-                  >
-                    <span className="autotest-batteryFill" style={{ width: `${batteryPercent ?? 0}%` }} />
-                  </div>
-                  <div className="autotest-batteryInfo">
-                    <span className="autotest-batteryLabel">{t('auto.info.battery')}</span>
-                    <strong className="autotest-batteryValue" data-testid="autotest-battery-value">
-                      {batteryPercent === null
-                        ? t('auto.info.batteryUnknown')
-                        : `${Math.round(batteryPercent)}%`}
-                    </strong>
-                    <span className="autotest-hint">
-                      {t('auto.info.batteryHint')}
-                      {metricBattery !== undefined
-                        ? ` · ${t('auto.info.batterySamples', { n: metricBattery.samples })}`
-                        : ''}
-                    </span>
-                  </div>
-                </div>
-                <div className="autotest-perfHead">
-                  <div>
-                    <h4 className="autotest-h4">{t('auto.info.perf')}</h4>
-                    <p className="autotest-hint">{t('auto.info.perfHint')}</p>
-                  </div>
-                  <div className="autotest-inlineActions">
-                    <div
-                      className="autotest-segmentControl autotest-perfWindowControl"
-                      role="group"
-                      aria-label={t('auto.info.window')}
-                    >
-                      {(
-                        [
-                          [60_000, 'auto.info.minute1'],
-                          [300_000, 'auto.info.minute5'],
-                          [900_000, 'auto.info.minute15'],
-                          [1_800_000, 'auto.info.minute30'],
-                          [3_600_000, 'auto.info.hour1'],
-                          [43_200_000, 'auto.info.hour12'],
-                          [86_400_000, 'auto.info.hour24'],
-                        ] as const
-                      ).map(([windowMs, labelKey]) => (
-                        <button
-                          key={windowMs}
-                          type="button"
-                          className={`autotest-segment ${performanceWindowMs === windowMs ? 'isActive' : ''}`}
-                          aria-pressed={performanceWindowMs === windowMs}
-                          data-perf-window={windowMs}
-                          onClick={() => setPerformanceWindowMs(windowMs)}
-                        >
-                          {t(labelKey)}
                         </button>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      className="autotest-btnSmall"
-                      onClick={() => {
-                        if (detailTargetId !== null) {
-                          void loadPerformance(detailTargetId, performanceWindowMs, false);
-                        }
-                      }}
-                      disabled={performanceLoading}
-                    >
-                      {performanceLoading ? t('auto.info.refreshing') : t('auto.info.refresh')}
-                    </button>
-                    <button
-                      type="button"
-                      className="autotest-btnSmall"
-                      data-testid="autotest-export-csv"
-                      disabled={perf === null}
-                      onClick={() => exportPerformance('csv')}
-                    >
-                      ⇩ {t('auto.info.exportCsv')}
-                    </button>
-                    <button
-                      type="button"
-                      className="autotest-btnSmall"
-                      data-testid="autotest-export-json"
-                      disabled={perf === null}
-                      onClick={() => exportPerformance('json')}
-                    >
-                      ⇩ {t('auto.info.exportJson')}
-                    </button>
-                  </div>
+                  )}
                 </div>
-                {performanceError !== null && (
-                  <div className="autotest-banner autotest-bannerWarn" role="alert">
-                    <span>
-                      [{performanceError.code}] {errorSummary(t, performanceError)}
-                    </span>
+              )}
+              {detailTab === 'tree' && (
+                <div className="autotest-treePanel">
+                  {detailView?.tree?.truncated === true ? (
+                    <p className="autotest-hint" data-testid="autotest-tree-truncated">
+                      {t('auto.detail.treeTruncatedCount', {
+                        total: detailView.tree.total_nodes ?? totalTreeNodes,
+                        shown: rawTreeNodes.length,
+                      })}
+                    </p>
+                  ) : null}
+                  <div className="autotest-treeFilters">
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        checked={treeHideInvisible}
+                        onChange={(event: CheckboxChange) =>
+                          setTreeHideInvisible(event.currentTarget.checked)
+                        }
+                      />
+                      {t('auto.detail.treeHideInvisible')}
+                    </label>
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        checked={treeHideSmall}
+                        onChange={(event: CheckboxChange) => setTreeHideSmall(event.currentTarget.checked)}
+                      />
+                      {t('auto.detail.treeHideSmall')}
+                    </label>
+                    <label className="autotest-treePx">
+                      <span>{t('auto.detail.treeMinPx')}</span>
+                      <input
+                        className="autotest-input autotest-pxInput"
+                        type="number"
+                        min={0}
+                        max={10000}
+                        step={1}
+                        value={treeMinPx}
+                        onChange={(event: TextControlChange) => setTreeMinPx(event.currentTarget.value)}
+                      />
+                    </label>
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        checked={treeInteractiveOnly}
+                        onChange={(event: CheckboxChange) =>
+                          setTreeInteractiveOnly(event.currentTarget.checked)
+                        }
+                      />
+                      {t('auto.detail.treeInteractiveOnly')}
+                    </label>
+                    <label className="autotest-checkRow">
+                      <input
+                        type="checkbox"
+                        checked={treeHasLabel}
+                        onChange={(event: CheckboxChange) => setTreeHasLabel(event.currentTarget.checked)}
+                      />
+                      {t('auto.detail.treeHasLabel')}
+                    </label>
+                    <input
+                      className="autotest-input autotest-treeSearch"
+                      type="search"
+                      aria-label={t('auto.detail.treeSearch')}
+                      placeholder={t('auto.detail.treeSearch')}
+                      value={treeSearch}
+                      onChange={(event: TextControlChange) => setTreeSearch(event.currentTarget.value)}
+                    />
                   </div>
-                )}
-                {perf === null ? (
-                  <p className="autotest-empty autotest-smallEmpty">
-                    {performanceLoading && <span className="autotest-spinner" aria-hidden="true" />}
-                    {performanceLoading ? t('auto.info.loading') : t('auto.info.noRuntime')}
-                  </p>
-                ) : (
-                  <>
-                    <div className="autotest-perfGrid" data-testid="autotest-performance-grid">
-                      <div className="autotest-perfStat" data-perf-metric="cpu">
-                        <span className="autotest-perfLabel">{t('auto.info.cpu')}</span>
-                        <strong className="autotest-perfValue">
-                          {metricCpu !== undefined
-                            ? formatAdapterMetricValue(metricCpu, metricCpu.last)
-                            : '—'}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {metricCpu !== undefined
-                            ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricCpu, metricCpu.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricCpu, metricCpu.max) })}`
-                            : t('auto.info.notSampled')}
-                        </span>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="memory">
-                        <span className="autotest-perfLabel">{t('auto.info.memory')}</span>
-                        <strong className="autotest-perfValue">
-                          {metricMem !== undefined
-                            ? formatAdapterMetricValue(metricMem, metricMem.last)
-                            : '—'}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {metricMem !== undefined
-                            ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricMem, metricMem.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricMem, metricMem.max) })}`
-                            : t('auto.info.notSampled')}
-                        </span>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="frame_rate">
-                        <span className="autotest-perfLabel">{t('auto.info.frameRate')}</span>
-                        <strong className="autotest-perfValue">
-                          {recordNumber(frameStats, 'sample_rate_hz') !== null
-                            ? `${formatMetricValue(recordNumber(frameStats, 'sample_rate_hz'), 2)} Hz`
-                            : '—'}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {t('auto.info.samples', {
-                            n:
-                              perf.frame !== null && perf.frame !== undefined
-                                ? (recordNumber(frameStats, 'capture_attempts') ?? 0)
-                                : 0,
-                          })}
-                        </span>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="frame_age">
-                        <span className="autotest-perfLabel">{t('auto.info.frameAge')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatDurationMetric(recordNumber(frameStats, 'frame_age_ms'))}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {t('auto.info.captureOk')}:{' '}
-                          {formatMetricValue(recordNumber(frameStats, 'capture_ok'), 0)}
-                        </span>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="dropped">
-                        <span className="autotest-perfLabel">{t('auto.info.dropped')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatMetricValue(recordNumber(frameStats, 'dropped'), 0)}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {t('auto.info.captureAttempts')}:{' '}
-                          {formatMetricValue(recordNumber(frameStats, 'capture_attempts'), 0)}
-                        </span>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="subscribers">
-                        <span className="autotest-perfLabel">{t('auto.info.subscribers')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatMetricValue(recordNumber(queueStats, 'subscriber_count'), 0)}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {perf.window_clamped
-                            ? `${t('auto.info.window')} ${formatMs(perf.effective_window_ms)}`
-                            : `${formatMetricValue(perf.effective_window_ms / 1000, 0)} s`}
-                        </span>
-                      </div>
-                    </div>
-                    <section className="autotest-perfChartsSection" aria-label={t('auto.info.chartTitle')}>
-                      <div className="autotest-perfChartsHead">
-                        <h4 className="autotest-h4">{t('auto.info.chartTitle')}</h4>
-                        <p className="autotest-hint">{t('auto.info.chartHint')}</p>
-                      </div>
-                      <div className="autotest-perfCharts" data-testid="autotest-performance-charts">
-                        {PERFORMANCE_CHART_DEFS.map((definition) => {
-                          const rawSeries = perf.series?.find(
-                            (entry) => entry.name === definition.seriesName,
-                          );
-                          // 后端没有该指标的真实样本时传空序列让图表显示空态，不构造伪 0 点。
-                          const series: PerformanceSeries = rawSeries ?? {
-                            name: definition.seriesName,
-                            unit: definition.unit,
-                            points: [],
-                          };
-                          const title = t(definition.titleKey);
-                          const sampleCount = rawSeries?.sample_count ?? rawSeries?.points.length ?? 0;
-                          const expanded = expandedChart === definition.key;
-                          return (
-                            <div
-                              key={definition.key}
-                              className={`autotest-perfChartCard ${expanded ? 'isExpanded' : ''}`}
-                              data-perf-chart={definition.key}
-                            >
-                              <PerformanceChart
-                                series={series}
-                                title={title}
-                                emptyLabel={t('auto.info.chartEmpty')}
-                                color={definition.color}
-                                width={expanded ? 900 : 680}
-                                height={expanded ? 360 : 240}
-                                testId={`autotest-chart-${definition.key}`}
-                                ariaLabel={t('auto.info.chartAria', { title })}
-                              />
-                              <div className="autotest-perfChartMeta">
-                                <span>{t('auto.info.chartSamples', { n: sampleCount })}</span>
-                                {rawSeries?.aggregated === true && (
-                                  <span className="autotest-chip">{t('auto.info.chartAggregated')}</span>
-                                )}
-                                <button
-                                  type="button"
-                                  className="autotest-btnSmall autotest-perfChartToggle"
-                                  aria-expanded={expanded}
-                                  data-testid={`autotest-chart-expand-${definition.key}`}
-                                  onClick={() => setExpandedChart(expanded ? null : definition.key)}
-                                >
-                                  {t(expanded ? 'auto.info.chartCollapse' : 'auto.info.chartExpand')}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                    <div className="autotest-perfGrid" data-testid="autotest-performance-actions">
-                      <div className="autotest-perfStat" data-perf-metric="latency_p50">
-                        <span className="autotest-perfLabel">{t('auto.info.latencyP50')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatDurationMetric(recordNumber(latencyStats, 'p50'))}
-                        </strong>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="latency_p95">
-                        <span className="autotest-perfLabel">{t('auto.info.latencyP95')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatDurationMetric(recordNumber(latencyStats, 'p95'))}
-                        </strong>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="latency_p99">
-                        <span className="autotest-perfLabel">{t('auto.info.latencyP99')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatDurationMetric(recordNumber(latencyStats, 'p99'))}
-                        </strong>
-                      </div>
-                      <div className="autotest-perfStat" data-perf-metric="actions">
-                        <span className="autotest-perfLabel">{t('auto.info.actions')}</span>
-                        <strong className="autotest-perfValue">
-                          {formatMetricValue(recordNumber(actionStats, 'total'), 0)}
-                        </strong>
-                        <span className="autotest-perfSub">
-                          {t('auto.info.actionsValue', {
-                            applied: formatMetricValue(recordNumber(actionStats, 'applied'), 0),
-                            failed: formatMetricValue(recordNumber(actionStats, 'failed'), 0),
-                            uncertain: formatMetricValue(recordNumber(actionStats, 'uncertain'), 0),
-                          })}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="autotest-perfQueueRow">
-                      <span className="autotest-perfLabel">{t('auto.info.queue')}</span>
-                      <span className="autotest-perfSub">
-                        {t('auto.info.queueValue', {
-                          write: formatMetricValue(recordNumber(queueStats, 'write_depth'), 0),
-                          inflight: formatMetricValue(recordNumber(queueStats, 'in_flight'), 0),
-                          pending: formatMetricValue(recordNumber(queueStats, 'pending_commands'), 0),
-                        })}
-                      </span>
-                    </div>
-                    {extraMetrics.length > 0 && (
-                      <div className="autotest-metricList">
-                        <h4 className="autotest-h4">{t('auto.info.adapterMetrics')}</h4>
-                        {extraMetrics.map((metric) => (
-                          <div className="autotest-metricRow" key={metric.name}>
-                            <span className="autotest-mono">{metric.name}</span>
-                            <strong>{formatAdapterMetricValue(metric, metric.last)}</strong>
-                            <span className="autotest-hint">
-                              {t('auto.info.samples', { n: metric.samples })}
+                  {(debugPreviewActive
+                    ? debugInspect?.truncated === true
+                    : detailView?.tree?.truncated === true) && (
+                    <p className="autotest-warnText">{t('auto.detail.treeTruncated')}</p>
+                  )}
+                  <p className="autotest-hint">{t('auto.detail.treeHint')}</p>
+                  {rawTreeNodes.length === 0 ? (
+                    <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
+                  ) : treeRows.length === 0 ? (
+                    <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.treeEmpty')}</p>
+                  ) : (
+                    <div
+                      className="autotest-treeList"
+                      role="tree"
+                      aria-label={t('auto.detail.tree')}
+                      data-testid="autotest-tree-list"
+                    >
+                      {displayedTreeRows.map((row) => {
+                        const node = rawTreeNodes[row.index]!;
+                        const bounds = node.bounds_rounded;
+                        const label = previewTreeLabel(node);
+                        const nodeId = previewTreeNodeId(node);
+                        const selected = selectedTreeNodeIndex === row.index;
+                        const collapsed = treeCollapsed.has(row.index);
+                        return (
+                          <div
+                            key={`${row.index}-${node.role ?? 'node'}-${bounds?.x ?? 0}-${bounds?.y ?? 0}`}
+                            role="treeitem"
+                            tabIndex={0}
+                            aria-level={row.depth + 1}
+                            aria-selected={selected}
+                            aria-expanded={row.hasChildren ? !collapsed : undefined}
+                            data-tree-index={row.index}
+                            data-depth={row.depth}
+                            data-parent-index={row.parentIndex ?? ''}
+                            data-matched={row.matched ? 'true' : 'false'}
+                            className={`autotest-treeRow ${node.visible === false ? 'isHidden' : ''} ${
+                              node.sensitive === true ? 'isSensitive' : ''
+                            } ${selected ? 'isSelected' : ''} ${!row.matched ? 'isContext' : ''}`}
+                            data-visible={node.visible === false ? 'false' : 'true'}
+                            // 深层真实树（实测可达 20+ 层）视觉缩进封顶，避免把节点内容挤出窄屏；
+                            // 实际 depth 仍完整保留在 data-depth 与 aria-level 中。
+                            style={{ paddingLeft: `${8 + Math.min(row.depth, 12) * 16}px` }}
+                            onClick={() => selectTreeNode(row.index)}
+                            onKeyDown={(event: { key: string; preventDefault: () => void }) => {
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              selectTreeNode(row.index);
+                            }}
+                          >
+                            {row.hasChildren ? (
+                              <button
+                                type="button"
+                                className="autotest-treeToggle"
+                                aria-label={
+                                  collapsed ? t('auto.detail.treeExpand') : t('auto.detail.treeCollapse')
+                                }
+                                aria-expanded={!collapsed}
+                                onClick={(event: { stopPropagation: () => void }) => {
+                                  event.stopPropagation();
+                                  toggleTreeNode(row.index);
+                                }}
+                              >
+                                {collapsed ? '▸' : '▾'}
+                              </button>
+                            ) : (
+                              <span className="autotest-treeToggleSpacer" aria-hidden="true" />
+                            )}
+                            <span className="autotest-elementRole">{node.role ?? 'element'}</span>
+                            <span className="autotest-treeLabel">
+                              {label || '—'}
+                              {showRefs && nodeId && (
+                                <span className="autotest-mono autotest-treeNodeId"> · {nodeId}</span>
+                              )}
+                            </span>
+                            <span className="autotest-treeFlags">
+                              {node.visible === false && (
+                                <span className="autotest-chip">{t('auto.detail.invisible')}</span>
+                              )}
+                              {node.clickable === true && (
+                                <span className="autotest-chip autotest-chipBlue">
+                                  {t('auto.detail.clickable')}
+                                </span>
+                              )}
+                              {node.inputable === true && (
+                                <span className="autotest-chip autotest-chipBlue">
+                                  {t('auto.detail.inputable')}
+                                </span>
+                              )}
+                              {node.sensitive === true && (
+                                <span className="autotest-chip">{t('auto.detail.sensitive')}</span>
+                              )}
+                            </span>
+                            <span className="autotest-elementMeta">
+                              {bounds ? `${bounds.x},${bounds.y} ${bounds.w}×${bounds.h}` : '—'}
                             </span>
                           </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+              {detailTab === 'terminal' && (
+                <div className="autotest-terminalPanel">
+                  {detailTarget.kind !== 'android' ? (
+                    detailTarget.kind === 'web' ? (
+                      <div className="autotest-browserDebug">
+                        <h4 className="autotest-h4">{t('auto.detail.browserDebug')}</h4>
+                        <p className="autotest-hint">{t('auto.detail.browserDebugHint')}</p>
+                        {debugError !== null && (
+                          <p className="autotest-warnText">
+                            [{debugError.code}] {errorSummary(t, debugError)}
+                          </p>
+                        )}
+                        <label className="autotest-fieldLabel" htmlFor="autotest-debug-url">
+                          {t('auto.detail.browserUrl')}
+                        </label>
+                        <input
+                          id="autotest-debug-url"
+                          className="autotest-textInput"
+                          type="url"
+                          value={debugUrl}
+                          placeholder="https://example.com"
+                          disabled={debugBusy || debugSession !== null}
+                          onChange={(event: TextControlChange) => setDebugUrl(event.currentTarget.value)}
+                        />
+                        <div className="autotest-inlineActions">
+                          <select
+                            id="autotest-debug-browser"
+                            className="autotest-select"
+                            aria-label="Browser"
+                            value={debugBrowser}
+                            disabled={debugBusy || debugSession !== null}
+                            onChange={(event: TextControlChange) =>
+                              setDebugBrowser(event.currentTarget.value)
+                            }
+                          >
+                            <option value="chromium">Chromium（默认）</option>
+                            <option value="chrome">Google Chrome</option>
+                            <option value="msedge">Microsoft Edge</option>
+                            <option value="firefox">Mozilla Firefox</option>
+                            <option value="webkit">WebKit / Safari</option>
+                          </select>
+                          <select
+                            id="autotest-debug-device"
+                            className="autotest-select"
+                            aria-label={t('auto.detail.browserDevice')}
+                            value={debugDevice}
+                            disabled={debugBusy || debugSession !== null}
+                            onChange={(event: TextControlChange) => setDebugDevice(event.currentTarget.value)}
+                          >
+                            <option value="">{t('auto.detail.browserNoDevice')}</option>
+                            {debugDevices.map((item) => (
+                              <option key={item.name} value={item.name}>
+                                {item.name} · {item.viewport.width}×{item.viewport.height}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            className="autotest-btnSmall"
+                            onClick={loadBrowserDebugDevices}
+                            disabled={debugBusy}
+                          >
+                            {t('auto.detail.browserDevices')}
+                          </button>
+                        </div>
+                        <div className="autotest-inlineActions">
+                          <input
+                            id="autotest-debug-width"
+                            className="autotest-textInput"
+                            type="number"
+                            aria-label={t('auto.detail.browserWidth')}
+                            placeholder={t('auto.detail.browserWidth')}
+                            value={debugWidth}
+                            disabled={debugBusy || debugSession !== null}
+                            onChange={(event: TextControlChange) => setDebugWidth(event.currentTarget.value)}
+                          />
+                          <input
+                            id="autotest-debug-height"
+                            className="autotest-textInput"
+                            type="number"
+                            aria-label={t('auto.detail.browserHeight')}
+                            placeholder={t('auto.detail.browserHeight')}
+                            value={debugHeight}
+                            disabled={debugBusy || debugSession !== null}
+                            onChange={(event: TextControlChange) => setDebugHeight(event.currentTarget.value)}
+                          />
+                        </div>
+                        <div className="autotest-inlineActions">
+                          {debugSession === null ? (
+                            <button
+                              type="button"
+                              className="autotest-btnSmall autotest-btnSmallPrimary"
+                              data-testid="autotest-debug-open"
+                              onClick={() => setDebugModalOpen(true)}
+                              disabled={debugBusy || phase !== 'ready'}
+                            >
+                              {debugBusy ? t('auto.detail.browserOpening') : t('auto.detail.browserOpen')}
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className="autotest-btnSmall autotest-btnSmallPrimary"
+                                data-testid="autotest-debug-mirror"
+                                onClick={captureBrowserDebug}
+                                disabled={debugBusy}
+                              >
+                                {t('auto.detail.browserMirror')}
+                              </button>
+                              <button
+                                type="button"
+                                className="autotest-btnSmall"
+                                data-testid="autotest-debug-close"
+                                onClick={closeBrowserDebug}
+                              >
+                                {t('auto.detail.browserClose')}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        {debugSession === null ? (
+                          <p className="autotest-hint">{t('auto.detail.browserNoSession')}</p>
+                        ) : (
+                          <>
+                            <p className="autotest-mono">
+                              {debugSession.device ?? 'desktop'} · {debugSession.viewport.width}×
+                              {debugSession.viewport.height} · {debugSession.url}
+                            </p>
+                            {debugShot !== null && (
+                              <img
+                                className="autotest-mirrorImg"
+                                src={debugShot}
+                                alt={t('auto.detail.browserMirror')}
+                              />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="autotest-warnText">{t('auto.detail.terminalUnsupported')}</p>
+                    )
+                  ) : (
+                    <>
+                      <p className="autotest-hint">{t('auto.detail.terminalHint')}</p>
+                      {!ownLease && <p className="autotest-warnText">{t('auto.detail.terminalNeedLease')}</p>}
+                      <label className="autotest-fieldLabel" htmlFor="autotest-terminal-command">
+                        {t('auto.detail.terminal')}
+                      </label>
+                      <textarea
+                        id="autotest-terminal-command"
+                        className="autotest-textInput autotest-terminalInput"
+                        rows={2}
+                        value={terminalCommand}
+                        placeholder={t('auto.detail.terminalPlaceholder')}
+                        onChange={(event: TextControlChange) => setTerminalCommand(event.currentTarget.value)}
+                      />
+                      <div className="autotest-inlineActions">
+                        <button
+                          type="button"
+                          className="autotest-btnSmall autotest-btnSmallPrimary"
+                          onClick={runTerminalCommand}
+                          disabled={
+                            terminalBusy ||
+                            !ownLease ||
+                            busy !== null ||
+                            terminalCommand.trim().length === 0 ||
+                            phase !== 'ready'
+                          }
+                        >
+                          {terminalBusy ? t('auto.detail.terminalRunning') : t('auto.detail.terminalRun')}
+                        </button>
+                      </div>
+                      <div className="autotest-terminalOutput" role="log" aria-live="polite">
+                        {terminalEntries.length === 0 ? (
+                          <p className="autotest-empty autotest-smallEmpty">
+                            {t('auto.detail.terminalEmpty')}
+                          </p>
+                        ) : (
+                          terminalEntries.map((entry) => (
+                            <div key={entry.id} className="autotest-terminalEntry">
+                              <div className="autotest-terminalCommand">
+                                <span aria-hidden="true">$</span> {entry.command}
+                              </div>
+                              {entry.result !== undefined ? (
+                                <>
+                                  {entry.result.stdout.length > 0 && (
+                                    <pre className="autotest-terminalPre">{entry.result.stdout}</pre>
+                                  )}
+                                  {entry.result.stderr.length > 0 && (
+                                    <pre className="autotest-terminalPre isStderr">{entry.result.stderr}</pre>
+                                  )}
+                                  <div className="autotest-terminalMeta">
+                                    <span>
+                                      {entry.result.timed_out
+                                        ? t('auto.detail.terminalTimeout')
+                                        : t('auto.detail.terminalExit', {
+                                            code: entry.result.exit_code ?? '—',
+                                          })}
+                                    </span>
+                                    <span>{formatMs(entry.result.duration_ms)}</span>
+                                    {entry.result.truncated && (
+                                      <span>{t('auto.detail.terminalTruncated')}</span>
+                                    )}
+                                    {entry.result.redaction_masks > 0 && (
+                                      <span>
+                                        {t('elements.sensitive')} × {entry.result.redaction_masks}
+                                      </span>
+                                    )}
+                                  </div>
+                                </>
+                              ) : entry.error !== undefined ? (
+                                <p className="autotest-warnText">
+                                  [{entry.error.code}] {errorSummary(t, entry.error)}
+                                </p>
+                              ) : (
+                                <div className="autotest-empty autotest-smallEmpty">
+                                  <span className="autotest-spinner" aria-hidden="true" />
+                                  {t('auto.detail.terminalRunning')}
+                                </div>
+                              )}
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+              {detailTab === 'info' && (
+                <div className="autotest-infoPanel">
+                  <h4 className="autotest-h4 autotest-infoSectionTitle">{t('auto.info.basics')}</h4>
+                  <dl className="autotest-infoList autotest-infoGrid">
+                    <div>
+                      <dt>{t('auto.detail.status')}</dt>
+                      <dd>{badge.label}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.detail.channel')}</dt>
+                      <dd>{detailTarget.transport}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.devices.metaOs')}</dt>
+                      <dd>{kindLabel(detailTarget.kind)}</dd>
+                    </div>
+                    <div>
+                      <dt>Target ID</dt>
+                      <dd className="autotest-mono">{detailTarget.target_id}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.devices.metaResolution')}</dt>
+                      <dd>
+                        {captureWidth !== undefined && captureHeight !== undefined
+                          ? `${captureWidth} × ${captureHeight}`
+                          : t('auto.devices.unknown')}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.devices.metaBattery')}</dt>
+                      <dd>{batteryText}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('target.leases')}</dt>
+                      <dd>{activeLeaseCount}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.detail.alternateChannels')}</dt>
+                      <dd>
+                        {(detailTarget.alternate_transports ?? []).length > 0
+                          ? (detailTarget.alternate_transports ?? []).join(' / ')
+                          : '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('preview.health')}</dt>
+                      <dd>{detailTarget.health ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('auto.detail.tier')}</dt>
+                      <dd>{detailTier !== null ? t(`preview.tier.${detailTier}`) : '—'}</dd>
+                    </div>
+                  </dl>
+                  <div className="autotest-batteryCard" data-testid="autotest-battery-card">
+                    <div
+                      className={`autotest-batteryGauge ${
+                        batteryPercent !== null && batteryPercent <= 20 ? 'isLow' : ''
+                      }`}
+                      role="img"
+                      aria-label={`${t('auto.info.battery')} ${batteryText}`}
+                    >
+                      <span className="autotest-batteryFill" style={{ width: `${batteryPercent ?? 0}%` }} />
+                    </div>
+                    <div className="autotest-batteryInfo">
+                      <span className="autotest-batteryLabel">{t('auto.info.battery')}</span>
+                      <strong className="autotest-batteryValue" data-testid="autotest-battery-value">
+                        {batteryPercent === null
+                          ? t('auto.info.batteryUnknown')
+                          : `${Math.round(batteryPercent)}%`}
+                      </strong>
+                      <span className="autotest-hint">
+                        {t('auto.info.batteryHint')}
+                        {metricBattery !== undefined
+                          ? ` · ${t('auto.info.batterySamples', { n: metricBattery.samples })}`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="autotest-perfHead">
+                    <div>
+                      <h4 className="autotest-h4">{t('auto.info.perf')}</h4>
+                      <p className="autotest-hint">{t('auto.info.perfHint')}</p>
+                    </div>
+                    <div className="autotest-inlineActions">
+                      <div
+                        className="autotest-segmentControl autotest-perfWindowControl"
+                        role="group"
+                        aria-label={t('auto.info.window')}
+                      >
+                        {(
+                          [
+                            [60_000, 'auto.info.minute1'],
+                            [300_000, 'auto.info.minute5'],
+                            [900_000, 'auto.info.minute15'],
+                            [1_800_000, 'auto.info.minute30'],
+                            [3_600_000, 'auto.info.hour1'],
+                            [43_200_000, 'auto.info.hour12'],
+                            [86_400_000, 'auto.info.hour24'],
+                          ] as const
+                        ).map(([windowMs, labelKey]) => (
+                          <button
+                            key={windowMs}
+                            type="button"
+                            className={`autotest-segment ${performanceWindowMs === windowMs ? 'isActive' : ''}`}
+                            aria-pressed={performanceWindowMs === windowMs}
+                            data-perf-window={windowMs}
+                            onClick={() => setPerformanceWindowMs(windowMs)}
+                          >
+                            {t(labelKey)}
+                          </button>
                         ))}
                       </div>
-                    )}
-                    {(perf.unavailable_metrics ?? []).length > 0 && (
-                      <p className="autotest-hint">
-                        {t('auto.info.unavailableList', {
-                          names: (perf.unavailable_metrics ?? []).join(', '),
-                        })}
-                      </p>
-                    )}
-                    {metricCpu === undefined && metricMem === undefined && (
-                      <p className="autotest-hint">{t('auto.info.unavailable')}</p>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        </section>
+                      <button
+                        type="button"
+                        className="autotest-btnSmall"
+                        onClick={() => {
+                          if (detailTargetId !== null) {
+                            void loadPerformance(detailTargetId, performanceWindowMs, false);
+                          }
+                        }}
+                        disabled={performanceLoading}
+                      >
+                        {performanceLoading ? t('auto.info.refreshing') : t('auto.info.refresh')}
+                      </button>
+                      <button
+                        type="button"
+                        className="autotest-btnSmall"
+                        data-testid="autotest-export-csv"
+                        disabled={perf === null}
+                        onClick={() => exportPerformance('csv')}
+                      >
+                        ⇩ {t('auto.info.exportCsv')}
+                      </button>
+                      <button
+                        type="button"
+                        className="autotest-btnSmall"
+                        data-testid="autotest-export-json"
+                        disabled={perf === null}
+                        onClick={() => exportPerformance('json')}
+                      >
+                        ⇩ {t('auto.info.exportJson')}
+                      </button>
+                    </div>
+                  </div>
+                  {performanceError !== null && (
+                    <div className="autotest-banner autotest-bannerWarn" role="alert">
+                      <span>
+                        [{performanceError.code}] {errorSummary(t, performanceError)}
+                      </span>
+                    </div>
+                  )}
+                  {perf === null ? (
+                    <p className="autotest-empty autotest-smallEmpty">
+                      {performanceLoading && <span className="autotest-spinner" aria-hidden="true" />}
+                      {performanceLoading ? t('auto.info.loading') : t('auto.info.noRuntime')}
+                    </p>
+                  ) : (
+                    <>
+                      <div className="autotest-perfGrid" data-testid="autotest-performance-grid">
+                        <div className="autotest-perfStat" data-perf-metric="cpu">
+                          <span className="autotest-perfLabel">{t('auto.info.cpu')}</span>
+                          <strong className="autotest-perfValue">
+                            {metricCpu !== undefined
+                              ? formatAdapterMetricValue(metricCpu, metricCpu.last)
+                              : '—'}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {metricCpu !== undefined
+                              ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricCpu, metricCpu.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricCpu, metricCpu.max) })}`
+                              : t('auto.info.notSampled')}
+                          </span>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="memory">
+                          <span className="autotest-perfLabel">{t('auto.info.memory')}</span>
+                          <strong className="autotest-perfValue">
+                            {metricMem !== undefined
+                              ? formatAdapterMetricValue(metricMem, metricMem.last)
+                              : '—'}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {metricMem !== undefined
+                              ? `${t('auto.info.avg', { value: formatAdapterMetricValue(metricMem, metricMem.avg) })} · ${t('auto.info.max', { value: formatAdapterMetricValue(metricMem, metricMem.max) })}`
+                              : t('auto.info.notSampled')}
+                          </span>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="frame_rate">
+                          <span className="autotest-perfLabel">{t('auto.info.frameRate')}</span>
+                          <strong className="autotest-perfValue">
+                            {recordNumber(frameStats, 'sample_rate_hz') !== null
+                              ? `${formatMetricValue(recordNumber(frameStats, 'sample_rate_hz'), 2)} Hz`
+                              : '—'}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {t('auto.info.samples', {
+                              n:
+                                perf.frame !== null && perf.frame !== undefined
+                                  ? (recordNumber(frameStats, 'capture_attempts') ?? 0)
+                                  : 0,
+                            })}
+                          </span>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="frame_age">
+                          <span className="autotest-perfLabel">{t('auto.info.frameAge')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatDurationMetric(recordNumber(frameStats, 'frame_age_ms'))}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {t('auto.info.captureOk')}:{' '}
+                            {formatMetricValue(recordNumber(frameStats, 'capture_ok'), 0)}
+                          </span>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="dropped">
+                          <span className="autotest-perfLabel">{t('auto.info.dropped')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatMetricValue(recordNumber(frameStats, 'dropped'), 0)}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {t('auto.info.captureAttempts')}:{' '}
+                            {formatMetricValue(recordNumber(frameStats, 'capture_attempts'), 0)}
+                          </span>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="subscribers">
+                          <span className="autotest-perfLabel">{t('auto.info.subscribers')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatMetricValue(recordNumber(queueStats, 'subscriber_count'), 0)}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {perf.window_clamped
+                              ? `${t('auto.info.window')} ${formatMs(perf.effective_window_ms)}`
+                              : `${formatMetricValue(perf.effective_window_ms / 1000, 0)} s`}
+                          </span>
+                        </div>
+                      </div>
+                      <section className="autotest-perfChartsSection" aria-label={t('auto.info.chartTitle')}>
+                        <div className="autotest-perfChartsHead">
+                          <h4 className="autotest-h4">{t('auto.info.chartTitle')}</h4>
+                          <p className="autotest-hint">{t('auto.info.chartHint')}</p>
+                        </div>
+                        <div className="autotest-perfCharts" data-testid="autotest-performance-charts">
+                          {PERFORMANCE_CHART_DEFS.map((definition) => {
+                            const rawSeries = perf.series?.find(
+                              (entry) => entry.name === definition.seriesName,
+                            );
+                            // 后端没有该指标的真实样本时传空序列让图表显示空态，不构造伪 0 点。
+                            const series: PerformanceSeries = rawSeries ?? {
+                              name: definition.seriesName,
+                              unit: definition.unit,
+                              points: [],
+                            };
+                            const title = t(definition.titleKey);
+                            const sampleCount = rawSeries?.sample_count ?? rawSeries?.points.length ?? 0;
+                            const expanded = expandedChart === definition.key;
+                            return (
+                              <div
+                                key={definition.key}
+                                className={`autotest-perfChartCard ${expanded ? 'isExpanded' : ''}`}
+                                data-perf-chart={definition.key}
+                              >
+                                <PerformanceChart
+                                  series={series}
+                                  title={title}
+                                  emptyLabel={t('auto.info.chartEmpty')}
+                                  color={definition.color}
+                                  width={expanded ? 900 : 680}
+                                  height={expanded ? 360 : 240}
+                                  testId={`autotest-chart-${definition.key}`}
+                                  ariaLabel={t('auto.info.chartAria', { title })}
+                                />
+                                <div className="autotest-perfChartMeta">
+                                  <span>{t('auto.info.chartSamples', { n: sampleCount })}</span>
+                                  {rawSeries?.aggregated === true && (
+                                    <span className="autotest-chip">{t('auto.info.chartAggregated')}</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="autotest-btnSmall autotest-perfChartToggle"
+                                    aria-expanded={expanded}
+                                    data-testid={`autotest-chart-expand-${definition.key}`}
+                                    onClick={() => setExpandedChart(expanded ? null : definition.key)}
+                                  >
+                                    {t(expanded ? 'auto.info.chartCollapse' : 'auto.info.chartExpand')}
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                      <div className="autotest-perfGrid" data-testid="autotest-performance-actions">
+                        <div className="autotest-perfStat" data-perf-metric="latency_p50">
+                          <span className="autotest-perfLabel">{t('auto.info.latencyP50')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatDurationMetric(recordNumber(latencyStats, 'p50'))}
+                          </strong>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="latency_p95">
+                          <span className="autotest-perfLabel">{t('auto.info.latencyP95')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatDurationMetric(recordNumber(latencyStats, 'p95'))}
+                          </strong>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="latency_p99">
+                          <span className="autotest-perfLabel">{t('auto.info.latencyP99')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatDurationMetric(recordNumber(latencyStats, 'p99'))}
+                          </strong>
+                        </div>
+                        <div className="autotest-perfStat" data-perf-metric="actions">
+                          <span className="autotest-perfLabel">{t('auto.info.actions')}</span>
+                          <strong className="autotest-perfValue">
+                            {formatMetricValue(recordNumber(actionStats, 'total'), 0)}
+                          </strong>
+                          <span className="autotest-perfSub">
+                            {t('auto.info.actionsValue', {
+                              applied: formatMetricValue(recordNumber(actionStats, 'applied'), 0),
+                              failed: formatMetricValue(recordNumber(actionStats, 'failed'), 0),
+                              uncertain: formatMetricValue(recordNumber(actionStats, 'uncertain'), 0),
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="autotest-perfQueueRow">
+                        <span className="autotest-perfLabel">{t('auto.info.queue')}</span>
+                        <span className="autotest-perfSub">
+                          {t('auto.info.queueValue', {
+                            write: formatMetricValue(recordNumber(queueStats, 'write_depth'), 0),
+                            inflight: formatMetricValue(recordNumber(queueStats, 'in_flight'), 0),
+                            pending: formatMetricValue(recordNumber(queueStats, 'pending_commands'), 0),
+                          })}
+                        </span>
+                      </div>
+                      {extraMetrics.length > 0 && (
+                        <div className="autotest-metricList">
+                          <h4 className="autotest-h4">{t('auto.info.adapterMetrics')}</h4>
+                          {extraMetrics.map((metric) => (
+                            <div className="autotest-metricRow" key={metric.name}>
+                              <span className="autotest-mono">{metric.name}</span>
+                              <strong>{formatAdapterMetricValue(metric, metric.last)}</strong>
+                              <span className="autotest-hint">
+                                {t('auto.info.samples', { n: metric.samples })}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {(perf.unavailable_metrics ?? []).length > 0 && (
+                        <p className="autotest-hint">
+                          {t('auto.info.unavailableList', {
+                            names: (perf.unavailable_metrics ?? []).join(', '),
+                          })}
+                        </p>
+                      )}
+                      {metricCpu === undefined && metricMem === undefined && (
+                        <p className="autotest-hint">{t('auto.info.unavailable')}</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
     );
   };
@@ -13097,6 +13255,72 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               ))}
             </div>
           </section>
+          <section
+            className="autotest-panel autotest-settingsCard autotest-envEditable"
+            data-testid="autotest-humanize-settings"
+          >
+            <div className="autotest-panelHead">
+              <div>
+                <h3 className="autotest-h3">{t('auto.env.humanize')}</h3>
+                <p className="autotest-pageSub">{t('auto.env.humanizeHint')}</p>
+              </div>
+              <span
+                className={`autotest-chip ${humanizeSettings?.humanize ? 'autotest-chipBlue' : ''}`}
+                data-testid="autotest-humanize-state"
+              >
+                {humanizeSettings === null
+                  ? '—'
+                  : t(humanizeSettings.humanize ? 'auto.env.on' : 'auto.env.off')}
+              </span>
+            </div>
+            {humanizeError !== null && (
+              <div className="autotest-banner autotest-bannerWarn" role="alert">
+                <span>
+                  [{humanizeError.code}] {errorSummary(t, humanizeError)}
+                </span>
+                <button
+                  type="button"
+                  className="autotest-btnSmall"
+                  onClick={() => void loadHumanizeSettings()}
+                  disabled={humanizeLoading}
+                >
+                  {t('auto.retry')}
+                </button>
+              </div>
+            )}
+            {humanizeLoading && humanizeSettings === null ? (
+              <p className="autotest-empty autotest-smallEmpty">
+                <span className="autotest-spinner" aria-hidden="true" /> {t('auto.env.humanizeLoading')}
+              </p>
+            ) : humanizeSettings === null ? (
+              <p className="autotest-warnText">{t('auto.env.humanizeLoadFailed')}</p>
+            ) : (
+              <>
+                <label className="autotest-checkRow">
+                  <input
+                    type="checkbox"
+                    data-testid="autotest-humanize-toggle"
+                    checked={humanizeForm}
+                    disabled={humanizeSaving}
+                    onChange={(event: CheckboxChange) => setHumanizeForm(event.currentTarget.checked)}
+                  />
+                  <span>{t('auto.env.humanizeEnable')}</span>
+                </label>
+                <p className="autotest-hint">{t('auto.env.humanizeDetail')}</p>
+                <div className="autotest-inlineActions">
+                  <button
+                    type="button"
+                    className="autotest-btn autotest-btnPrimary"
+                    data-testid="autotest-humanize-save"
+                    onClick={saveHumanizeSettings}
+                    disabled={humanizeSaving}
+                  >
+                    {humanizeSaving ? t('auto.env.humanizeSaving') : t('auto.env.humanizeSave')}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
           <section className="autotest-panel autotest-settingsCard autotest-envReadonly">
             <h3 className="autotest-h3">{t('auto.env.preview')}</h3>
             <dl className="autotest-infoList">
@@ -14086,7 +14310,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
 }
 
 const AUTOTEST_CSS = `
-.autotest-root { --autotest-blue:#2563eb; --autotest-blue-dark:#1d4ed8; --autotest-blue-soft:#eff6ff; --autotest-card-bg:var(--dsw-alias-bg-layer-1); --autotest-border:var(--dsw-alias-border-l1); --autotest-border-strong:var(--dsw-alias-border-l2); color:var(--dsw-alias-label-primary); display:flex; flex-direction:column; gap:14px; width:100%; height:100%; min-height:0; max-height:100%; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; padding:16px 18px 22px; box-sizing:border-box; font-family:inherit; container-type:inline-size; text-align:left; line-height:1.45; }
+.autotest-root { --autotest-visible-height:calc(var(--dsh-conversation-viewport-height, 100dvh) - var(--dsh-composer-height, 0px)); --autotest-blue:#2563eb; --autotest-blue-dark:#1d4ed8; --autotest-blue-soft:#eff6ff; --autotest-card-bg:var(--dsw-alias-bg-layer-1); --autotest-border:var(--dsw-alias-border-l1); --autotest-border-strong:var(--dsw-alias-border-l2); color:var(--dsw-alias-label-primary); display:flex; flex-direction:column; gap:14px; width:100%; height:100%; min-height:0; max-height:var(--autotest-visible-height); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; padding:16px 18px 22px; box-sizing:border-box; font-family:inherit; container-type:inline-size; text-align:left; line-height:1.45; }
 .autotest-root > * { flex-shrink:0; }
 .autotest-root * { box-sizing:border-box; }
 .autotest-root button { font:inherit; color:inherit; }
@@ -14260,12 +14484,12 @@ const AUTOTEST_CSS = `
 .autotest-executableChip { background:color-mix(in srgb, #10b981 11%, transparent); color:#047857; border-color:color-mix(in srgb, #10b981 28%, transparent); white-space:normal; line-height:1.45; }
 .autotest-readonlyHint { margin:2px 0 0; color:var(--dsw-alias-label-secondary); line-height:1.5; }
 .autotest-tier-pending { background:color-mix(in srgb, var(--dsw-alias-label-secondary) 10%, transparent); color:var(--dsw-alias-label-secondary); }
-.autotest-viewport { position:relative; display:flex; align-items:flex-start; justify-content:center; overflow:auto; min-height:360px; max-height:68vh; padding:20px; border-radius:12px; background:radial-gradient(circle at 50% 35%, #1c2638 0%, #0b1220 75%); border:1px solid rgba(148,163,184,.18); }
+.autotest-viewport { position:relative; display:flex; align-items:flex-start; justify-content:center; overflow:auto; min-height:280px; max-height:clamp(280px, calc(var(--autotest-visible-height) - 300px), 68vh); padding:20px; border-radius:12px; background:radial-gradient(circle at 50% 35%, #1c2638 0%, #0b1220 75%); border:1px solid rgba(148,163,184,.18); }
 .autotest-stage { position:relative; flex:0 0 auto; max-width:100%; line-height:0; transform-origin:center center; transition:transform .18s ease; }
-.autotest-stageImg { display:block; width:auto; height:auto; max-width:100%; max-height:64vh; user-select:none; -webkit-user-drag:none; border-radius:5px; box-shadow:0 12px 40px rgba(0,0,0,.35); touch-action:none; }
+.autotest-stageImg { display:block; width:auto; height:auto; max-width:100%; max-height:clamp(180px, calc(var(--autotest-visible-height) - 360px), 64vh); user-select:none; -webkit-user-drag:none; border-radius:5px; box-shadow:0 12px 40px rgba(0,0,0,.35); touch-action:none; }
 .autotest-stageImg.isActionable { cursor:pointer; }
 .autotest-stageImg.isInspecting { cursor:copy; }
-.autotest-box { position:absolute; margin:0; padding:0; border:1px solid #60a5fa; background:rgba(37,99,235,.08); pointer-events:none; border-radius:2px; box-sizing:border-box; }
+.autotest-box { position:absolute; z-index:5; margin:0; padding:0; border:1px solid #60a5fa; background:rgba(37,99,235,.08); pointer-events:none; border-radius:2px; box-sizing:border-box; }
 .autotest-box.isSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.16); box-shadow:0 0 0 1px rgba(0,0,0,.25); }
 .autotest-touchMark { position:absolute; z-index:6; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; border:2px solid #f8fafc; background:rgba(37,99,235,.55); pointer-events:none; box-shadow:0 0 0 4px rgba(96,165,250,.35); animation:autotest-touchPulse .5s ease-out; }
 .autotest-touchMark-swipe { border-radius:8px; background:rgba(124,58,237,.55); box-shadow:0 0 0 4px rgba(167,139,250,.3); }
@@ -14293,7 +14517,11 @@ const AUTOTEST_CSS = `
 .autotest-detailIdentity .autotest-backBtn { margin:1px 0 0; flex:0 0 auto; }
 .autotest-detailMetaRow { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-top:4px; min-width:0; }
 .autotest-detailMetaRow .autotest-metaChip { max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-.autotest-detailWorkbench { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:12px; align-items:start; }
+.autotest-detailGrid { display:grid; grid-template-columns:minmax(0,1fr) 330px; grid-template-areas:"preview control" "inspector control"; gap:12px; align-items:start; }
+.autotest-detailWorkbench { display:contents; }
+.autotest-previewPanel { grid-area:preview; min-width:0; }
+.autotest-inspectorPanel { grid-area:inspector; min-width:0; }
+.autotest-controlPanel { grid-area:control; min-width:0; }
 .autotest-controlPanel { display:flex; flex-direction:column; gap:8px; min-width:0; }
 .autotest-controlSection { display:flex; flex-direction:column; gap:6px; min-width:0; padding-top:7px; border-top:1px solid color-mix(in srgb,var(--autotest-border) 70%,transparent); }
 .autotest-controlSection:first-of-type { padding-top:0; border-top:0; }
@@ -14538,7 +14766,7 @@ const AUTOTEST_CSS = `
   .autotest-navItem { justify-content:center; padding:8px 6px; }
   .autotest-navLabel, .autotest-navCount { display:none; }
   .autotest-navFoot { display:none; }
-  .autotest-detailWorkbench { grid-template-columns:minmax(0,1fr) 300px; }
+  .autotest-detailGrid { grid-template-columns:minmax(0,1fr) 300px; grid-template-areas:"preview control" "inspector control"; }
   .autotest-evidenceLayout { grid-template-columns:1fr; }
   .autotest-timelineViewer { position:static; }
   .autotest-settingsGrid { grid-template-columns:1fr; }
@@ -14562,7 +14790,7 @@ const AUTOTEST_CSS = `
   .autotest-chartValue { font-size:9px; }
   .autotest-scheduleActions { width:100%; justify-content:flex-end; }
   .autotest-detailIdentity { flex-wrap:wrap; }
-  .autotest-detailWorkbench { grid-template-columns:1fr; }
+  .autotest-detailGrid { grid-template-columns:1fr; grid-template-areas:"preview" "inspector" "control"; }
   .autotest-inspectorHead { align-items:flex-start; }
   .autotest-infoGrid { grid-template-columns:1fr; }
   .autotest-timelineItem { grid-template-columns:66px 16px minmax(0,1fr); }

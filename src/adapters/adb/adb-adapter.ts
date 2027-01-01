@@ -93,6 +93,29 @@ const RESIDENT_U2_START_TIMEOUT_MS = 8_000;
 const RESIDENT_U2_POLL_INTERVAL_MS = 75;
 const RESIDENT_U2_SCREENSHOT_SCALE = 1;
 const RESIDENT_U2_SCREENSHOT_QUALITY = 80;
+// 主 accessibility 取树（uiautomator dump / 常驻 RPC）在动画页面可能卡在
+// waitForIdle；单次预算为 6s（真机完整 dump 约 2.5s，留出滚动/动画余量），
+// 只有确实失败/超时才进入 dumpsys 视图层级回退，绝不在动画页主动切换。
+const STRUCTURE_DUMP_TIMEOUT_MS = 6_000;
+// 回退到 dumpsys 视图层级后，同一前台组件在此窗口内直接复用回退路径，
+// 避免动画页面每一帧都重新等待 uiautomator dump 超时。
+const STRUCTURE_FALLBACK_TTL_MS = 8_000;
+const STRUCTURE_FALLBACK_MAX_NODES = 2_000;
+const STRUCTURE_FALLBACK_MAX_STDOUT = 2 * 1024 * 1024;
+const STRUCTURE_FALLBACK_TIMEOUT_MS = 2_000;
+// 常驻服务启动就绪后关闭 UiAutomator 的等待空闲（waitForIdleTimeout=0）：
+// 动画/视频页面上 dumpWindowHierarchy 会等界面空闲数秒（真机实测约 7s→2.7s）。
+// 该配置 RPC 仅首次取树前尝试一次，老版本服务不支持时静默忽略。
+const RESIDENT_CONFIG_TIMEOUT_MS = 800;
+/**
+ * meminfo/cpuinfo 是设备端较重的 dumpsys 查询（每次百毫秒级且与 UI dump
+ * 争用 CPU/系统服务）。默认指标循环 1s 一次，若每次都执行会把动画页上
+ * 的 uiautomator 取树拖慢近一倍；这两个重指标按 5s 缓存，其余轻量指标
+ * （get-state/battery）维持原节奏。
+ */
+const METRICS_HEAVY_INTERVAL_MS = 5_000;
+/** 常驻读通道失败后的重试冷却：避免每帧都重新拉起，又能在短暂故障后自愈。 */
+const RESIDENT_RETRY_DELAY_MS = 5_000;
 const KEY_EVENT_CODES: Readonly<Record<string, number>> = {
   enter: 66,
   delete: 67,
@@ -192,6 +215,31 @@ interface SessionState extends CommandTarget {
   consecutiveErrors: number;
   /** 会话空闲挂起标志（适配器 suspend）：挂起时释放常驻读通道，下次操作按需重建。 */
   suspended: boolean;
+  /** 结构树回退缓存：同一前台包/组件在截止时刻前直接使用 dumpsys 视图层次。 */
+  treeFallback: { package: string | null; component: string | null; untilMono: number } | null;
+  /** 最近一次 uiautomator dump 失败类型，供上层决定是否缓存回退路径。 */
+  structureDumpFailure: 'timeout' | 'idle' | 'other' | null;
+  /**
+   * 最近一次完整 UI 层级（非 dumpsys 回退）里带文案的非输入控件标签。
+   * 动画页面走 dumpsys 快路径时其 XML 不含文本，用该缓存按 id/几何补齐
+   * 展示标签，避免元素列表在视频页上突然失去「收藏」「简介」等文案。
+   */
+  lastStructureLabels: CachedLabelEntry[] | null;
+  /** 最近一次成功/完成的重指标（app 内存、CPU%）缓存，避免每秒查 dumpsys meminfo/cpuinfo。 */
+  metricsHeavyCache: { package: string; atMono: number; mem: number | null; cpu: number | null } | null;
+}
+
+interface CachedLabelEntry {
+  resourceId?: string;
+  role: string;
+  bounds: { x: number; y: number; w: number; h: number };
+  text?: string;
+  name?: string;
+}
+
+interface UiXmlFetchOptions {
+  /** 供调用方获知本次 XML 的实际来源（回退树用于补齐展示标签）。 */
+  meta?: { source?: 'resident' | 'adb' | 'dumpsys' };
 }
 
 /**
@@ -209,7 +257,11 @@ interface ResidentU2Channel {
   /** 取树/截图失败次数分别计数：两条 RPC 并发时互不清零，连续失败才停用通道。 */
   treeFailures: number;
   screenshotFailures: number;
+  /** 通道被标记失败的时间点（单调时钟）；冷却后允许重新拉起常驻服务。 */
+  failedAtMono: number;
   rpcCounter: number;
+  /** 是否已尝试下发 setConfigurator 关闭 waitForIdle（每通道一次）。 */
+  configuratorApplied: boolean;
   ready: Promise<boolean>;
   resolveReady: (ready: boolean) => void;
 }
@@ -260,6 +312,206 @@ const FALLBACK_CLOCK: Clock = {
 const NOOP_LOGGER: LoggerPort = {
   log: () => undefined,
 };
+
+interface DumpsysViewNodeLine {
+  depth: number;
+  className: string;
+  flags: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  resourceId?: string;
+  /** 节点自身及所有祖先均可见（dumpsys 子节点可能仍标记 V 但父节点是 GONE）。 */
+  visible: boolean;
+}
+
+interface DumpsysViewBlock {
+  component: string | null;
+  nodes: DumpsysViewNodeLine[];
+}
+
+function xmlAttr(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&apos;');
+}
+
+/**
+ * 动画页面会让 `uiautomator dump` 一直等待 Accessibility idle 并最终失败。
+ * `dumpsys activity top` 的 View Hierarchy 不依赖 idle 等待，可在约百毫秒内
+ * 返回当前前台 Activity 的视图层级（类名、bounds、resource-id、可见/可点击
+ * 标志）。dumpsys 打印的 bounds 是相对父节点的局部坐标，需沿祖先累加为屏幕
+ * 绝对坐标，并按祖先可见性过滤（GONE/INVISIBLE 容器下的子节点仍可能标记 V）。
+ * 这里把它转成与 ui-automator dump 同结构的 XML 供统一解析管线使用。
+ * 回退树不含文本/内容描述（dumpsys 不提供），仅作为防采集失败与预览保活。
+ */
+function buildDumpsysViewXml(
+  dumpText: string,
+  foreground: { package: string; component: string } | null,
+  screen: { width: number; height: number } | null,
+  rotation: number,
+): string | null {
+  const lines = dumpText.split(/\r?\n/);
+  const blocks: DumpsysViewBlock[] = [];
+  let currentComponent: string | null = null;
+  let current: DumpsysViewBlock | null = null;
+  let hierarchyIndent = 0;
+  const nodeLinePattern = /^(\s*)([A-Za-z_$][\w.$]*)\{[0-9a-f]+\s+([^}]*)\}/;
+  const boundsPattern = /(-?\d+),(-?\d+)-(-?\d+),(-?\d+)/;
+  for (const line of lines) {
+    const activityMatch = /^\s*ACTIVITY\s+(\S+)/.exec(line);
+    if (activityMatch !== null) {
+      currentComponent = activityMatch[1] ?? null;
+      current = null;
+      continue;
+    }
+    if (/^\s*View Hierarchy:\s*$/.test(line)) {
+      current = { component: currentComponent, nodes: [] };
+      hierarchyIndent = line.length - line.trimStart().length;
+      blocks.push(current);
+      continue;
+    }
+    if (current === null) continue;
+    const nodeMatch = nodeLinePattern.exec(line);
+    if (nodeMatch === null) {
+      // 层级内部会出现没有 bounds 的节点行（如 SimpleDraweeView{holder=...}）。
+      // 跳过它们继续解析后续兄弟/子节点，只有缩进回到层级标题及以上的新段落
+      // 才结束当前块；旧实现遇到第一条非节点行就整段中止，导致后续控件全部丢失。
+      if (line.trim().length > 0) {
+        const indent = line.length - line.trimStart().length;
+        if (indent <= hierarchyIndent) current = null;
+      }
+      continue;
+    }
+    const content = nodeMatch[3] ?? '';
+    const boundsMatch = boundsPattern.exec(content);
+    if (boundsMatch === null) continue;
+    const flagsToken = content.trim().split(/\s+/)[0] ?? '';
+    if (!/^[A-Za-z.]+$/.test(flagsToken)) continue;
+    const x1 = Number(boundsMatch[1]);
+    const y1 = Number(boundsMatch[2]);
+    const x2 = Number(boundsMatch[3]);
+    const y2 = Number(boundsMatch[4]);
+    if (![x1, y1, x2, y2].every(Number.isFinite)) continue;
+    const resourceMatch = /#[0-9a-f]+\s+([A-Za-z0-9_.]+:id\/[A-Za-z0-9_.$]+)/.exec(content);
+    const rawResourceId = resourceMatch?.[1];
+    const packageName = current.component?.split('/')[0] ?? foreground?.package ?? null;
+    let resourceId: string | undefined;
+    if (rawResourceId !== undefined) {
+      resourceId = rawResourceId.startsWith('app:id/')
+        ? `${packageName ?? 'app'}:id/${rawResourceId.slice('app:id/'.length)}`
+        : rawResourceId;
+    }
+    current.nodes.push({
+      depth: nodeMatch[1]?.length ?? 0,
+      className: nodeMatch[2] ?? '',
+      flags: flagsToken,
+      x1,
+      y1,
+      x2,
+      y2,
+      visible: false,
+      ...(resourceId !== undefined ? { resourceId } : {}),
+    });
+  }
+  // 把所有节点（含不可见/零面积占位）的局部 bounds 累加为屏幕绝对坐标，
+  // 并沿祖先链传播可见性，避免 GONE 容器下的 V 标记子节点混入结果。
+  for (const block of blocks) {
+    const geometryStack: Array<{
+      depth: number;
+      originX: number;
+      originY: number;
+      visible: boolean;
+    }> = [];
+    for (const node of block.nodes) {
+      while (geometryStack.length > 0 && geometryStack[geometryStack.length - 1]!.depth >= node.depth) {
+        geometryStack.pop();
+      }
+      const parent = geometryStack[geometryStack.length - 1];
+      const originX = parent?.originX ?? 0;
+      const originY = parent?.originY ?? 0;
+      node.x1 += originX;
+      node.y1 += originY;
+      node.x2 += originX;
+      node.y2 += originY;
+      node.visible = node.flags[0] === 'V' && (parent?.visible ?? true);
+      geometryStack.push({
+        depth: node.depth,
+        originX: node.x1,
+        originY: node.y1,
+        visible: node.visible,
+      });
+    }
+  }
+  const isEmitNode = (node: DumpsysViewNodeLine): boolean =>
+    node.visible && node.x2 > node.x1 && node.y2 > node.y1;
+  const candidates = blocks.filter((block) => block.nodes.some(isEmitNode));
+  if (candidates.length === 0) return null;
+  const packageOf = (component: string | null): string | null =>
+    component === null ? null : (component.split('/')[0] ?? null);
+  let selected: DumpsysViewBlock | undefined;
+  if (foreground?.component !== undefined) {
+    selected = candidates.find((block) => block.component === foreground.component);
+  }
+  if (selected === undefined && foreground?.package !== undefined) {
+    const matching = candidates.filter((block) => packageOf(block.component) === foreground.package);
+    selected = matching[matching.length - 1];
+  }
+  // 已知前台应用时绝不退而取其它 Activity 的视图层级：dumpsys activity top 会包含
+  // 任务栈里较早的 Activity（甚至桌面），前台层级超时/缺失时取它们会把桌面控件
+  // 当成当前界面展示。只有完全无法确定前台时才保留旧的兜底选择。
+  const selectedBlock = foreground !== null ? selected : (selected ?? candidates[candidates.length - 1]);
+  if (selectedBlock === undefined) return null;
+  const maxWidth = screen?.width ?? Number.POSITIVE_INFINITY;
+  const maxHeight = screen?.height ?? Number.POSITIVE_INFINITY;
+  const parts: string[] = [`<hierarchy rotation="${rotation}">`];
+  const stack: number[] = [];
+  let count = 0;
+  for (const node of selectedBlock.nodes) {
+    // 只输出真正可见且正面积的节点：动画页面的 View Hierarchy 可达数千行，
+    // 过滤不可见节点与零面积占位后可控制在预览/解析预算内。
+    if (!isEmitNode(node)) continue;
+    while (stack.length > 0 && stack[stack.length - 1]! >= node.depth) {
+      parts.push('</node>');
+      stack.pop();
+    }
+    const x1 = Math.max(0, Math.min(node.x1, maxWidth));
+    const y1 = Math.max(0, Math.min(node.y1, maxHeight));
+    const x2 = Math.max(0, Math.min(node.x2, maxWidth));
+    const y2 = Math.max(0, Math.min(node.y2, maxHeight));
+    if (x2 <= x1 || y2 <= y1) continue;
+    const attrs = [
+      `class="${xmlAttr(node.className)}"`,
+      ...(node.resourceId !== undefined ? [`resource-id="${xmlAttr(node.resourceId)}"`] : []),
+      'text=""',
+      'content-desc=""',
+      `clickable="${node.flags.includes('C') ? 'true' : 'false'}"`,
+      `enabled="${node.flags.includes('E') ? 'true' : 'false'}"`,
+      'focusable="false"',
+      'focused="false"',
+      'scrollable="false"',
+      'long-clickable="false"',
+      'password="false"',
+      'selected="false"',
+      `bounds="[${x1},${y1}][${x2},${y2}]"`,
+      'visible-to-user="true"',
+    ];
+    parts.push(`<node ${attrs.join(' ')}>`);
+    stack.push(node.depth);
+    count += 1;
+    if (count >= STRUCTURE_FALLBACK_MAX_NODES) break;
+  }
+  while (stack.length > 0) {
+    parts.push('</node>');
+    stack.pop();
+  }
+  parts.push('</hierarchy>');
+  return count > 0 ? parts.join('') : null;
+}
 
 function realDelay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -457,6 +709,16 @@ export async function readApkManifestPackage(apkPath: string): Promise<string> {
 // ---------------------------------------------------------------------------
 
 export class AdbAdapter implements AdapterPort {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = ADB_ADAPTER_ID;
   readonly kind: TargetKind = 'android';
   readonly transport: Transport = 'adb';
@@ -475,6 +737,8 @@ export class AdbAdapter implements AdapterPort {
   private dumpTail: Promise<void> = Promise.resolve();
   /** 按设备 serial 共享的 uiautomator2 常驻读通道（就绪后取树/截图走 JSON-RPC）。 */
   private readonly residents = new Map<string, ResidentU2Channel>();
+  /** 已确认缺少 u2.apk/安装包的设备：本适配器生命周期内不再周期性探测启动。 */
+  private readonly residentUnsupported = new Set<string>();
 
   constructor(init: AdbAdapterInit, host?: Partial<HostPorts>) {
     this.config = init.config;
@@ -751,6 +1015,10 @@ export class AdbAdapter implements AdapterPort {
       appium: null,
       consecutiveErrors: 0,
       suspended: false,
+      treeFallback: null,
+      structureDumpFailure: null,
+      lastStructureLabels: null,
+      metricsHeavyCache: null,
     };
     const adapterSession: AdapterSession = {
       adapter_id: ADB_ADAPTER_ID,
@@ -975,6 +1243,12 @@ export class AdbAdapter implements AdapterPort {
     }
     state.lastEpoch = req.epoch;
     const maxImageBytes = this.config.frame.max_image_bytes;
+    // 无论页面是否在动画，都先走主 accessibility 树；dumpsys 只作失败兜底，
+    // 避免原始 View 层级的自定义/混淆类名与缺失文案污染界面元素列表。
+    const structureXmlMeta: { source?: 'resident' | 'adb' | 'dumpsys' } = {};
+    const structureFetchOptions: UiXmlFetchOptions = {
+      meta: structureXmlMeta,
+    };
     const captureScreenshot = async (): Promise<AdbScreenshotResult> => {
       // 新方案：设备端 uiautomator2 常驻服务通过 JSON-RPC 返回设备侧压缩的 JPEG，
       // 免去每次 screencap PNG 编码与整图传输（真机约 2.1s → 0.2s）。只有常驻
@@ -1016,7 +1290,15 @@ export class AdbAdapter implements AdapterPort {
           });
         }
         if (shot.exitCode !== 0 || shot.linkError !== null) {
-          return { pngBytes: null, imageDims: null, imageFailure: 'screenshot_failed' };
+          // 设备链路错误（离线/不存在/未授权）不是瞬时截图失败：把具体原因
+          // 带出，最终采集失败时由 isFatalCaptureFailure 关闭失效会话，避免
+          // 对已拔出的设备每秒重试并持续累积错误。
+          const deviceReason = this.linkErrorReason(shot.linkError);
+          return {
+            pngBytes: null,
+            imageDims: null,
+            imageFailure: deviceReason ?? 'screenshot_failed',
+          };
         }
         const dims = imageDimensions(shot.stdout);
         if (!dims) {
@@ -1062,7 +1344,7 @@ export class AdbAdapter implements AdapterPort {
         : null;
     const earlyStructureFetch =
       !req.need.pair && req.need.structure
-        ? this.fetchUiXml(state, ctx).then(
+        ? this.fetchUiXml(state, ctx, structureFetchOptions).then(
             (xml) => ({ ok: true as const, xml }),
             (error: unknown) => ({ ok: false as const, error }),
           )
@@ -1120,7 +1402,7 @@ export class AdbAdapter implements AdapterPort {
     // then(ok/err) 收敛，截图致命错误提前返回时不会留下未处理 rejection。
     const structureFetch = req.need.structure
       ? (earlyStructureFetch ??
-        this.fetchUiXml(state, ctx).then(
+        this.fetchUiXml(state, ctx, structureFetchOptions).then(
           (xml) => ({ ok: true as const, xml }),
           (error: unknown) => ({ ok: false as const, error }),
         ))
@@ -1157,6 +1439,7 @@ export class AdbAdapter implements AdapterPort {
     let structureFailure: string | null = null;
     if (req.need.structure) {
       const fetched = await structureFetch!;
+      const structureSource = structureXmlMeta.source;
       if (!fetched.ok) {
         if (isAbortError(fetched.error)) {
           throw this.toAutomationError(fetched.error, 'capture_cancelled');
@@ -1177,6 +1460,13 @@ export class AdbAdapter implements AdapterPort {
             height: geometry.height,
             max_nodes: UIAUTOMATOR_DEFAULT_MAX_NODES,
           });
+          if (structureSource === 'dumpsys') {
+            // dumpsys 回退 XML 不含文本：用最近一份完整层级缓存补齐展示标签；
+            // 仅在非输入控件上补齐，避免把旧输入值带进当前帧。
+            this.mergeCachedStructureLabels(state, structure);
+          } else {
+            this.cacheStructureLabels(state, structure);
+          }
           deliveredFingerprint = this.redactor.rawFingerprint(structure);
         } catch {
           structure = null;
@@ -1339,6 +1629,7 @@ export class AdbAdapter implements AdapterPort {
   private startResidentChannel(state: SessionState): ResidentU2Channel | null {
     // 配置关闭或适配器已释放时不尝试新方案，调用方直接走原 uiautomator dump/screencap。
     if (!this.config.targets.android.uiautomator2_resident || this.disposed) return null;
+    if (this.residentUnsupported.has(state.serial)) return null;
     const existing = this.residents.get(state.serial);
     // 同一设备已有活动通道（启动中/已就绪）：多会话共享，避免重复 forward 或重复注册 UiAutomation。
     if (existing !== undefined) return existing;
@@ -1355,7 +1646,9 @@ export class AdbAdapter implements AdapterPort {
       status: 'starting',
       treeFailures: 0,
       screenshotFailures: 0,
+      failedAtMono: 0,
       rpcCounter: 0,
+      configuratorApplied: false,
       ready,
       resolveReady,
     };
@@ -1396,6 +1689,16 @@ export class AdbAdapter implements AdapterPort {
     ctx: OperationContext,
   ): Promise<ResidentU2Channel | null> {
     let entry = this.residents.get(state.serial);
+    // 传输/连续失败会暂时停用常驻通道；冷却结束后允许重新拉起，
+    // 避免一次页面切换抖动把整个会话永久降级到不完整的采集路径。
+    if (
+      entry !== undefined &&
+      entry.status === 'failed' &&
+      this.clock.mono_now_ms() - entry.failedAtMono >= RESIDENT_RETRY_DELAY_MS
+    ) {
+      this.residents.delete(state.serial);
+      entry = undefined;
+    }
     if (entry === undefined) {
       // 空闲挂起释放后首次恢复操作（或 attach 时未启动）：按需重新启动常驻通道。
       // 已失败的通道会保留 failed 标记，本会话内不再重复启动，直接回退原方案。
@@ -1483,6 +1786,7 @@ export class AdbAdapter implements AdapterPort {
     }
     if (this.disposed || entry.status !== 'starting') return;
     if (apkPath === null) {
+      this.residentUnsupported.add(entry.serial);
       this.failResidentChannel(entry, 'apk_unavailable');
       return;
     }
@@ -1624,6 +1928,7 @@ export class AdbAdapter implements AdapterPort {
   private failResidentChannel(entry: ResidentU2Channel, reason: string): void {
     if (entry.status !== 'starting' && entry.status !== 'ready') return;
     entry.status = 'failed';
+    entry.failedAtMono = this.clock.mono_now_ms();
     entry.resolveReady(false);
     // 保留 failed 条目作为会话级墓碑：后续读取直接回退原方案，不在同一会话内反复重试启动；
     // 会话全部关闭/挂起时由 releaseResidentIfUnused 清理并移出表。
@@ -1658,6 +1963,7 @@ export class AdbAdapter implements AdapterPort {
     method: string,
     params: unknown[],
     ctx: OperationContext,
+    timeoutOverrideMs?: number,
   ): Promise<unknown> {
     if (entry.forwardPort === null || entry.status !== 'ready') {
       throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道未就绪', {
@@ -1675,7 +1981,12 @@ export class AdbAdapter implements AdapterPort {
         details: { reason: 'resident_deadline_exceeded' },
       });
     }
-    const timeout = Math.max(1, Math.min(this.config.targets.android.default_timeout_ms, remaining));
+    // 取树等对等待空闲敏感的 RPC 可传入更紧的专用预算；其余 RPC 仍沿用
+    // 适配器默认超时，且任何情况下都不超过调用方剩余时限。
+    const timeout = Math.max(
+      1,
+      Math.min(timeoutOverrideMs ?? this.config.targets.android.default_timeout_ms, remaining),
+    );
     entry.rpcCounter += 1;
     let response;
     try {
@@ -1703,7 +2014,12 @@ export class AdbAdapter implements AdapterPort {
         throw new AutomationError('CANCELLED', '常驻读通道请求已取消', { retryable: false });
       }
       const name = error instanceof Error ? error.name : 'unknown';
-      const timeoutLike = name === 'AbortError' || name === 'TimeoutError';
+      // 宿主 httpFetch 以 `new Error('http timeout')` 中止请求，错误名是普通 Error，
+      // 需结合 name 与 message 判断为超时，避免把慢取树误报成通道不可达。
+      const timeoutLike =
+        name === 'AbortError' ||
+        name === 'TimeoutError' ||
+        (error instanceof Error && /timeout/i.test(error.message));
       throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道请求失败', {
         retryable: true,
         details: { reason: timeoutLike ? 'resident_timeout' : 'resident_unreachable' },
@@ -1756,7 +2072,27 @@ export class AdbAdapter implements AdapterPort {
    * 通过常驻服务取 UI 层级 XML：与 uiautomator dump 输出同格式，解析与配对指纹口径
    * 不变。调用失败返回 null 让调用方回退原 uiautomator dump；取消继续向上抛出。
    */
-  private async fetchResidentUiXml(entry: ResidentU2Channel, ctx: OperationContext): Promise<string | null> {
+  private async fetchResidentUiXml(
+    entry: ResidentU2Channel,
+    ctx: OperationContext,
+  ): Promise<{ xml: string | null; timedOut: boolean }> {
+    // 首次取树前关闭 UiAutomator 的 waitForIdle：动画页面上等空闲会让单次
+    // dumpWindowHierarchy 多耗数秒。失败（老版本服务不支持/通道问题）静默忽略，
+    // 不影响后续取树；每次通道只尝试一次。
+    if (!entry.configuratorApplied) {
+      entry.configuratorApplied = true;
+      try {
+        await this.residentRpc(
+          entry,
+          'setConfigurator',
+          [{ waitForIdleTimeout: 0 }],
+          ctx,
+          RESIDENT_CONFIG_TIMEOUT_MS,
+        );
+      } catch {
+        // 仅性能优化：旧版服务没有该 RPC 时继续走默认配置。
+      }
+    }
     try {
       const result = await this.residentRpc(entry, 'dumpWindowHierarchy', [false, 50], ctx);
       // 与旧路径一致：空/非 XML 结果视为本次读取失败，由调用方回退原 uiautomator dump。
@@ -1777,18 +2113,24 @@ export class AdbAdapter implements AdapterPort {
         });
       }
       entry.treeFailures = 0;
-      return result;
+      return { xml: result, timedOut: false };
     } catch (error) {
       if (error instanceof AutomationError && error.safe.code === 'CANCELLED') throw error;
       if (isAbortError(error) || ctx.signal.aborted) {
         throw new AutomationError('CANCELLED', '常驻读通道取树已取消', { retryable: false });
       }
+      const timedOut =
+        error instanceof AutomationError &&
+        (error.safe.details?.reason === 'resident_timeout' ||
+          error.safe.details?.reason === 'resident_deadline_exceeded');
       const reason =
         error instanceof AutomationError && typeof error.safe.details?.reason === 'string'
           ? error.safe.details.reason
           : 'resident_dump_failed';
-      this.noteResidentFailure(entry, 'tree', reason);
-      return null;
+      // 超时属于“页面等空闲太慢”而非通道坏了：不累计通道失败次数、不因此
+      // 关掉常驻服务（真机上被关掉后只能回退更慢且可能失败的 UI dump）。
+      if (!timedOut) this.noteResidentFailure(entry, 'tree', reason);
+      return { xml: null, timedOut };
     }
   }
 
@@ -1914,7 +2256,11 @@ export class AdbAdapter implements AdapterPort {
   }
 
   /** 执行 uiautomator dump → exec-out cat → 清理；任何内容/格式失败返回 null。 */
-  private async fetchUiXml(state: SessionState, ctx: OperationContext): Promise<string | null> {
+  private async fetchUiXml(
+    state: SessionState,
+    ctx: OperationContext,
+    options: UiXmlFetchOptions = {},
+  ): Promise<string | null> {
     const previous = this.dumpTail;
     let release!: () => void;
     const mine = new Promise<void>((resolve) => {
@@ -1923,21 +2269,220 @@ export class AdbAdapter implements AdapterPort {
     this.dumpTail = previous.then(() => mine);
     await previous;
     try {
+      const meta = options.meta;
+      // 注意：dumpsys View Hierarchy 只作为主 accessibility 树失败后的兜底，
+      // 绝不能因为“页面在动画”就主动优先使用——它包含应用自定义/混淆 View 且
+      // 没有文本语义，会把元素列表替换成与真实界面不一致的类名节点。
+      // 同一前台组件刚发生过动画页 idle/超时失败：在短时窗口内直接走 dumpsys
+      // 视图层级回退，避免每帧都再次等待常驻 RPC 或 uiautomator dump 的 idle 超时。
+      // 该判断必须在尝试常驻取树之前，否则回退窗口形同虚设（仍会先卡 7s）。
+      const fallback = state.treeFallback;
+      if (
+        fallback !== null &&
+        this.clock.mono_now_ms() < fallback.untilMono &&
+        (state.foregroundPackage === null ||
+          fallback.package === null ||
+          fallback.package === state.foregroundPackage)
+      ) {
+        const cached = await this.fetchDumpsysViewXml(state, ctx);
+        if (cached.xml !== null) {
+          if (meta) meta.source = 'dumpsys';
+          return cached.xml;
+        }
+        state.treeFallback = null;
+      }
       // 新方案：常驻 uiautomator2 服务的 dumpWindowHierarchy RPC 免去每次拉起
       // Instrumentation 的固定启动开销；返回的是同一 Accessibility XML 格式，
       // 解析与配对指纹口径不变。服务不可用/调用失败时回退原 uiautomator dump。
       const resident = await this.residentChannelForRead(state, ctx);
       if (resident !== null) {
-        const xml = await this.fetchResidentUiXml(resident, ctx);
-        if (xml !== null) return xml;
+        const result = await this.fetchResidentUiXml(resident, ctx);
+        if (result.xml !== null) {
+          // 慢取树成功时仍返回完整层级保留文案标签；不记回退窗口。
+          if (meta) meta.source = 'resident';
+          return result.xml;
+        }
         if (ctx.signal.aborted) {
           throw this.toAutomationError(new AdbRunFailure('cancelled'), 'capture_cancelled');
         }
+        if (result.timedOut) {
+          // 常驻取树超时：尝试 dumpsys 快路径；只有取到层级才记住回退窗口，
+          // 回退失败时保持原通道，不能把唯一可用的取树路径关掉。
+          const fast = await this.fetchDumpsysViewXml(state, ctx);
+          if (fast.xml !== null) {
+            this.rememberViewHierarchyFallback(
+              state,
+              fast.foreground?.package ?? state.foregroundPackage,
+              fast.foreground?.component ?? null,
+            );
+            if (meta) meta.source = 'dumpsys';
+            return fast.xml;
+          }
+        }
       }
-      return await this.fetchUiXmlUnlocked(state, ctx);
+      const xml = await this.fetchUiXmlUnlocked(state, ctx);
+      if (xml !== null) {
+        if (meta) meta.source = 'adb';
+        return xml;
+      }
+      if (ctx.signal.aborted) return null;
+      const failure = state.structureDumpFailure;
+      state.structureDumpFailure = null;
+      const viaViewHierarchy = await this.fetchDumpsysViewXml(state, ctx);
+      if (viaViewHierarchy.xml !== null) {
+        if (failure === 'timeout' || failure === 'idle') {
+          this.rememberViewHierarchyFallback(
+            state,
+            viaViewHierarchy.foreground?.package ?? state.foregroundPackage,
+            viaViewHierarchy.foreground?.component ?? null,
+          );
+        }
+        if (meta) meta.source = 'dumpsys';
+        return viaViewHierarchy.xml;
+      }
+      return null;
     } finally {
       release();
     }
+  }
+
+  /** 记录当前前台切换为 dumpsys 快速结构回退（短时窗口内不再尝试慢取树）。 */
+  private rememberViewHierarchyFallback(
+    state: SessionState,
+    packageName: string | null = state.foregroundPackage,
+    component: string | null = null,
+  ): void {
+    state.treeFallback = {
+      package: packageName,
+      component,
+      untilMono: this.clock.mono_now_ms() + STRUCTURE_FALLBACK_TTL_MS,
+    };
+  }
+
+  /**
+   * 缓存完整 UI 层级中非输入控件的展示标签（仅非敏感节点），用于动画页
+   * dumpsys 回退帧补齐文案，避免元素列表丢失「收藏」「简介」等文案。
+   */
+  private cacheStructureLabels(state: SessionState, structure: RawStructure): void {
+    const entries: CachedLabelEntry[] = [];
+    for (const node of structure.nodes) {
+      if (node.sensitive || !node.visible || node.inputable) continue;
+      const text = typeof node.text === 'string' && node.text.length > 0 ? node.text : undefined;
+      const name = typeof node.name === 'string' && node.name.length > 0 ? node.name : undefined;
+      if (text === undefined && name === undefined) continue;
+      entries.push({
+        role: node.role,
+        bounds: { ...node.bounds },
+        ...(node.resource_id !== undefined ? { resourceId: node.resource_id } : {}),
+        ...(text !== undefined ? { text } : {}),
+        ...(name !== undefined ? { name } : {}),
+      });
+    }
+    state.lastStructureLabels = entries.length > 0 ? entries : null;
+  }
+
+  /**
+   * 用缓存的完整层级标签补齐 dumpsys 回退结构：先按「角色+资源 id」匹配，
+   * 再按「角色+可见 bounds」匹配；只补缺失文案的非输入节点，不覆盖当前值。
+   */
+  private mergeCachedStructureLabels(state: SessionState, structure: RawStructure): void {
+    const entries = state.lastStructureLabels;
+    if (entries === null || entries.length === 0) return;
+    const byId = new Map<string, CachedLabelEntry[]>();
+    const byGeometry = new Map<string, CachedLabelEntry[]>();
+    const byGeometryOnly = new Map<string, CachedLabelEntry[]>();
+    const push = (map: Map<string, CachedLabelEntry[]>, key: string, entry: CachedLabelEntry): void => {
+      const queue = map.get(key);
+      if (queue === undefined) map.set(key, [entry]);
+      else queue.push(entry);
+    };
+    for (const entry of entries) {
+      if (entry.resourceId !== undefined) push(byId, `${entry.role}|${entry.resourceId}`, entry);
+      push(
+        byGeometry,
+        `${entry.role}|${entry.bounds.x},${entry.bounds.y},${entry.bounds.w},${entry.bounds.h}`,
+        entry,
+      );
+      push(byGeometryOnly, `${entry.bounds.x},${entry.bounds.y},${entry.bounds.w},${entry.bounds.h}`, entry);
+    }
+    for (const node of structure.nodes) {
+      if (node.sensitive || node.inputable) continue;
+      const hasText = typeof node.text === 'string' && node.text.length > 0;
+      const hasName = typeof node.name === 'string' && node.name.length > 0;
+      if (hasText || hasName) continue;
+      let matched: CachedLabelEntry | undefined;
+      if (node.resource_id !== undefined) {
+        const queue = byId.get(`${node.role}|${node.resource_id}`);
+        matched = queue?.shift();
+      }
+      if (matched === undefined) {
+        const queue = byGeometry.get(
+          `${node.role}|${node.bounds.x},${node.bounds.y},${node.bounds.w},${node.bounds.h}`,
+        );
+        matched = queue?.shift();
+      }
+      if (matched === undefined) {
+        // 回退树/自定义控件的 role 可能不同（如自定义 TextView 归一化为 text），
+        // 按 bounds 唯一标签兜底补齐；同 bounds 有多个候选时不猜。
+        const queue = byGeometryOnly.get(
+          `${node.bounds.x},${node.bounds.y},${node.bounds.w},${node.bounds.h}`,
+        );
+        if (queue !== undefined && queue.length === 1) matched = queue[0];
+      }
+      if (matched === undefined) continue;
+      if (matched.text !== undefined && !hasText) node.text = matched.text;
+      if (matched.name !== undefined && !hasName) node.name = matched.name;
+    }
+  }
+
+  /**
+   * 回退结构树：用 dumpsys activity top 的 View Hierarchy 生成等价 XML。
+   * 动画页面（视频/游戏）无法通过 uiautomator dump 的 waitForIdle 时保住
+   * 采集链路与实时预览；不含文本节点，仅兜底不可用时的可读结构。
+   */
+  private async fetchDumpsysViewXml(
+    state: SessionState,
+    ctx: OperationContext,
+  ): Promise<{ xml: string | null; foreground: ForegroundInfo | null }> {
+    // 前台查询与 dumpsys activity top 互不依赖：并行执行把关键路径从相加压到
+    // 取较大者；两路失败都只降级为 null，取消继续向上抛出。
+    const foregroundPromise = (async (): Promise<ForegroundInfo | null> => {
+      try {
+        return await this.queryForeground(state, ctx);
+      } catch (error) {
+        if (isAbortError(error)) throw error;
+        return null;
+      }
+    })();
+    const dumpPromise = (async (): Promise<AdbRunResult | null> => {
+      try {
+        return await this.runAdbText(state, ['shell', 'dumpsys', 'activity', 'top'], ctx, {
+          max_stdout: STRUCTURE_FALLBACK_MAX_STDOUT,
+          timeout_ms: STRUCTURE_FALLBACK_TIMEOUT_MS,
+        });
+      } catch (error) {
+        if (isAbortError(error)) throw error;
+        return null;
+      }
+    })();
+    let foreground: ForegroundInfo | null;
+    let dump: AdbRunResult | null;
+    try {
+      [foreground, dump] = await Promise.all([foregroundPromise, dumpPromise]);
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      return { xml: null, foreground: null };
+    }
+    if (dump === null || dump.exitCode !== 0 || dump.linkError !== null || dump.truncated) {
+      return { xml: null, foreground };
+    }
+    const xml = buildDumpsysViewXml(
+      dump.stdoutText,
+      foreground,
+      state.geometry !== null ? { width: state.geometry.width, height: state.geometry.height } : null,
+      state.geometry?.rotation ?? 0,
+    );
+    return { xml, foreground };
   }
 
   private async fetchUiXmlUnlocked(state: SessionState, ctx: OperationContext): Promise<string | null> {
@@ -1949,6 +2494,7 @@ export class AdbAdapter implements AdapterPort {
       // dump yields non-XML/empty stdout and falls back to the legacy sequence
       // below, preserving diagnostics and compatibility with older devices.
       const remote = state.remoteDumpPath;
+      let fastTimedOut = false;
       try {
         const combined = await this.runAdbText(
           state,
@@ -1959,7 +2505,11 @@ export class AdbAdapter implements AdapterPort {
             `rm -f ${remote}; uiautomator dump ${remote} >/dev/null 2>&1; cat ${remote} 2>/dev/null; rm -f ${remote}`,
           ],
           ctx,
-          { max_stdout: MAX_RAW_TREE_BYTES + 64 * 1024, binary: true },
+          {
+            max_stdout: MAX_RAW_TREE_BYTES + 64 * 1024,
+            binary: true,
+            timeout_ms: STRUCTURE_DUMP_TIMEOUT_MS,
+          },
         );
         if (
           combined.exitCode === 0 &&
@@ -1975,19 +2525,41 @@ export class AdbAdapter implements AdapterPort {
         }
       } catch (error) {
         if (isAbortError(error)) throw error;
+        if (error instanceof AdbRunFailure && error.reason === 'timeout') {
+          // 动画页面的 uiautomator dump 会在 waitForIdle 卡满超时；不再重复
+          // 执行第二条 legacy dump（否则单次采集被放大到两倍超时），直接交给
+          // dumpsys 视图层级回退。
+          state.structureDumpFailure = 'timeout';
+          fastTimedOut = true;
+        }
         // Probe failed on this device/toolchain: retain the detailed legacy path.
       }
-      const dump = await this.runAdbText(state, ['shell', 'uiautomator', 'dump', state.remoteDumpPath], ctx, {
-        max_stdout: 64 * 1024,
-      });
-      if (dump.exitCode !== 0 || dump.linkError !== null) return null;
-      // 某些系统在 dump 失败时仍以 0 退出，只输出 ERROR/Exception 文本。
-      if (
-        /ERROR:|Exception|could not get idle state|null root node|not connected|UiAutomation/i.test(
-          dump.stdoutText,
-        )
-      )
+      if (fastTimedOut) return null;
+      let dump: AdbRunResult;
+      try {
+        dump = await this.runAdbText(state, ['shell', 'uiautomator', 'dump', state.remoteDumpPath], ctx, {
+          max_stdout: 64 * 1024,
+          timeout_ms: STRUCTURE_DUMP_TIMEOUT_MS,
+        });
+      } catch (error) {
+        if (isAbortError(error)) throw error;
+        if (error instanceof AdbRunFailure && error.reason === 'timeout') {
+          state.structureDumpFailure = 'timeout';
+        } else {
+          state.structureDumpFailure = 'other';
+        }
         return null;
+      }
+      // 某些系统在 dump 失败时仍以 0 退出，只输出 ERROR/Exception 文本。
+      if (/could not get idle state/i.test(dump.stdoutText)) {
+        state.structureDumpFailure = 'idle';
+        return null;
+      }
+      if (dump.exitCode !== 0 || dump.linkError !== null) return null;
+      if (/ERROR:|Exception|null root node|not connected|UiAutomation/i.test(dump.stdoutText)) {
+        state.structureDumpFailure = 'other';
+        return null;
+      }
       const cat = await this.runAdbText(state, ['exec-out', 'cat', state.remoteDumpPath], ctx, {
         max_stdout: MAX_RAW_TREE_BYTES + 1,
         binary: true,
@@ -2243,7 +2815,7 @@ export class AdbAdapter implements AdapterPort {
     if (!live.ok) return live.outcome;
     const bounds = live.node.bounds;
     // 人工化点击：在元素范围内随机落点（保留边距），避免每次都点正中心。
-    const point = this.config.humanize
+    const point = this.humanizeEnabled()
       ? humanizeClickPoint(bounds, {
           seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
           screen: { width: geometry.width, height: geometry.height },
@@ -2326,7 +2898,7 @@ export class AdbAdapter implements AdapterPort {
       if (!fresh.ok) return fresh.outcome;
     }
     const screen = { width: geometry.width, height: geometry.height };
-    if (this.config.humanize) {
+    if (this.humanizeEnabled()) {
       // 常驻 uiautomator2 服务的 swipePoints 支持多段折线手势：把人工化弧线采样为
       // 一列坐标交给设备端按段注入触摸事件，实现非直线滑动。不可用/被拒绝时
       // 落到下方原 `input swipe` 直线路径，保证动作仍可执行。
@@ -2484,7 +3056,7 @@ export class AdbAdapter implements AdapterPort {
       if (!live.ok) return live.outcome;
       liveNode = live.node;
       // 输入聚焦点击同样在输入框范围内随机落点，避免固定点中心。
-      liveCenter = this.config.humanize
+      liveCenter = this.humanizeEnabled()
         ? humanizeClickPoint(live.node.bounds, {
             seed: humanizeSeed(cmd.cmd_id, 'input-focus', target.node_id ?? ''),
             screen: { width: geometry.width, height: geometry.height },
@@ -3464,11 +4036,29 @@ export class AdbAdapter implements AdapterPort {
           () => null,
         ),
       ]).then(([mem, cpu]) => ({ mem, cpu }));
+    // 重指标缓存：同一前台包 5s 内复用上次 meminfo/cpuinfo 结果，避免每秒
+    // 与 UI 层级 dump 争抢设备 CPU（动画/视频页上取树耗时对系统负载敏感）。
+    const resolveMemoryAndCpu = (pkg: string): Promise<{ mem: number | null; cpu: number | null }> => {
+      const nowMono = this.clock.mono_now_ms();
+      const cached = state.metricsHeavyCache;
+      if (cached !== null && cached.package === pkg && nowMono - cached.atMono < METRICS_HEAVY_INTERVAL_MS) {
+        return Promise.resolve({ mem: cached.mem, cpu: cached.cpu });
+      }
+      return readMemoryAndCpu(pkg).then(({ mem, cpu }) => {
+        state.metricsHeavyCache = {
+          package: pkg,
+          atMono: this.clock.mono_now_ms(),
+          mem,
+          cpu,
+        };
+        return { mem, cpu };
+      });
+    };
     // 前台包已缓存（观察期间通常如此）时，battery 可与 meminfo/cpuinfo 全部
     // 并行；只在前台缺失时才先等前台，再并行 mem/cpu。实测 meminfo 是
     // 串行瓶颈（~360ms），重叠后 metrics 一轮不再多等 battery(~110ms)。
     let memCpuPromise: Promise<{ mem: number | null; cpu: number | null }> | null =
-      foregroundPackage !== null && canSample ? readMemoryAndCpu(foregroundPackage) : null;
+      foregroundPackage !== null && canSample ? resolveMemoryAndCpu(foregroundPackage) : null;
     let batteryLevel: number | null;
     if (foregroundPackage === null && canSample) {
       const [battery, foregroundResult] = await Promise.all([
@@ -3482,7 +4072,7 @@ export class AdbAdapter implements AdapterPort {
       if (foregroundResult !== null) {
         foregroundPackage = foregroundResult.package;
         state.foregroundPackage = foregroundResult.package;
-        memCpuPromise = readMemoryAndCpu(foregroundPackage);
+        memCpuPromise = resolveMemoryAndCpu(foregroundPackage);
       }
     } else {
       batteryLevel = await batteryPromise;
@@ -3874,10 +4464,21 @@ export class AdbAdapter implements AdapterPort {
       this.runAdbText(target, ['shell', 'wm', 'size'], ctx, { max_stdout: 8 * 1024 }),
       this.runAdbText(target, ['shell', 'dumpsys', 'input'], ctx, { max_stdout: 512 * 1024 }),
     ]);
-    if (size.exitCode !== 0 || size.linkError !== null) throw new AdbRunFailure('protocol');
+    if (size.exitCode !== 0 || size.linkError !== null) {
+      // 设备被拔出/离线时 `wm size` 会带 linkError 返回；直接抛出带具体设备
+      // 原因的会话级错误，使采集失败能被识别为不可恢复并关闭会话，而不是
+      // 降级成 protocol 错误无限重试。
+      const linkError = this.linkErrorAutomation(size.linkError);
+      if (linkError !== null) throw linkError;
+      throw new AdbRunFailure('protocol');
+    }
     const base = parseWmSize(size.stdoutText);
     if (base === null) throw new AdbRunFailure('protocol');
-    if (input.exitCode !== 0 || input.linkError !== null) throw new AdbRunFailure('protocol');
+    if (input.exitCode !== 0 || input.linkError !== null) {
+      const linkError = this.linkErrorAutomation(input.linkError);
+      if (linkError !== null) throw linkError;
+      throw new AdbRunFailure('protocol');
+    }
     let rotation = parseDisplayRotation(input.stdoutText);
     if (rotation === null) {
       // 部分 Android 版本的 dumpsys input 不再打印 SurfaceOrientation：降级读取 window displays 的旋转。
@@ -4119,6 +4720,31 @@ export class AdbAdapter implements AdapterPort {
     return new AutomationError('ADAPTER_UNAVAILABLE', 'ADB 操作失败', {
       retryable: true,
       details: { reason: fallbackReason },
+    });
+  }
+
+  /** 把 adb 输出里的链路错误归一为会话级设备原因（用于采集失败分类）。 */
+  private linkErrorReason(linkError: LinkError | null): string | null {
+    if (linkError === null) return null;
+    if (linkError === 'unauthorized') return 'device_unauthorized';
+    if (linkError === 'offline') return 'device_offline';
+    if (linkError === 'not_found') return 'device_not_found';
+    return 'device_unavailable';
+  }
+
+  /** 将 linkError 转成带稳定原因的安全错误；非设备链路错误返回 null。 */
+  private linkErrorAutomation(linkError: LinkError | null): AutomationError | null {
+    const reason = this.linkErrorReason(linkError);
+    if (reason === null) return null;
+    if (reason === 'device_unauthorized') {
+      return new AutomationError('PERMISSION_DENIED', 'Android 设备未授权 USB 调试', {
+        retryable: false,
+        details: { reason },
+      });
+    }
+    return new AutomationError('ADAPTER_UNAVAILABLE', 'Android 设备当前不可用', {
+      retryable: true,
+      details: { reason },
     });
   }
 

@@ -1397,6 +1397,104 @@ describe('AdbAdapter capture', () => {
     expect(raw.pair).toEqual({ kind: 'unverified', reason: 'unsupported' });
   });
 
+  it('falls back to dumpsys view hierarchy when uiautomator dump reports idle failure', async () => {
+    const h = await setup();
+    const dumpsysTop = [
+      'TASK 1:com.example.app id=1 userId=0',
+      `  ACTIVITY ${h.screen.activity} 123 pid=1 userId=0`,
+      '      View Hierarchy:',
+      '        com.android.internal.policy.DecorView{abc V.E...... R.....ID 0,0-108,240}',
+      '          android.widget.FrameLayout{def V.E...... ........ 0,0-108,240}',
+      '            android.widget.Button{111 VFED..CL. ......ID 10,20-90,60 #7f010001 app:id/login}',
+      '            com.example.app.CustomTextView{222 V.ED..... ........ 10,70-90,90 app:id/title}',
+      '',
+    ].join('\n');
+    h.port.on(/^shell sh -c /, () => ({ stdout: 'ERROR: could not get idle state\n' }));
+    h.port.on(/^shell uiautomator dump \/sdcard\//, () => ({
+      stdout: 'ERROR: could not get idle state.\n',
+      code: 1,
+    }));
+    h.port.on(/^shell dumpsys activity top$/, () => ({ stdout: dumpsysTop }));
+    const raw = await h.adapter.capture(
+      captureReq({ need: { image: true, structure: true, pair: true } }),
+      h.ops.ctx,
+    );
+    expect(raw.structure).not.toBeNull();
+    expect(raw.structure!.nodes.length).toBeGreaterThan(0);
+    const resourceIds = raw
+      .structure!.nodes.map((node) => node.resource_id)
+      .filter((value): value is string => value !== undefined);
+    expect(resourceIds).toContain('com.example.app:id/login');
+    expect(raw.structure!.nodes.some((node) => node.clickable)).toBe(true);
+    // 回退成功后同一前台在短时间窗口内直接复用 dumpsys 路径，不再重复等待 dump。
+    const combinedBefore = restCalls(h.port).filter((args) => args[1] === 'sh' && args[2] === '-c').length;
+    const second = await h.adapter.capture(
+      captureReq({ need: { image: true, structure: true, pair: true } }),
+      h.ops.ctx,
+    );
+    expect(second.structure).not.toBeNull();
+    const combinedAfter = restCalls(h.port).filter((args) => args[1] === 'sh' && args[2] === '-c').length;
+    expect(combinedAfter).toBe(combinedBefore);
+  });
+
+  it('accumulates relative dumpsys bounds, skips nested placeholder lines and filters gone subtrees', async () => {
+    const h = await setup();
+    const dumpsysTop = [
+      'TASK 1:com.example.app id=1 userId=0',
+      `  ACTIVITY ${h.screen.activity} 123 pid=1 userId=0`,
+      '      View Hierarchy:',
+      '        com.android.internal.policy.DecorView{abc V.E...... R.....ID 0,0-108,240}',
+      '          android.widget.FrameLayout{def V.E...... ........ 0,100-108,240}',
+      '            SimpleDraweeView{holder=DraweeHolder{controllerAttached=false, holderAttached=true}}',
+      '            android.widget.Button{111 VFED..C.. ......ID 10,20-90,60 #7f010001 app:id/login}',
+      '          android.widget.FrameLayout{222 G.E...... ........ 0,0-108,100}',
+      '            android.widget.Button{333 VFED..C.. ......ID 0,0-50,30 #7f010002 app:id/hidden}',
+      '          android.widget.Button{444 VFED..C.. ......ID 0,200-60,230 #7f010003 app:id/second}',
+      '',
+    ].join('\n');
+    h.port.on(/^shell sh -c /, () => ({ stdout: 'ERROR: could not get idle state\n' }));
+    h.port.on(/^shell uiautomator dump \/sdcard\//, () => ({
+      stdout: 'ERROR: could not get idle state.\n',
+      code: 1,
+    }));
+    h.port.on(/^shell dumpsys activity top$/, () => ({ stdout: dumpsysTop }));
+    const raw = await h.adapter.capture(
+      captureReq({ need: { image: true, structure: true, pair: true } }),
+      h.ops.ctx,
+    );
+    const nodes = raw.structure!.nodes;
+    const login = nodes.find((node) => node.resource_id === 'com.example.app:id/login');
+    expect(login?.bounds).toEqual({ x: 10, y: 120, w: 80, h: 40 });
+    const second = nodes.find((node) => node.resource_id === 'com.example.app:id/second');
+    expect(second).toBeDefined();
+    expect(second?.bounds).toEqual({ x: 0, y: 200, w: 60, h: 30 });
+    expect(nodes.some((node) => node.resource_id === 'com.example.app:id/hidden')).toBe(false);
+  });
+
+  it('never falls back to another activity hierarchy when the foreground block is missing', async () => {
+    const h = await setup();
+    const dumpsysTop = [
+      'TASK 2:com.other.app id=2 userId=0',
+      '  ACTIVITY com.other.app/.OtherActivity 456 pid=2 userId=0',
+      '      View Hierarchy:',
+      '        android.widget.FrameLayout{abc V.E...... ........ 0,0-108,240}',
+      '          android.widget.Button{def VFED..C.. ......ID 10,20-90,60 #7f010001 app:id/other}',
+      '',
+    ].join('\n');
+    h.port.on(/^shell sh -c /, () => ({ stdout: 'ERROR: could not get idle state\n' }));
+    h.port.on(/^shell uiautomator dump \/sdcard\//, () => ({
+      stdout: 'ERROR: could not get idle state.\n',
+      code: 1,
+    }));
+    h.port.on(/^shell dumpsys activity top$/, () => ({ stdout: dumpsysTop }));
+    const raw = await h.adapter.capture(
+      captureReq({ need: { image: true, structure: true, pair: true } }),
+      h.ops.ctx,
+    );
+    expect(raw.image).not.toBeNull();
+    expect(raw.structure).toBeNull();
+  });
+
   it('returns structure only when screencap fails and never leaks stderr', async () => {
     const h = await setup();
     h.port.on(/^exec-out screencap -p$/, () => ({ stdout: '', stderr: 'SECRET_SCREEN_ERR_TOKEN', code: 1 }));
@@ -1895,6 +1993,106 @@ describe('AdbAdapter resident uiautomator2 fast path', () => {
       h.ops.dispose();
     }
   });
+
+  it('retries the resident channel after the failure cooldown elapses', async () => {
+    let failDump = true;
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen, { failDump: () => failDump });
+      },
+    });
+    try {
+      await h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx);
+      await h.adapter.capture(captureReq({ seq: 2 }), h.ops.ctx);
+      expect(resident.launchCount()).toBe(1);
+      // 冷却期内继续走纯 ADB，不访问常驻 RPC。
+      const beforeCooldown = resident.rpcMethods.length;
+      await h.adapter.capture(captureReq({ seq: 3 }), h.ops.ctx);
+      expect(resident.rpcMethods.length).toBe(beforeCooldown);
+      // 冷却结束后重新拉起常驻服务并恢复用 RPC 取树。
+      failDump = false;
+      resident.setUp(false);
+      h.clock.advance(5_001);
+      const recovered = await h.adapter.capture(captureReq({ seq: 4 }), h.ops.ctx);
+      expect(recovered.structure?.nodes).toHaveLength(5);
+      expect(resident.launchCount()).toBe(2);
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(3);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('keeps primary accessibility structure for consecutive captures instead of raw dumpsys', async () => {
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen);
+      },
+    });
+    try {
+      const first = await h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx);
+      expect(first.structure?.nodes.some((node) => node.name === '登录按钮')).toBe(true);
+      const dumpCallsBefore = resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy').length;
+      // 后续采集仍走主 accessibility 树（常驻 RPC），不切换到无文本/
+      // 自定义类名的原始 dumpsys View 层级。
+      const second = await h.adapter.capture(captureReq({ seq: 2 }), h.ops.ctx);
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(
+        dumpCallsBefore + 1,
+      );
+      expect(
+        restCalls(h.port).some(
+          (args) =>
+            args[1] === 'shell' && args[2] === 'dumpsys' && args[3] === 'activity' && args[4] === 'top',
+        ),
+      ).toBe(false);
+      expect(restCalls(h.port).some((args) => args[1] === 'uiautomator' && args[2] === 'dump')).toBe(false);
+      const title = second.structure?.nodes.find((node) => node.resource_id === 'com.example.app:id/title');
+      expect(title?.text ?? title?.name).toContain('欢迎');
+      const login = second.structure?.nodes.find((node) => node.resource_id === 'com.example.app:id/login');
+      expect(login?.name).toBe('登录按钮');
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('merges cached accessible labels into dumpsys fallback trees with custom widget classes', async () => {
+    const h = await setup();
+    try {
+      const primary = await h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx);
+      expect(primary.structure?.nodes.some((node) => node.text === '登录')).toBe(true);
+      const dumpsysTop = [
+        'TASK 1:com.example.app id=1 userId=0',
+        `  ACTIVITY ${h.screen.activity} 123 pid=1 userId=0`,
+        '      View Hierarchy:',
+        '        com.android.internal.policy.DecorView{abc V.E...... R.....ID 0,0-108,240}',
+        '          android.widget.FrameLayout{def V.E...... ........ 0,0-108,240}',
+        '            com.example.HwButton{111 VFED..CL. ......ID 10,20-90,60 #7f010001 app:id/login}',
+        '            com.example.ShortSeriesTextView{222 V.ED..... ........ 10,160-100,180 #7f010004 app:id/title}',
+        '',
+      ].join('\n');
+      h.port.on(/^shell sh -c /, () => ({ stdout: 'ERROR: could not get idle state\n' }));
+      h.port.on(/^shell uiautomator dump \/sdcard\//, () => ({
+        stdout: 'ERROR: could not get idle state.\n',
+        code: 1,
+      }));
+      h.port.on(/^shell dumpsys activity top$/, () => ({ stdout: dumpsysTop }));
+      const fallback = await h.adapter.capture(captureReq({ seq: 2 }), h.ops.ctx);
+      const login = fallback.structure?.nodes.find((node) => node.resource_id === 'com.example.app:id/login');
+      expect(login?.role).toBe('button');
+      expect(login?.name).toBe('登录按钮');
+      const title = fallback.structure?.nodes.find((node) => node.resource_id === 'com.example.app:id/title');
+      expect(title?.role).toBe('text');
+      expect(title?.text).toContain('欢迎');
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
 });
 
 describe('AdbAdapter session lifecycle and coordinate model', () => {
@@ -1965,6 +2163,28 @@ describe('AdbAdapter session lifecycle and coordinate model', () => {
       'ADAPTER_UNAVAILABLE',
     );
     expect(offline.safe.details?.reason).toBe('device_offline');
+  });
+
+  it('surfaces device link errors during capture so stale sessions can be closed', async () => {
+    const h = await setup();
+    try {
+      // 设备在会话存续期间被拔出：wm size 返回 not found，采集必须带着
+      // 设备级原因失败（而不是笼统的 protocol 错误），运行时可据此关闭会话。
+      h.port.on(/^shell wm size$/, () => ({
+        stdout: '',
+        stderr: `error: device '${SERIAL}' not found`,
+        code: 1,
+      }));
+      const error = await expectAutomationError(
+        h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx),
+        'ADAPTER_UNAVAILABLE',
+      );
+      expect(error.safe.details?.reason).toBe('device_not_found');
+      expect(error.safe.retryable).toBe(true);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
   });
 
   it('rejects a serial-scope mismatch and missing serial', async () => {
@@ -3438,6 +3658,35 @@ describe('AdbAdapter metrics, health and dispose', () => {
       ),
       'ADAPTER_UNAVAILABLE',
     );
+  });
+
+  it('reuses heavy memory/cpu metrics within the cache window to avoid competing with captures', async () => {
+    const h = await setup();
+    installMetricsDefaults(h.port);
+    const req = { session_id: 's-1', epoch: 'ep-1', scope: 'target' as const, window_ms: 1_000 };
+    const first = await h.adapter.metrics(req, h.ops.ctx);
+    expect(
+      restCalls(h.port).filter(
+        (args) => args[1] === 'dumpsys' && (args[2] === 'meminfo' || args[2] === 'cpuinfo'),
+      ),
+    ).toHaveLength(2);
+    // 时钟前进 1s：仍在 5s 重指标缓存窗口内，不再执行 meminfo/cpuinfo。
+    h.clock.advance(1_000);
+    const second = await h.adapter.metrics(req, h.ops.ctx);
+    expect(
+      restCalls(h.port).filter(
+        (args) => args[1] === 'dumpsys' && (args[2] === 'meminfo' || args[2] === 'cpuinfo'),
+      ),
+    ).toHaveLength(2);
+    expect(second.items).toEqual(first.items);
+    // 超过 5s 缓存窗口后重新采样。
+    h.clock.advance(5_000);
+    await h.adapter.metrics(req, h.ops.ctx);
+    expect(
+      restCalls(h.port).filter(
+        (args) => args[1] === 'dumpsys' && (args[2] === 'meminfo' || args[2] === 'cpuinfo'),
+      ),
+    ).toHaveLength(4);
   });
 
   it('reports health connected only for get-state=device and uses safe detail codes', async () => {

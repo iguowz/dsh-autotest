@@ -18,6 +18,11 @@ import {
   searchFrameElements,
   selectStateElementIndices,
 } from '../../src/core/element-lookup.js';
+import {
+  dedupePreviewElements,
+  inferActionableLabels,
+  previewElementPriority,
+} from '../../src/core/element-preview.js';
 import { ElementResolver, type StaticFrameRecord } from '../../src/core/element-resolver.js';
 import { ElementMemoryService } from '../../src/core/element-memory.js';
 import type { SnapshotNode } from '../../src/contracts/raw.js';
@@ -549,6 +554,73 @@ describe.skipIf(!enabled)('performance gates: core stages (DSH_AUTO_PERF=1)', ()
       nodes: 2_000,
       max_depth: 49,
       tree_projection_median_ms: treeBench.median_ms,
+    };
+  });
+
+  it('bounds preview element projection and label inference on a 2000-node tree', async () => {
+    // 模拟真实页面：大量无标签容器 + 带文本子节点 + 可交互按钮；实时/静态
+    // 预览投影都走 inferActionableLabels → 优先级排序 → 同 bounds 去重。
+    const nodes = Array.from({ length: 2_000 }, (_, index) => {
+      const parent = index === 0 ? undefined : Math.floor((index - 1) / 3);
+      return {
+        frame_path: ['main'],
+        ...(parent !== undefined ? { parent_index: parent } : {}),
+        role: index % 5 === 0 ? 'button' : 'text',
+        ...(index % 2 === 0 ? { name: `行${index}` } : {}),
+        text_masked: `界面文本 ${index} ${'内容'.repeat(2)}`,
+        bounds_rounded: {
+          x: (index % 20) * 40,
+          y: (Math.floor(index / 20) % 25) * 60,
+          w: 60,
+          h: 24,
+        },
+        visible: true,
+        enabled: true,
+        clickable: index % 7 === 0,
+        inputable: false,
+        sensitive: false,
+        depth: Math.min(15, Math.floor(Math.log2(index + 1))),
+      };
+    });
+    let lastCount = 0;
+    const projection = await bench('preview_projection_2000_nodes', 40, 5, 40, () => {
+      const inferred = inferActionableLabels(nodes);
+      const scored = nodes.map((node, index) => {
+        const labeled =
+          (node.name !== undefined && node.name.length > 0) ||
+          node.text_masked.length > 0 ||
+          inferred.has(index);
+        const base = {
+          index,
+          priority: previewElementPriority({
+            visible: node.visible,
+            hasArea: node.bounds_rounded.w > 0 && node.bounds_rounded.h > 0,
+            clickable: node.clickable,
+            inputable: node.inputable,
+            labeled,
+            sensitive: node.sensitive,
+          }),
+          bounds: node.bounds_rounded,
+          role: node.role,
+          clickable: node.clickable,
+          inputable: node.inputable,
+          sensitive: node.sensitive,
+          depth: node.depth,
+        };
+        const label = node.name ?? inferred.get(index);
+        return label !== undefined ? { ...base, name: label } : base;
+      });
+      scored.sort((left, right) => left.priority - right.priority || left.index - right.index);
+      const deduped = dedupePreviewElements(scored);
+      lastCount = deduped.length;
+    });
+    expect(lastCount).toBeGreaterThan(0);
+    expect(lastCount).toBeLessThanOrEqual(2_000);
+    results.push(projection);
+    info.previewStages = {
+      nodes: 2_000,
+      deduped_elements: lastCount,
+      projection_median_ms: projection.median_ms,
     };
   });
 });

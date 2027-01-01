@@ -135,6 +135,16 @@ function positiveInt(value: unknown): number | null {
 }
 
 export class UIAutodevAdapter {
+  private humanizeOverride: boolean | null = null;
+
+  /** 环境配置页切换模拟人工输入后热更新；未设置时沿用启动配置。 */
+  updateHumanizeSettings(settings: { humanize: boolean }): void {
+    this.humanizeOverride = settings.humanize;
+  }
+
+  private humanizeEnabled(): boolean {
+    return this.humanizeOverride ?? this.config.humanize;
+  }
   readonly adapter_id = UIAUTODEV_ADAPTER_ID;
   readonly kind: TargetKind = 'android';
   readonly transport: Transport = 'uiautodev';
@@ -1385,7 +1395,7 @@ export class UIAutodevAdapter {
     }
     const bounds = cmd.target.bounds_capture;
     if (!bounds || bounds.w <= 0 || bounds.h <= 0) return null;
-    if (this.config.humanize) {
+    if (this.humanizeEnabled()) {
       // 人工化点击：元素范围内随机落点。
       return humanizeClickPoint(bounds, {
         seed: humanizeSeed(cmd.cmd_id, purpose, cmd.target.node_id ?? ''),
