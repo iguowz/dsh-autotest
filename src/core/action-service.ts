@@ -190,6 +190,8 @@ function safeJsonBytes(value: unknown): number {
 function compactResult(result: Record<string, unknown>): string {
   let candidate = { ...result };
   delete candidate.idempotent_replay;
+  // 动作派发完成的内部时间戳只供当前调用链对齐 after 证据，不进入持久化账本。
+  delete candidate.action_completed_at_mono_ms;
   const shrinkDiff = (): void => {
     const diff = candidate.diff as Record<string, unknown> | null | undefined;
     if (diff && typeof diff === 'object') {
@@ -1141,6 +1143,9 @@ export class ActionService {
     } finally {
       op.dispose();
     }
+    // 记录适配器动作（含滑动手势注入）真正返回的时刻：调用链用它筛掉
+    // 动作进行中采集的实时帧，保证 after 截图来自动作完成之后的新样本。
+    const dispatchCompletedMono = this.core.clock.mono_now_ms();
     const adapterLatency = Math.max(0, this.core.clock.mono_now_ms() - dispatchMono);
     entry.controller = new AbortController(); // post-wait has its own stop conditions
 
@@ -1152,6 +1157,18 @@ export class ActionService {
     };
 
     if (outcome.outcome === 'applied') {
+      // 滑动叠加层优先采用适配器回传的真实轨迹点（人工化曲线/实际派发路径）；
+      // 无轨迹的旧通道保持起止点直线，映射失败也不丢失已有叠加。
+      if (req.action === 'swipe' && Array.isArray(outcome.swipe_path_capture)) {
+        const actualOverlay = actionOverlayFor({
+          action: req.action,
+          params: req.params,
+          resolved,
+          frame,
+          swipePath: outcome.swipe_path_capture,
+        });
+        if (actualOverlay !== undefined) actionOverlay = actualOverlay;
+      }
       // 记忆是 applied 的从属副作用，必须等命令终态落账成功后再写；否则落账
       // 失败返回 ACTION_UNCERTAIN 时已错误累计命中/保存了不可确认的动作。
       const writeAppliedMemory = async (): Promise<void> => {
@@ -1228,6 +1245,7 @@ export class ActionService {
           ...(memoryMeta !== null ? { memory: memoryMeta } : {}),
           ...(resolutionMeta !== null ? { resolution: resolutionMeta } : {}),
           ...(actionOverlay !== undefined ? { action_overlay: actionOverlay } : {}),
+          action_completed_at_mono_ms: dispatchCompletedMono,
         },
       );
       const appliedSafeJson = compactResult(appliedBase);
@@ -1280,6 +1298,7 @@ export class ActionService {
           ...(memoryMeta !== null ? { memory: memoryMeta } : {}),
           ...(resolutionMeta !== null ? { resolution: resolutionMeta } : {}),
           ...(actionOverlay !== undefined ? { action_overlay: actionOverlay } : {}),
+          action_completed_at_mono_ms: dispatchCompletedMono,
         },
       );
       let finalResult: Record<string, unknown>;

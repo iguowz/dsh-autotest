@@ -132,6 +132,9 @@ runAdapterContractSuite({
   name: 'AdbAdapter contract',
   adapterFactory: () => {
     const config = structuredClone(defaultConfig());
+    // 契约 fake 只模拟纯 ADB 命令子集；常驻 uiautomator2 快路径由 ADB 专项用例覆盖。
+    config.targets.android.uiautomator2_resident = false;
+    config.humanize = false;
     const clock = new SystemClock();
     const process = new ContractProcessPort();
     return new AdbAdapter({ config, process, clock });

@@ -209,6 +209,7 @@ describe('UIAutodevAdapter HarmonyOS channel', () => {
     const dataDir = path.join(root, 'data');
     const evidenceDir = path.join(root, 'evidence');
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: {
           enabled: true,

@@ -243,6 +243,7 @@ describe('UIAutodevAdapter session-addressed contract (1.26+)', () => {
       process: new NodeProcessPort(),
     };
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: {
           enabled: true,

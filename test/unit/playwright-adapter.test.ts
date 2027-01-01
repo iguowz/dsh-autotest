@@ -57,6 +57,7 @@ const ALLOWED_ORIGIN = 'http://127.0.0.1:3000';
 function makeConfig(extra: Record<string, unknown> = {}): ResolvedConfig {
   return validateConfig({
     safety: { allowed_origins: [ALLOWED_ORIGIN, 'https://app.example.com', 'https://*.example.org'] },
+    humanize: false,
     ...extra,
   });
 }
@@ -2120,6 +2121,63 @@ describe('playwright adapter act: live validation, dispatch and policy (fake Pla
     const outcome = await s.adapter.act(cmd, makeCtx(s.clock, { epoch: 'ep-1' }));
     expect(outcome).toEqual({ outcome: 'applied', detail: { button: 'left', count: 1 } });
     expect(s.page.mouseActions).toEqual([{ kind: 'click', x: 6, y: 4, button: 'left', clickCount: 1 }]);
+    await s.adapter.dispose();
+  });
+
+  it('humanizes element click points within live bounds and mouse swipe into a curved path', async () => {
+    const s = await setupWithCapture({ config: makeConfig({ humanize: true }) });
+    const node = s.raw.structure!.nodes.find((item) => item.test_id === 'go')!;
+    s.page.main.setLocator('test_id:go', {
+      count: 1,
+      visible: true,
+      box: { x: 2, y: 2, width: 8, height: 4 },
+      tag: 'button',
+    });
+    const click = await s.adapter.act(
+      makeCommand(s.session!, s.raw, 'click', targetForNode(node, s.raw), {
+        button: 'left',
+        count: 1,
+      }),
+      makeCtx(s.clock, { epoch: 'ep-1' }),
+    );
+    expect(click).toEqual({ outcome: 'applied', detail: { button: 'left', count: 1 } });
+    const clickAction = s.page.mouseActions[0] as { x: number; y: number };
+    // 落点在元素实时范围内（留边距），不是固定中心 6,4。
+    expect(clickAction.x).toBeGreaterThan(2);
+    expect(clickAction.x).toBeLessThan(10);
+    expect(clickAction.y).toBeGreaterThan(2);
+    expect(clickAction.y).toBeLessThan(6);
+    expect(clickAction.x === 6 && clickAction.y === 4).toBe(false);
+
+    s.page.mouseActions.length = 0;
+    const swipe = await s.adapter.act(
+      makeCommand(
+        s.session!,
+        s.raw,
+        'swipe',
+        { kind: 'none', frame_path: ['main'] },
+        { from: { x: 4, y: 4 }, to: { x: 24, y: 12 }, duration_ms: 64 },
+      ),
+      makeCtx(s.clock, { epoch: 'ep-1' }),
+    );
+    expect(swipe).toMatchObject({ outcome: 'applied', detail: { duration_ms: 64, steps: 4 } });
+    const moves = s.page.mouseActions.filter((action) => action.kind === 'move') as Array<{
+      x: number;
+      y: number;
+    }>;
+    // 起点 + 中间曲线点；中间点需偏离直线路径。
+    expect(moves.length).toBeGreaterThanOrEqual(5);
+    const start = moves[0]!;
+    const end = moves[moves.length - 1]!;
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const distance = Math.hypot(dx, dy);
+    const maxDeviation = Math.max(
+      ...moves
+        .slice(1, -1)
+        .map((move) => Math.abs((move.x - start.x) * dy - (move.y - start.y) * dx) / distance),
+    );
+    expect(maxDeviation).toBeGreaterThan(0.2);
     await s.adapter.dispose();
   });
 

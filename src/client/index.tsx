@@ -154,7 +154,6 @@ const zh: LocaleDict = {
     '该元素内容刚变化或尚未连续稳定，仅可查看/复制只读信息；待连续帧内容稳定后自动签发 ref 并开放元素动作。',
   'auto.detail.selectedElementNoArea':
     '该元素当前没有可见的可点击区域（宽或高为 0，或完全位于截图之外），仅可查看/复制只读信息；请选择其他元素或直接操作预览画面。',
-  'auto.detail.liveElementsExecutable': '稳定元素可执行 · 已签发实时 ref，可按元素操作',
   'preview.diff': '画面差异',
   'preview.frame': '帧',
   'auto.detail.staleReason.awaiting_static': '等待静止帧发布',
@@ -760,7 +759,12 @@ const zh: LocaleDict = {
   'auto.detail.actionPending': '正在处理上一条操作，请稍候…',
   'auto.detail.elements': '界面元素',
   'auto.detail.elementsEmpty': '当前静止帧没有可列出的元素。',
-  'auto.detail.elementsHint': '选择元素后可在右侧操作面板精确点击、输入或替换文本，并在下方复制定位信息。',
+  'auto.detail.elementFilterClickable': '可点击',
+  'auto.detail.elementFilterInputable': '可输入',
+  'auto.detail.elementFilterHasLabel': '含标签',
+  'auto.detail.elementsFilterEmpty': '没有符合筛选条件的界面元素。',
+  'auto.detail.elementsHint':
+    '选择元素后可在右侧操作面板精确点击、输入或替换文本，并在界面检查顶部复制定位信息。',
   'auto.detail.noSelection': '尚未选中元素，也可直接操作屏幕。',
   'auto.detail.control': '操作面板',
   'auto.detail.gestures': '屏幕手势',
@@ -840,7 +844,7 @@ const zh: LocaleDict = {
   'auto.detail.browserPageN': '页面 {n}',
   'auto.detail.browserNavTimeout': '页面仍在加载，调试会话已保留；可稍后刷新或继续操作。',
   'auto.detail.browserNavFailed': '链接未能打开，调试会话仍可使用；请检查地址后重试。',
-  'auto.detail.showRefs': '显示元素方框（ref，默认关闭）',
+  'auto.detail.showRefs': '显示元素方框（ref）',
   'auto.detail.browserViewMode': '调试浏览器显示方式',
   'auto.detail.browserEmbedded': '内嵌预览（推荐）',
   'auto.detail.browserExternal': '外展窗口',
@@ -922,7 +926,7 @@ const zh: LocaleDict = {
   'leases.autoAllowPackageFailed': '添加白名单失败：{error}',
   'leases.autoAllowBlacklisted': '{package} 在黑名单中，请先在环境配置中移除后再重试。',
   'leases.autoWaiting': '正在准备自动租约…',
-  'auto.detail.elementsCopyHint': '选中元素后可在下方复制文本、ID、XPath 等定位信息。',
+  'auto.detail.elementsCopyHint': '选中元素后可在界面检查顶部复制文本、ID、XPath 等定位信息。',
   'auto.detail.treeCollapse': '折叠子节点',
   'auto.detail.treeExpand': '展开子节点',
   'auto.detail.copyFields': '可复制定位信息',
@@ -1064,8 +1068,6 @@ const en: LocaleDict = {
     'This element just changed or is not stable across frames yet. View/copy is read-only until its content stays stable; refs and element actions will then be issued automatically.',
   'auto.detail.selectedElementNoArea':
     'This element has no visible clickable area (zero width/height or entirely outside the capture). View/copy stays read-only; select another element or operate directly on the preview.',
-  'auto.detail.liveElementsExecutable':
-    'Stable elements · live refs issued; element actions are available while pixels keep changing',
   'preview.diff': 'Visual diff',
   'preview.frame': 'Frame',
   'auto.detail.staleReason.awaiting_static': 'Waiting for a static frame',
@@ -1692,8 +1694,12 @@ const en: LocaleDict = {
   'auto.detail.actionPending': 'Finishing the previous action, please wait…',
   'auto.detail.elements': 'UI elements',
   'auto.detail.elementsEmpty': 'No elements in the current static frame.',
+  'auto.detail.elementFilterClickable': 'Clickable',
+  'auto.detail.elementFilterInputable': 'Inputable',
+  'auto.detail.elementFilterHasLabel': 'Labeled',
+  'auto.detail.elementsFilterEmpty': 'No elements match the current filters.',
   'auto.detail.elementsHint':
-    'Select an element for precise clicks, input, or replacement, and copy its locators below.',
+    'Select an element for precise clicks, input, or replacement, and copy its locators at the top of the inspect workspace.',
   'auto.detail.noSelection': 'No element selected; you can still operate the screen directly.',
   'auto.detail.control': 'Control panel',
   'auto.detail.gestures': 'Screen gestures',
@@ -1779,7 +1785,7 @@ const en: LocaleDict = {
     'The page is still loading; the debug session is kept. Refresh or keep working.',
   'auto.detail.browserNavFailed':
     'The link could not be opened; the debug session is still usable. Check the address and retry.',
-  'auto.detail.showRefs': 'Show element boxes (ref, off by default)',
+  'auto.detail.showRefs': 'Show element boxes (ref)',
   'auto.detail.browserViewMode': 'Debug browser display mode',
   'auto.detail.browserEmbedded': 'Embedded preview (recommended)',
   'auto.detail.browserExternal': 'External window',
@@ -1865,7 +1871,7 @@ const en: LocaleDict = {
     '{package} is on the blacklist. Remove it from Environment settings before retrying.',
   'leases.autoWaiting': 'Preparing the automatic lease…',
   'auto.detail.elementsCopyHint':
-    'Select an element to copy its text, IDs, XPath and other locator information below.',
+    'Select an element to copy its text, IDs, XPath and other locator information at the top of the inspect workspace.',
   'auto.detail.treeCollapse': 'Collapse children',
   'auto.detail.treeExpand': 'Expand children',
   'auto.detail.copyFields': 'Copyable locator information',
@@ -2303,6 +2309,7 @@ interface ActionOverlay {
     from: ActionOverlayPoint;
     to: ActionOverlayPoint;
     duration_ms?: number;
+    points?: ActionOverlayPoint[];
   };
 }
 
@@ -3782,6 +3789,10 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   const [treeInteractiveOnly, setTreeInteractiveOnly] = useState(false);
   const [treeHasLabel, setTreeHasLabel] = useState(false);
   const [treeSearch, setTreeSearch] = useState('');
+  // 界面元素列表筛选：可点击、可输入、含标签；默认全不选（展示全部元素）。
+  const [elementFilterClickable, setElementFilterClickable] = useState(false);
+  const [elementFilterInputable, setElementFilterInputable] = useState(false);
+  const [elementFilterHasLabel, setElementFilterHasLabel] = useState(false);
   const [terminalCommand, setTerminalCommand] = useState('');
   const [terminalEntries, setTerminalEntries] = useState<TerminalEntry[]>([]);
   const [terminalBusy, setTerminalBusy] = useState(false);
@@ -3828,7 +3839,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
   } | null>(null);
   const [debugModalOpen, setDebugModalOpen] = useState(false);
   const [debugPendingTarget, setDebugPendingTarget] = useState<TargetCard | null>(null);
-  const [showRefs, setShowRefs] = useState(false);
+  // 元素方框默认勾选，打开设备详情即可看到可操作元素的覆盖框；用户仍可手动取消。
+  const [showRefs, setShowRefs] = useState(true);
   const [debugEmbedded, setDebugEmbedded] = useState(true);
   const [modelSettings, setModelSettings] = useState<LocalModelSettingsView | null>(null);
   const [modelLoading, setModelLoading] = useState(false);
@@ -4018,6 +4030,22 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           : 0
         : pickedIndex;
   const selectedElement = safeIndex >= 0 ? detailElements[safeIndex] : undefined;
+  // 可复制定位信息统一放在界面检查模块顶部：界面元素页优先当前选中元素，
+  // 结构树页优先当前选中树节点；终端/设备信息页不展示定位信息面板。
+  const inspectorCopy =
+    detailTab === 'elements' && selectedElement !== undefined
+      ? {
+          scope: `element-${safeIndex}`,
+          fields: elementCopyFields(selectedElement as InspectorElementLike),
+          testId: 'autotest-element-copy',
+        }
+      : detailTab === 'tree' && selectedTreeNode !== undefined
+        ? {
+            scope: `tree-${selectedTreeNodeIndex}`,
+            fields: nodeCopyFields(selectedTreeNode as InspectorNodeLike),
+            testId: 'autotest-tree-copy',
+          }
+        : null;
   const ownLease =
     detailTargetId !== null
       ? leases.find(
@@ -7996,6 +8024,19 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
     const selectedInputable = selectedElement?.inputable === true;
     const keyNames = ['enter', 'delete', 'tab', 'escape', 'volume_up', 'volume_down'] as const;
     const rawTreeNodes = detailTreeNodes;
+    // 界面元素筛选：三个条件取交集；保留原始下标用于选择/高亮/复制与 ref 对应。
+    const elementFiltersActive = elementFilterClickable || elementFilterInputable || elementFilterHasLabel;
+    const elementHasLabel = (element: PreviewElement): boolean =>
+      (typeof element.name === 'string' && element.name.length > 0 && element.name !== '—') ||
+      (typeof element.text === 'string' && element.text.length > 0 && element.text !== '[REDACTED]');
+    const displayedDetailElements = detailElements
+      .map((element, index) => ({ element, index }))
+      .filter(({ element }) => {
+        if (elementFilterClickable && element.clickable !== true) return false;
+        if (elementFilterInputable && element.inputable !== true) return false;
+        if (elementFilterHasLabel && !elementHasLabel(element)) return false;
+        return true;
+      });
     // 调试会话的结构树与自动化预览是两套数据源，节点总数/截断必须跟随当前来源，
     // 否则会显示旧自动化帧的计数或截断提示。
     const totalTreeNodes = debugPreviewActive
@@ -8466,40 +8507,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           <section className="autotest-panel autotest-previewPanel">
             <div className="autotest-viewerHead">
               <div className="autotest-viewerSummary">
-                <span className={`autotest-tier autotest-tier-${detailTier ?? 'pending'}`}>
-                  {t('auto.detail.tier')} ·{' '}
-                  {detailTier !== null ? t(`preview.tier.${detailTier}`) : t('auto.detail.waiting')}
-                </span>
-                {detailTier !== null &&
-                  detailTier !== 'static' &&
-                  (detailElements.length > 0 || detailTreeNodes.length > 0) &&
-                  (detailView?.live?.refs_executable === true ? (
-                    <span
-                      className="autotest-metaChip autotest-executableChip"
-                      data-testid="autotest-live-elements-executable"
-                    >
-                      {t('auto.detail.liveElementsExecutable')}
-                    </span>
-                  ) : (
-                    <span
-                      className="autotest-metaChip autotest-readonlyChip"
-                      data-testid="autotest-live-structure-readonly"
-                    >
-                      {t('auto.detail.liveStructureReadonly')}
-                    </span>
-                  ))}
-                {live !== undefined && live.diff !== null && typeof live.diff.ratio === 'number' && (
-                  <span className="autotest-metaChip">
-                    {t('preview.diff')}: {(live.diff.ratio * 100).toFixed(1)}%
-                    {live.diff.structural_changed ? ' · S' : ''}
-                  </span>
-                )}
-                <span className="autotest-metaChip">
-                  {t('preview.seq')} {live?.seq ?? detailView?.seq ?? '—'}
-                </span>
-                <span className="autotest-metaChip">
-                  {t('target.frameAge')} {formatMs(live?.frame_age_ms ?? detailView?.frame_age_ms)}
-                </span>
                 <div className="autotest-modeSwitch" role="group" aria-label={t('auto.detail.inspectMode')}>
                   <button
                     type="button"
@@ -8535,6 +8542,33 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     {t('auto.detail.showRefs')}
                   </label>
                 </div>
+                <span className={`autotest-tier autotest-tier-${detailTier ?? 'pending'}`}>
+                  {t('auto.detail.tier')} ·{' '}
+                  {detailTier !== null ? t(`preview.tier.${detailTier}`) : t('auto.detail.waiting')}
+                </span>
+                {detailTier !== null &&
+                  detailTier !== 'static' &&
+                  (detailElements.length > 0 || detailTreeNodes.length > 0) &&
+                  detailView?.live?.refs_executable !== true && (
+                    <span
+                      className="autotest-metaChip autotest-readonlyChip"
+                      data-testid="autotest-live-structure-readonly"
+                    >
+                      {t('auto.detail.liveStructureReadonly')}
+                    </span>
+                  )}
+                {live !== undefined && live.diff !== null && typeof live.diff.ratio === 'number' && (
+                  <span className="autotest-metaChip">
+                    {t('preview.diff')}: {(live.diff.ratio * 100).toFixed(1)}%
+                    {live.diff.structural_changed ? ' · S' : ''}
+                  </span>
+                )}
+                <span className="autotest-metaChip">
+                  {t('preview.seq')} {live?.seq ?? detailView?.seq ?? '—'}
+                </span>
+                <span className="autotest-metaChip">
+                  {t('target.frameAge')} {formatMs(live?.frame_age_ms ?? detailView?.frame_age_ms)}
+                </span>
               </div>
               {viewerControls}
             </div>
@@ -8588,8 +8622,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   {debugShot !== null &&
                     selectedTreeNode !== undefined &&
                     previewElementsExecutable &&
-                    // 树选中高亮不依赖“显示元素方框”开关：方框默认关闭时仍要
-                    // 高亮当前树节点；方框开启且已映射到元素时由元素框负责选中态。
+                    // 树选中高亮不依赖“显示元素方框”开关：即使取消勾选元素方框，
+                    // 仍要显示当前树节点高亮；方框开启且已映射到元素时由元素框负责选中态。
                     (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
                     selectedTreeNode.visible !== false &&
                     clipElementBounds(selectedTreeNode.bounds_rounded) !== null && (
@@ -8669,7 +8703,7 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     })}
                   {selectedTreeNode !== undefined &&
                     previewElementsExecutable &&
-                    // 同调试分支：树选中是用户显式定位结果，不应被默认关闭的
+                    // 同调试分支：树选中是用户显式定位结果，不应被取消勾选的
                     // ref 方框开关隐藏，否则选中结构树后预览区没有任何反馈。
                     (!overlayEnabled || selectedTreeNodeElementIndex < 0) &&
                     selectedTreeNode.visible !== false &&
@@ -9122,7 +9156,11 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                 onClick={() => setDetailTab('elements')}
               >
                 {t('auto.detail.tabElements')}
-                <span className="autotest-tabCount">{detailElements.length}</span>
+                <span className="autotest-tabCount" data-testid="autotest-element-count">
+                  {elementFiltersActive
+                    ? `${displayedDetailElements.length}/${detailElements.length}`
+                    : detailElements.length}
+                </span>
               </button>
               <button
                 id="autotest-detail-tab-tree"
@@ -9162,6 +9200,8 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
               </button>
             </div>
           </div>
+          {inspectorCopy !== null &&
+            renderCopyPanel(inspectorCopy.scope, inspectorCopy.fields, inspectorCopy.testId)}
           <div
             id="autotest-detail-tabpanel"
             className="autotest-inspectorBody"
@@ -9170,12 +9210,49 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
           >
             {detailTab === 'elements' && (
               <div className="autotest-elementsPanel">
+                <div className="autotest-treeFilters">
+                  <label className="autotest-checkRow">
+                    <input
+                      type="checkbox"
+                      data-testid="autotest-element-filter-clickable"
+                      checked={elementFilterClickable}
+                      onChange={(event: CheckboxChange) =>
+                        setElementFilterClickable(event.currentTarget.checked)
+                      }
+                    />
+                    {t('auto.detail.elementFilterClickable')}
+                  </label>
+                  <label className="autotest-checkRow">
+                    <input
+                      type="checkbox"
+                      data-testid="autotest-element-filter-inputable"
+                      checked={elementFilterInputable}
+                      onChange={(event: CheckboxChange) =>
+                        setElementFilterInputable(event.currentTarget.checked)
+                      }
+                    />
+                    {t('auto.detail.elementFilterInputable')}
+                  </label>
+                  <label className="autotest-checkRow">
+                    <input
+                      type="checkbox"
+                      data-testid="autotest-element-filter-has-label"
+                      checked={elementFilterHasLabel}
+                      onChange={(event: CheckboxChange) =>
+                        setElementFilterHasLabel(event.currentTarget.checked)
+                      }
+                    />
+                    {t('auto.detail.elementFilterHasLabel')}
+                  </label>
+                </div>
                 <p className="autotest-hint">{t('auto.detail.elementsHint')}</p>
                 {detailElements.length === 0 ? (
                   <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
+                ) : displayedDetailElements.length === 0 ? (
+                  <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsFilterEmpty')}</p>
                 ) : (
                   <div className="autotest-elementList" role="list">
-                    {detailElements.map((element, index) => (
+                    {displayedDetailElements.map(({ element, index }) => (
                       <button
                         key={`${element.ref ?? index}`}
                         type="button"
@@ -9184,11 +9261,25 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                         className={`autotest-element ${index === safeIndex ? 'isSelected' : ''}`}
                         data-element-ref={element.ref ?? ''}
                         data-readonly={element.read_only === true ? 'true' : 'false'}
+                        data-clickable={element.clickable === true ? 'true' : 'false'}
+                        data-inputable={element.inputable === true ? 'true' : 'false'}
                         onClick={() => pickElement(index)}
                       >
                         <span className="autotest-elementRole">{element.role ?? 'element'}</span>
                         <span className="autotest-elementText">
                           {element.name ?? element.text ?? (showRefs ? element.ref : undefined) ?? '—'}
+                        </span>
+                        <span className="autotest-elementFlags">
+                          {element.clickable === true && (
+                            <span className="autotest-chip autotest-chipBlue" data-flag="clickable">
+                              {t('auto.detail.clickable')}
+                            </span>
+                          )}
+                          {element.inputable === true && (
+                            <span className="autotest-chip autotest-chipBlue" data-flag="inputable">
+                              {t('auto.detail.inputable')}
+                            </span>
+                          )}
                         </span>
                         <span className="autotest-elementMeta">
                           {element.bounds !== undefined
@@ -9203,12 +9294,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                     ))}
                   </div>
                 )}
-                {selectedElement !== undefined &&
-                  renderCopyPanel(
-                    `element-${safeIndex}`,
-                    elementCopyFields(selectedElement as InspectorElementLike),
-                    'autotest-element-copy',
-                  )}
               </div>
             )}
             {detailTab === 'tree' && (
@@ -9275,12 +9360,6 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
                   <p className="autotest-warnText">{t('auto.detail.treeTruncated')}</p>
                 )}
                 <p className="autotest-hint">{t('auto.detail.treeHint')}</p>
-                {selectedTreeNode !== undefined &&
-                  renderCopyPanel(
-                    `tree-${selectedTreeNodeIndex}`,
-                    nodeCopyFields(selectedTreeNode as InspectorNodeLike),
-                    'autotest-tree-copy',
-                  )}
                 {rawTreeNodes.length === 0 ? (
                   <p className="autotest-empty autotest-smallEmpty">{t('auto.detail.elementsEmpty')}</p>
                 ) : treeRows.length === 0 ? (
@@ -10691,6 +10770,109 @@ export function AutoTestPanel({ t: dshT }: { t: TFunc }) {
       );
     }
     if (overlay.action !== 'swipe' || overlay.swipe === undefined) return null;
+    const actualPoints =
+      Array.isArray(overlay.swipe.points) && overlay.swipe.points.length >= 2 ? overlay.swipe.points : null;
+    if (actualPoints !== null) {
+      // 有真实轨迹点时按服务端记录的实际派发路径绘制折线，并在每个采样点画
+      // 小圆点，让曲线轨迹与用户/设备实际走过的点一一对应。
+      const startPoint = actualPoints[0]!;
+      const endPoint = actualPoints[actualPoints.length - 1]!;
+      let previous = startPoint;
+      for (let index = actualPoints.length - 2; index >= 0; index -= 1) {
+        const candidate = actualPoints[index]!;
+        if (Math.hypot(endPoint.x - candidate.x, endPoint.y - candidate.y) >= 0.001) {
+          previous = candidate;
+          break;
+        }
+      }
+      const dx = endPoint.x - previous.x;
+      const dy = endPoint.y - previous.y;
+      const length = Math.hypot(dx, dy);
+      const startRadius = Math.max(5, unit * 0.012);
+      if (length < 0.001) {
+        return (
+          <svg
+            className="autotest-actionOverlay"
+            viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <circle
+              cx={startPoint.x}
+              cy={startPoint.y}
+              r={startRadius}
+              fill="#f97316"
+              stroke="#ffffff"
+              strokeWidth={stroke * 0.8}
+            />
+          </svg>
+        );
+      }
+      const ux = dx / length;
+      const uy = dy / length;
+      const arrow = Math.min(Math.max(14, unit * 0.04), length * 0.55);
+      const baseX = endPoint.x - ux * arrow;
+      const baseY = endPoint.y - uy * arrow;
+      const halfWidth = arrow * 0.52;
+      const arrowPoints = [
+        `${endPoint.x},${endPoint.y}`,
+        `${baseX - uy * halfWidth},${baseY + ux * halfWidth}`,
+        `${baseX + uy * halfWidth},${baseY - ux * halfWidth}`,
+      ].join(' ');
+      const polylinePoints = actualPoints.map((point) => `${point.x},${point.y}`).join(' ');
+      return (
+        <svg
+          className="autotest-actionOverlay"
+          viewBox={`0 0 ${width} ${height}`}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <polyline
+            points={polylinePoints}
+            fill="none"
+            stroke="#ffffff"
+            strokeWidth={stroke * 2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity="0.88"
+          />
+          <polyline
+            points={polylinePoints}
+            fill="none"
+            stroke="#f97316"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {actualPoints.slice(1, -1).map((point, index) => (
+            <circle
+              key={`${index}-${point.x}-${point.y}`}
+              cx={point.x}
+              cy={point.y}
+              r={Math.max(2, unit * 0.004)}
+              fill="#f97316"
+              stroke="#ffffff"
+              strokeWidth={stroke * 0.5}
+            />
+          ))}
+          <circle
+            cx={startPoint.x}
+            cy={startPoint.y}
+            r={startRadius}
+            fill="#f97316"
+            stroke="#ffffff"
+            strokeWidth={stroke * 0.8}
+          />
+          <polygon
+            points={arrowPoints}
+            fill="#f97316"
+            stroke="#ffffff"
+            strokeWidth={stroke * 0.75}
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    }
     const { from, to } = overlay.swipe;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
@@ -14128,11 +14310,12 @@ const AUTOTEST_CSS = `
 .autotest-elementsPanel { display:flex; flex-direction:column; gap:6px; }
 .autotest-elementsPanel .autotest-elementList { max-height:330px; overflow:auto; }
 .autotest-infoGrid { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; }
-.autotest-element { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:7px; border:1px solid transparent; background:transparent; border-radius:7px; padding:6px 7px; text-align:left; cursor:pointer; font-size:12px; width:100%; }
+.autotest-element { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:7px; border:1px solid transparent; background:transparent; border-radius:7px; padding:6px 7px; text-align:left; cursor:pointer; font-size:12px; width:100%; }
 .autotest-element:hover { background:var(--autotest-blue-soft); }
 .autotest-element.isSelected { border-color:color-mix(in srgb, var(--autotest-blue) 36%, var(--autotest-border)); background:var(--autotest-blue-soft); }
 .autotest-elementRole { font-size:10px; font-weight:700; color:var(--autotest-blue); background:color-mix(in srgb, var(--autotest-blue) 10%, transparent); border-radius:5px; padding:1px 5px; max-width:95px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .autotest-elementText { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.autotest-elementFlags { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
 .autotest-elementMeta { font-size:10px; color:var(--dsw-alias-label-secondary); white-space:nowrap; }
 .autotest-infoList { margin:0; display:grid; grid-template-columns:1fr; gap:0; }
 .autotest-infoList > div { display:flex; align-items:center; justify-content:space-between; gap:10px; border-bottom:1px solid color-mix(in srgb, var(--autotest-border) 72%, transparent); padding:5px 0; font-size:12px; }
@@ -14526,7 +14709,6 @@ const AUTOTEST_CSS = `
 .autotest-root[data-density="relaxed"] .autotest-keyBtn { padding:7px 5px; font-size:12px; }
 .autotest-box.isTreeSelected { border:2px solid #fbbf24; background:rgba(251,191,36,.2); box-shadow:0 0 0 2px rgba(251,191,36,.32), inset 0 0 0 1px rgba(0,0,0,.22); }
 .autotest-copyPanel { display:flex; flex-direction:column; gap:6px; border:1px solid var(--autotest-border); border-radius:9px; padding:8px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,transparent); }
-.autotest-elementsPanel .autotest-copyPanel { margin-top:2px; }
 .autotest-copyTitle { font-size:11px; font-weight:700; color:var(--dsw-alias-label-secondary); }
 .autotest-copyGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:5px; }
 .autotest-copyField { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:6px; min-width:0; border:1px solid color-mix(in srgb,var(--autotest-border) 78%,transparent); border-radius:7px; padding:4px 6px; background:color-mix(in srgb,var(--dsw-alias-bg-base) 68%,transparent); }

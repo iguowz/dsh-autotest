@@ -265,7 +265,15 @@ export interface SafeActionDetail {
 }
 
 export type AdapterActOutcome =
-  | { outcome: 'applied'; detail?: SafeActionDetail }
+  | {
+      outcome: 'applied';
+      detail?: SafeActionDetail;
+      /**
+       * 滑动手势实际派发的捕获空间坐标点（含首尾；仅内存回传，不直接落账）。
+       * ActionService 用它把证据叠加层从直线升级为真实轨迹，并映射到截图 image_px。
+       */
+      swipe_path_capture?: Array<{ x: number; y: number }>;
+    }
   | { outcome: 'not_applied'; error: SafeError }
   | { outcome: 'unknown'; error: SafeError };
 

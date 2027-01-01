@@ -65,13 +65,32 @@ export function parseActionOverlay(value: unknown): ActionOverlay | null {
   ) {
     return null;
   }
+  // 实际轨迹点可选（兼容旧数据）：若提供必须是 2..64 个合法点，任一点越界
+  // 或畸形都整条拒绝，避免把不可信几何画到证据截图上。
+  let points: ActionOverlayPoint[] | undefined;
+  if (swipe.points !== undefined) {
+    if (!Array.isArray(swipe.points) || swipe.points.length < 2 || swipe.points.length > 64) {
+      return null;
+    }
+    points = [];
+    for (const rawPoint of swipe.points) {
+      const point = pointInBounds(rawPoint, width, height);
+      if (point === null) return null;
+      points.push(point);
+    }
+  }
   return {
     schema_version: 1,
     action: 'swipe',
     coordinate_space: 'image_px',
     image_width: width,
     image_height: height,
-    swipe: { from, to, ...(duration !== undefined ? { duration_ms: duration } : {}) },
+    swipe: {
+      from,
+      to,
+      ...(duration !== undefined ? { duration_ms: duration } : {}),
+      ...(points !== undefined ? { points } : {}),
+    },
   };
 }
 
@@ -101,6 +120,8 @@ export function actionOverlayFor(input: {
   params: Record<string, unknown>;
   resolved: ResolvedTarget | null;
   frame: StaticFrameRecord | null;
+  /** 适配器实际派发的滑动轨迹（捕获空间坐标，含首尾）。 */
+  swipePath?: Array<{ x: number; y: number }>;
 }): ActionOverlay | undefined {
   if (input.action !== 'click' && input.action !== 'swipe') return undefined;
   const frame = input.frame;
@@ -168,9 +189,41 @@ export function actionOverlayFor(input: {
   ) {
     return undefined;
   }
-  const from = scalePoint(fromRaw.x, fromRaw.y, capture.width, capture.height, imageWidth, imageHeight);
-  const to = scalePoint(toRaw.x, toRaw.y, capture.width, capture.height, imageWidth, imageHeight);
+  let from = scalePoint(fromRaw.x, fromRaw.y, capture.width, capture.height, imageWidth, imageHeight);
+  let to = scalePoint(toRaw.x, toRaw.y, capture.width, capture.height, imageWidth, imageHeight);
   if (from === null || to === null) return undefined;
+  // 若适配器回传了真实手势轨迹，逐点映射到截图空间并替换直线端点；轨迹畸形
+  // 或越界时保留起止点直线，保证旧叠加能力不受影响。
+  let points: ActionOverlayPoint[] | undefined;
+  const rawPath = input.swipePath;
+  if (Array.isArray(rawPath) && rawPath.length >= 2 && rawPath.length <= 64) {
+    const mapped: ActionOverlayPoint[] = [];
+    let valid = true;
+    for (const point of rawPath) {
+      if (!isRecord(point) || !finiteNumber(point.x) || !finiteNumber(point.y)) {
+        valid = false;
+        break;
+      }
+      const mappedPoint = scalePoint(
+        point.x,
+        point.y,
+        capture.width,
+        capture.height,
+        imageWidth,
+        imageHeight,
+      );
+      if (mappedPoint === null) {
+        valid = false;
+        break;
+      }
+      mapped.push(mappedPoint);
+    }
+    if (valid && mapped.length >= 2) {
+      points = mapped;
+      from = mapped[0]!;
+      to = mapped[mapped.length - 1]!;
+    }
+  }
   const duration = input.params.duration_ms;
   return {
     ...base,
@@ -178,6 +231,7 @@ export function actionOverlayFor(input: {
       from,
       to,
       ...(typeof duration === 'number' && Number.isInteger(duration) ? { duration_ms: duration } : {}),
+      ...(points !== undefined ? { points } : {}),
     },
   };
 }

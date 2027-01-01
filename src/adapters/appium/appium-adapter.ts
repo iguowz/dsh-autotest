@@ -33,6 +33,7 @@ import type {
 import type { Clock, HostPorts, LoggerPort } from '../../ports/core.js';
 import { sha256, sha256Hex, sha256Jcs } from '../../core/canonical.js';
 import { decodeImage } from '../../core/image-codec.js';
+import { humanizeClickPoint, humanizeSeed, humanizeSwipePath } from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import {
   WebDriverHttp,
@@ -1511,11 +1512,17 @@ export class AppiumAdapter implements AdapterPort {
     } else {
       const live = await this.liveResolve(state, ctx, target, 'click', geometry);
       if (!live.ok) return live.outcome;
-      // Click the center of the freshly re-read element, never the snapshot bounds directly.
-      capturePoint = {
-        x: live.node.bounds.x + live.node.bounds.w / 2,
-        y: live.node.bounds.y + live.node.bounds.h / 2,
-      };
+      // Click a point inside the freshly re-read element bounds (humanized random point
+      // within the control when enabled), never the stale snapshot bounds directly.
+      capturePoint = this.config.humanize
+        ? humanizeClickPoint(live.node.bounds, {
+            seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
+            screen: { width: geometry.width, height: geometry.height },
+          })
+        : {
+            x: live.node.bounds.x + live.node.bounds.w / 2,
+            y: live.node.bounds.y + live.node.bounds.h / 2,
+          };
       if (
         capturePoint.x < 0 ||
         capturePoint.y < 0 ||
@@ -1590,34 +1597,83 @@ export class AppiumAdapter implements AdapterPort {
         reason: 'action_point_out_of_bounds',
       });
     }
+    let pointerActions: Array<Record<string, unknown>>;
+    let humanizedPoints: Array<{ x: number; y: number }> | undefined;
+    if (this.config.humanize) {
+      // 人工化滑动：W3C 多段 pointerMove 沿贝塞尔弧线移动，替代单次直线 pointerMove。
+      const points = humanizeSwipePath(from, to, {
+        seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),
+        screen: { width: geometry.width, height: geometry.height },
+      });
+      humanizedPoints = points;
+      const mappedPoints: Array<{ x: number; y: number }> = [];
+      for (const point of points) {
+        const mapped = mapWdaCapturePointToAction(geometry, point);
+        if (mapped === null) {
+          return this.notApplied('COORDINATE_UNAVAILABLE', 'swipe 坐标超出可映射范围', {
+            reason: 'action_point_out_of_bounds',
+          });
+        }
+        mappedPoints.push(mapped);
+      }
+      const start = mappedPoints[0]!;
+      pointerActions = [
+        {
+          type: 'pointerMove',
+          duration: 0,
+          origin: 'viewport',
+          x: actionCoordinate(start.x),
+          y: actionCoordinate(start.y),
+        },
+        { type: 'pointerDown', button: 0 },
+      ];
+      const moves = Math.max(1, mappedPoints.length - 1);
+      const baseDuration = Math.floor(durationMs / moves);
+      let remainingDuration = durationMs;
+      for (let index = 1; index <= moves; index += 1) {
+        const point = mappedPoints[index]!;
+        const duration = index === moves ? remainingDuration : baseDuration;
+        remainingDuration -= duration;
+        pointerActions.push({
+          type: 'pointerMove',
+          duration,
+          origin: 'viewport',
+          x: actionCoordinate(point.x),
+          y: actionCoordinate(point.y),
+        });
+      }
+      pointerActions.push({ type: 'pointerUp', button: 0 });
+    } else {
+      pointerActions = [
+        {
+          type: 'pointerMove',
+          duration: 0,
+          origin: 'viewport',
+          x: actionCoordinate(mappedFrom.x),
+          y: actionCoordinate(mappedFrom.y),
+        },
+        { type: 'pointerDown', button: 0 },
+        {
+          type: 'pointerMove',
+          duration: durationMs,
+          origin: 'viewport',
+          x: actionCoordinate(mappedTo.x),
+          y: actionCoordinate(mappedTo.y),
+        },
+        { type: 'pointerUp', button: 0 },
+      ];
+    }
     const body = {
       actions: [
         {
           type: 'pointer',
           id: 'finger1',
           parameters: { pointerType: 'touch' },
-          actions: [
-            {
-              type: 'pointerMove',
-              duration: 0,
-              origin: 'viewport',
-              x: actionCoordinate(mappedFrom.x),
-              y: actionCoordinate(mappedFrom.y),
-            },
-            { type: 'pointerDown', button: 0 },
-            {
-              type: 'pointerMove',
-              duration: durationMs,
-              origin: 'viewport',
-              x: actionCoordinate(mappedTo.x),
-              y: actionCoordinate(mappedTo.y),
-            },
-            { type: 'pointerUp', button: 0 },
-          ],
+          actions: pointerActions,
         },
       ],
     };
-    return this.dispatchOutcome(
+    const outcome = await this.dispatchOutcome(
       async () => {
         await this.http.requestJson(state.baseUrl, 'POST', `${this.sessionPath(state)}/actions`, {
           ctx,
@@ -1627,6 +1683,11 @@ export class AppiumAdapter implements AdapterPort {
       { duration_ms: durationMs, pointer: 'touch' },
       { reason: 'action_rejected', message: '设备拒绝了滑动手势' },
     );
+    // 人工化多点手势成功时回传捕获空间轨迹；仅两点或旧通道保持原结果结构。
+    if (outcome.outcome === 'applied' && humanizedPoints !== undefined && humanizedPoints.length > 2) {
+      return { ...outcome, swipe_path_capture: humanizedPoints };
+    }
+    return outcome;
   }
 
   /**

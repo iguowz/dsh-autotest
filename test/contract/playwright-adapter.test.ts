@@ -26,6 +26,7 @@ import type { AdapterSession, OperationContext, RawCapture, RawStructure } from 
  */
 
 const TEST_CONFIG = validateConfig({
+  humanize: false,
   safety: { allowed_origins: ['http://127.0.0.1:3000', 'https://app.example.com'] },
 });
 

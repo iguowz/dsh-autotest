@@ -65,6 +65,7 @@ describe('UIAutodevAdapter presence cleanup', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'dsh-uiautodev-dispose-'));
     const dataDir = path.join(root, 'data');
     const config = validateConfig({
+      humanize: false,
       targets: { uiautodev: { enabled: true, endpoint: `http://127.0.0.1:${port}` } },
       safety: { allowed_packages: [APP] },
       evidence: { root_dir: path.join(root, 'evidence') },

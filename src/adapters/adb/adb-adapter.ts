@@ -51,6 +51,14 @@ import type {
 import { jcs, sha256, sha256Hex, sha256Jcs } from '../../core/canonical.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
 import { imageDimensions } from '../../core/image-codec.js';
+import {
+  humanizeClickPoint,
+  humanizeSeed,
+  humanizeSwipeSegmentCount,
+  humanizeSwipePath,
+  planU2Swipe,
+  u2SwipeSegmentSteps,
+} from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import { ApkMetadataError, readApkPackageName } from './apk.js';
 import {
@@ -74,6 +82,17 @@ const METRICS_TIMEOUT_MS = 2_000;
 const HEALTH_TIMEOUT_MS = 3_000;
 const CLEANUP_TIMEOUT_MS = 1_000;
 const APPIUM_TIMEOUT_MS = 10_000;
+// 设备端 uiautomator2 常驻服务：启动一次后 JSON-RPC 取树/截图免去每次拉起
+// Instrumentation 的固定开销（真机实测 dump 从 ~1.7s 降到 ~0.2~0.4s，
+// takeScreenshot JPEG 从 screencap PNG 的 ~2.1s 降到 ~0.2s）。
+const RESIDENT_U2_APK_PATH = '/data/local/tmp/u2.apk';
+const RESIDENT_U2_PACKAGE = 'com.github.uiautomator2';
+const RESIDENT_U2_CONSOLE_CLASS = 'com.github.uiautomator2.Console';
+const RESIDENT_U2_PING_TIMEOUT_MS = 800;
+const RESIDENT_U2_START_TIMEOUT_MS = 8_000;
+const RESIDENT_U2_POLL_INTERVAL_MS = 75;
+const RESIDENT_U2_SCREENSHOT_SCALE = 1;
+const RESIDENT_U2_SCREENSHOT_QUALITY = 80;
 const KEY_EVENT_CODES: Readonly<Record<string, number>> = {
   enter: 66,
   delete: 67,
@@ -89,6 +108,7 @@ const SAFE_ASCII_INPUT = /^[A-Za-z0-9 ._@,-]+$/;
 const ADB_KEYBOARD_PACKAGE = 'com.android.adbkeyboard';
 const ADB_KEYBOARD_IME = 'com.android.adbkeyboard/.AdbIME';
 const IDENTITY_AFFINE = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } as const;
+const UTF8_ENCODER = new TextEncoder();
 
 // ---------------------------------------------------------------------------
 // Internal process runner types
@@ -170,6 +190,34 @@ interface SessionState extends CommandTarget {
   processes: Set<TrackedProcess>;
   appium: AppiumState | null;
   consecutiveErrors: number;
+  /** 会话空闲挂起标志（适配器 suspend）：挂起时释放常驻读通道，下次操作按需重建。 */
+  suspended: boolean;
+}
+
+/**
+ * 设备端 uiautomator2 常驻读通道状态（按 serial 共享，多会话复用同一服务）。
+ * status=failed/closed 的条目不会再被读取；外部已在运行的服务只借用不终止。
+ */
+interface ResidentU2Channel {
+  serial: string;
+  devicePort: number;
+  forwardPort: number | null;
+  handle: ProcessHandle | null;
+  /** 是否由本适配器启动设备端服务；为 false 时关闭会话只移除本适配器的端口转发。 */
+  ownedProcess: boolean;
+  status: 'starting' | 'ready' | 'failed' | 'closed';
+  /** 取树/截图失败次数分别计数：两条 RPC 并发时互不清零，连续失败才停用通道。 */
+  treeFailures: number;
+  screenshotFailures: number;
+  rpcCounter: number;
+  ready: Promise<boolean>;
+  resolveReady: (ready: boolean) => void;
+}
+
+interface AdbScreenshotResult {
+  pngBytes: Uint8Array | null;
+  imageDims: { width: number; height: number; mime: 'image/png' | 'image/jpeg' } | null;
+  imageFailure: string | null;
 }
 
 /** 公开测试与纯函数用途的设备记录。 */
@@ -425,6 +473,8 @@ export class AdbAdapter implements AdapterPort {
   private sessionCounter = 0;
   /** Serializes uiautomator dump/cat/rm sequences between capture and live act re-resolution. */
   private dumpTail: Promise<void> = Promise.resolve();
+  /** 按设备 serial 共享的 uiautomator2 常驻读通道（就绪后取树/截图走 JSON-RPC）。 */
+  private readonly residents = new Map<string, ResidentU2Channel>();
 
   constructor(init: AdbAdapterInit, host?: Partial<HostPorts>) {
     this.config = init.config;
@@ -700,6 +750,7 @@ export class AdbAdapter implements AdapterPort {
       processes: new Set(),
       appium: null,
       consecutiveErrors: 0,
+      suspended: false,
     };
     const adapterSession: AdapterSession = {
       adapter_id: ADB_ADAPTER_ID,
@@ -741,6 +792,10 @@ export class AdbAdapter implements AdapterPort {
       await this.releaseStateResources(state);
       throw this.toAutomationError(foregroundResult.error, 'open_session_cancelled');
     }
+    // 会话基础信息就绪后尝试启用常驻读通道：设备上没有 u2.apk 或服务启动失败时
+    // 只记录不可用并回退纯 ADB 流程，绝不阻断 attach；启动成功则首个采集即受益。
+    const resident = this.startResidentChannel(state);
+    if (resident !== null) await this.awaitResidentReady(resident, ctx);
     return adapterSession;
   }
 
@@ -753,6 +808,15 @@ export class AdbAdapter implements AdapterPort {
     if (!state) return;
     if (state.session !== session) return;
     await this.closeState(state, reason);
+  }
+
+  /** 空闲挂起：释放本会话共享的常驻 uiautomator2 读通道，避免空闲期间占用设备 UiAutomation。 */
+  async suspend(session: AdapterSession, _ctx: OperationContext): Promise<void> {
+    const state = this.sessions.get(session.session_id);
+    if (!state || state.closed || state.session !== session) return;
+    state.suspended = true;
+    // 同设备仍有其它活动会话时保留共享通道；全部会话都挂起/关闭后才终止服务并移除转发。
+    await this.releaseResidentIfUnused(state.serial);
   }
 
   private async closeState(state: SessionState, reason: string): Promise<void> {
@@ -802,6 +866,9 @@ export class AdbAdapter implements AdapterPort {
         }
       })(),
     ]);
+    // 同一设备可能还有其它活动会话共享常驻读通道；最后一个会话关闭时才终止
+    // 本适配器启动的设备端服务并移除 adb forward，外部启动的服务保持原样。
+    await this.releaseResidentIfUnused(state.serial);
   }
 
   async getCapabilities(session: AdapterSession, ctx: OperationContext): Promise<CapabilityName[]> {
@@ -908,12 +975,30 @@ export class AdbAdapter implements AdapterPort {
     }
     state.lastEpoch = req.epoch;
     const maxImageBytes = this.config.frame.max_image_bytes;
-    type AdbScreenshotResult = {
-      pngBytes: Uint8Array | null;
-      imageDims: { width: number; height: number; mime: 'image/png' | 'image/jpeg' } | null;
-      imageFailure: string | null;
-    };
     const captureScreenshot = async (): Promise<AdbScreenshotResult> => {
+      // 新方案：设备端 uiautomator2 常驻服务通过 JSON-RPC 返回设备侧压缩的 JPEG，
+      // 免去每次 screencap PNG 编码与整图传输（真机约 2.1s → 0.2s）。只有常驻
+      // 通道就绪时才尝试；任何失败都回退原方案（exec-out screencap -p），保持兼容。
+      const resident = await this.residentChannelForRead(state, ctx);
+      if (resident !== null) {
+        try {
+          return await this.captureScreenshotResident(resident, ctx, maxImageBytes);
+        } catch (error) {
+          if (isAbortError(error) || ctx.signal.aborted) {
+            throw error instanceof AutomationError
+              ? error
+              : this.toAutomationError(error, 'capture_cancelled');
+          }
+          if (error instanceof AutomationError && error.safe.code === 'CANCELLED') throw error;
+          if (error instanceof AutomationError && error.safe.code === 'RESOURCE_LIMIT') throw error;
+          // RPC/协议失败只影响本次截图：标记常驻通道劣化后继续走原 screencap 路径。
+          const reason =
+            error instanceof AutomationError && typeof error.safe.details?.reason === 'string'
+              ? error.safe.details.reason
+              : 'screenshot_rpc_failed';
+          this.noteResidentFailure(resident, 'screenshot', reason);
+        }
+      }
       try {
         const shot = await this.runAdbText(state, ['exec-out', 'screencap', '-p'], ctx, {
           max_stdout: maxImageBytes + 1,
@@ -1246,6 +1331,588 @@ export class AdbAdapter implements AdapterPort {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // 设备端 uiautomator2 常驻读通道（新方案；不支持/失败时回退原 ADB 路径）
+  // -------------------------------------------------------------------------
+
+  /** 按 serial 复用已有通道；首次访问时后台启动设备端常驻服务。 */
+  private startResidentChannel(state: SessionState): ResidentU2Channel | null {
+    // 配置关闭或适配器已释放时不尝试新方案，调用方直接走原 uiautomator dump/screencap。
+    if (!this.config.targets.android.uiautomator2_resident || this.disposed) return null;
+    const existing = this.residents.get(state.serial);
+    // 同一设备已有活动通道（启动中/已就绪）：多会话共享，避免重复 forward 或重复注册 UiAutomation。
+    if (existing !== undefined) return existing;
+    let resolveReady!: (ready: boolean) => void;
+    const ready = new Promise<boolean>((resolve) => {
+      resolveReady = resolve;
+    });
+    const entry: ResidentU2Channel = {
+      serial: state.serial,
+      devicePort: this.config.targets.uiautomator2.device_port,
+      forwardPort: null,
+      handle: null,
+      ownedProcess: false,
+      status: 'starting',
+      treeFailures: 0,
+      screenshotFailures: 0,
+      rpcCounter: 0,
+      ready,
+      resolveReady,
+    };
+    this.residents.set(state.serial, entry);
+    // 启动为后台任务：attach 阶段只在有界时间内等待，失败不抛错也不阻断会话。
+    void this.initResidentChannel(entry).catch(() => {
+      // init 内部已按失败分支清理；这里兜底防止未处理 rejection（例如 teardown 竞态）。
+      this.failResidentChannel(entry, 'init_failed');
+    });
+    return entry;
+  }
+
+  /** 等待常驻通道启动结果；调用方取消时只停止等待，后台启动仍可被后续会话复用。 */
+  private async awaitResidentReady(entry: ResidentU2Channel, ctx: OperationContext): Promise<boolean> {
+    if (entry.status === 'ready') return true;
+    if (entry.status !== 'starting') return false;
+    return await new Promise<boolean>((resolve) => {
+      let settled = false;
+      const onAbort = (): void => {
+        // 调用方取消时停止等待但保留后台启动任务：其它会话或下一次 attach 仍可复用。
+        if (settled) return;
+        settled = true;
+        resolve(false);
+      };
+      ctx.signal.addEventListener('abort', onAbort, { once: true });
+      void entry.ready.then((ok) => {
+        if (settled) return;
+        settled = true;
+        ctx.signal.removeEventListener('abort', onAbort);
+        resolve(ok);
+      });
+    });
+  }
+
+  /** 读取路径获取常驻通道：仍在启动时可短暂等待，失败/关闭返回 null 走原方案。 */
+  private async residentChannelForRead(
+    state: SessionState,
+    ctx: OperationContext,
+  ): Promise<ResidentU2Channel | null> {
+    let entry = this.residents.get(state.serial);
+    if (entry === undefined) {
+      // 空闲挂起释放后首次恢复操作（或 attach 时未启动）：按需重新启动常驻通道。
+      // 已失败的通道会保留 failed 标记，本会话内不再重复启动，直接回退原方案。
+      if (this.disposed || state.closed || !this.config.targets.android.uiautomator2_resident) {
+        return null;
+      }
+      state.suspended = false;
+      const started = this.startResidentChannel(state);
+      if (started === null) return null;
+      entry = started;
+    } else if (state.suspended) {
+      // 会话恢复活动：清除挂起标记，后续同设备其它会话关闭时按最近活动状态复用通道。
+      state.suspended = false;
+    }
+    if (entry.status === 'starting') {
+      // 正常情况下 openSession 已等待启动完成；这里兜底覆盖启动慢于 attach 的场景，
+      // 等待预算受调用方剩余时限约束，超时即返回 null 回退原 ADB 路径（不抛错）。
+      const remaining = ctx.deadline.mono_deadline_ms - this.clock.mono_now_ms();
+      if (remaining > 200) {
+        await this.waitPromiseWithBudget(entry.ready, Math.min(remaining - 100, 4_000), ctx.signal);
+        entry = this.residents.get(state.serial);
+        if (entry === undefined) return null;
+      }
+    }
+    if (entry === undefined) return null;
+    if (entry.status === 'ready' && entry.forwardPort !== null) return entry;
+    return null;
+  }
+
+  /** 在给定预算内等待 Promise 收敛（用于启动等待兜底，超时/取消只结束等待不抛错）。 */
+  private async waitPromiseWithBudget(
+    promise: Promise<unknown>,
+    budgetMs: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, Math.max(1, budgetMs));
+      timer.unref?.();
+      if (signal.aborted) {
+        finish();
+        return;
+      }
+      signal.addEventListener('abort', finish, { once: true });
+      void promise.then(finish, finish);
+    });
+  }
+
+  /** 后台启动常驻服务：定位 u2.apk → 建立转发 → 复用/启动 app_process → 等待 /ping 就绪。 */
+  private async initResidentChannel(entry: ResidentU2Channel): Promise<void> {
+    const target: CommandTarget = { serial: entry.serial };
+    const scratch = this.scratchContext(3_000);
+    // 1) 定位可在 app_process CLASSPATH 中加载的 u2.apk：优先 uiautomator2 推送路径，
+    //    其次使用已安装包的 base.apk；两者都不存在时不具备条件，回退原方案。
+    let apkPath: string | null = null;
+    try {
+      const probe = await this.runAdbText(target, ['shell', 'test', '-f', RESIDENT_U2_APK_PATH], scratch, {
+        max_stdout: 512,
+      });
+      if (probe.exitCode === 0 && probe.linkError === null) apkPath = RESIDENT_U2_APK_PATH;
+    } catch {
+      // 探测命令失败（设备断开/超时等）：按没有 u2.apk 处理，继续尝试已安装包路径。
+    }
+    if (apkPath === null) {
+      try {
+        const pkg = await this.runAdbText(target, ['shell', 'pm', 'path', RESIDENT_U2_PACKAGE], scratch, {
+          max_stdout: 4_096,
+        });
+        if (pkg.exitCode === 0 && pkg.linkError === null) {
+          const line = pkg.stdoutText.split(/\r?\n/).find((item) => item.startsWith('package:'));
+          const candidate = line?.slice('package:'.length).trim() ?? '';
+          // 只接受设备上的绝对 APK 路径，绝不把设备输出直接拼进后续 shell 命令。
+          if (/^\/[A-Za-z0-9._/-]+\.apk$/.test(candidate)) apkPath = candidate;
+        }
+      } catch {
+        // 已安装包查询失败与不存在等价：下面统一按不可用回退。
+      }
+    }
+    if (this.disposed || entry.status !== 'starting') return;
+    if (apkPath === null) {
+      this.failResidentChannel(entry, 'apk_unavailable');
+      return;
+    }
+    // 2) 建立本地到设备端口（targets.uiautomator2.device_port，默认 9008）的转发。
+    let forwardPort: number | null = null;
+    try {
+      const fwd = await this.runAdbText(target, ['forward', 'tcp:0', `tcp:${entry.devicePort}`], scratch, {
+        max_stdout: 4_096,
+      });
+      if (fwd.exitCode === 0 && fwd.linkError === null) {
+        const match = /(?:^|\s)(\d{2,5})\s*$/.exec(fwd.stdoutText.trim());
+        const port = match ? Number(match[1]) : NaN;
+        if (Number.isInteger(port) && port > 0 && port <= 65_535) forwardPort = port;
+      }
+    } catch {
+      // forward 失败（adb 不可用/超时）：按不可用处理并回退原方案。
+    }
+    if (this.disposed || entry.status !== 'starting') {
+      // 启动期间被 dispose/关闭：清理刚建立的 forward，避免残留端口映射。
+      if (forwardPort !== null) await this.removeResidentForward(entry.serial, forwardPort);
+      return;
+    }
+    if (forwardPort === null) {
+      this.failResidentChannel(entry, 'forward_failed');
+      return;
+    }
+    entry.forwardPort = forwardPort;
+    // 3) 先探测是否已有外部启动的 uiautomator2 服务：有则直接复用，不重复注册 UiAutomation。
+    if (await this.pingResidentChannel(entry)) {
+      this.markResidentReady(entry);
+      return;
+    }
+    // 4) 用 app_process 加载 u2.apk 启动设备端服务；stdout/stderr 是常驻日志流，
+    //    必须持续消费，避免管道写满阻塞设备端服务。
+    let handle: ProcessHandle;
+    try {
+      const command = `CLASSPATH='${apkPath}' app_process / ${RESIDENT_U2_CONSOLE_CLASS} -p ${entry.devicePort}`;
+      handle = await this.process.spawnOwned({
+        command: this.config.targets.android.adb_path,
+        args: ['-s', entry.serial, 'shell', command],
+        stdin: 'ignore',
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
+    } catch {
+      this.failResidentChannel(entry, 'launch_failed');
+      return;
+    }
+    if (this.disposed || entry.status !== 'starting') {
+      // 启动期间通道被关闭：就地终止刚启动的子进程，防止遗留常驻进程。
+      try {
+        await handle.killTree('SIGKILL');
+      } catch {
+        // 已退出或不可终止。
+      }
+      return;
+    }
+    entry.handle = handle;
+    entry.ownedProcess = true;
+    const tracked: TrackedProcess = {
+      pid: handle.pid,
+      name: 'adb-uiautomator2',
+      state: 'running',
+      handle,
+      kill: async () => {
+        try {
+          await handle.killTree('SIGKILL');
+        } catch {
+          // 进程可能已退出。
+        }
+      },
+    };
+    this.globalProcesses.add(tracked);
+    let processExited = false;
+    const drain = async (stream: AsyncIterable<Uint8Array> | undefined): Promise<void> => {
+      if (stream === undefined) return;
+      try {
+        for await (const _chunk of stream) {
+          // 设备端服务日志直接丢弃：诊断内容不进入输出/证据，只用于避免管道阻塞。
+        }
+      } catch {
+        // 流异常关闭与进程退出同义，由下方标记触发失败回退。
+      }
+    };
+    void Promise.all([drain(handle.stdout), drain(handle.stderr)]).then(() => {
+      processExited = true;
+      // 常驻服务在等待就绪期间或就绪后退出：立即标记不可用，后续读取回退原方案。
+      if (entry.handle === handle) this.failResidentChannel(entry, 'server_exited');
+    });
+    // 5) 轮询 /ping 直到就绪或超时；服务进程提前退出时立即失败回退。
+    const deadline = Date.now() + RESIDENT_U2_START_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      if (this.disposed || entry.status !== 'starting') return;
+      if (processExited) break;
+      if (await this.pingResidentChannel(entry)) {
+        this.markResidentReady(entry);
+        return;
+      }
+      await realDelay(RESIDENT_U2_POLL_INTERVAL_MS);
+    }
+    if (entry.status === 'starting') {
+      this.failResidentChannel(entry, processExited ? 'server_exited' : 'start_timeout');
+    }
+  }
+
+  /** 探测常驻服务 /ping；任何网络/协议异常都只返回 false，由调用方决定回退。 */
+  private async pingResidentChannel(entry: ResidentU2Channel): Promise<boolean> {
+    if (entry.forwardPort === null) return false;
+    try {
+      const response = await this.process.httpFetch({
+        url: `http://127.0.0.1:${entry.forwardPort}/ping`,
+        method: 'GET',
+        headers: { accept: '*/*', connection: 'close' },
+        signal: new AbortController().signal,
+        timeout_ms: RESIDENT_U2_PING_TIMEOUT_MS,
+      });
+      return response.status === 200 && decodeUtf8(response.body).trim() === 'pong';
+    } catch {
+      return false;
+    }
+  }
+
+  /** 启动成功：标记通道可读并唤醒等待者；若启动期间已释放则直接清理。 */
+  private markResidentReady(entry: ResidentU2Channel): void {
+    if (entry.status !== 'starting') return;
+    if (this.disposed) {
+      this.failResidentChannel(entry, 'disposed');
+      return;
+    }
+    entry.status = 'ready';
+    entry.resolveReady(true);
+    this.logger.log('debug', 'adb.resident_ready', {
+      adapter_id: ADB_ADAPTER_ID,
+      owned_process: entry.ownedProcess,
+    });
+  }
+
+  /** 标记常驻通道不可用：唤醒等待者、移出共享表，并异步清理进程与端口转发。 */
+  private failResidentChannel(entry: ResidentU2Channel, reason: string): void {
+    if (entry.status !== 'starting' && entry.status !== 'ready') return;
+    entry.status = 'failed';
+    entry.resolveReady(false);
+    // 保留 failed 条目作为会话级墓碑：后续读取直接回退原方案，不在同一会话内反复重试启动；
+    // 会话全部关闭/挂起时由 releaseResidentIfUnused 清理并移出表。
+    this.logger.log('debug', 'adb.resident_unavailable', {
+      adapter_id: ADB_ADAPTER_ID,
+      reason,
+    });
+    // 只清理进程/转发，保留 failed 墓碑供本会话后续读取快速回退。
+    void this.cleanupResidentResources(entry);
+  }
+
+  /** 一次 RPC 调用失败后累计失败次数；传输断开或连续失败则停用常驻通道。 */
+  private noteResidentFailure(entry: ResidentU2Channel, kind: 'tree' | 'screenshot', reason: string): void {
+    if (entry.status !== 'ready') return;
+    const failures = kind === 'tree' ? (entry.treeFailures += 1) : (entry.screenshotFailures += 1);
+    this.logger.log('debug', 'adb.resident_failure', {
+      adapter_id: ADB_ADAPTER_ID,
+      kind,
+      reason,
+      failures,
+    });
+    // 传输不可达或连续失败：放弃常驻通道并清理，后续采集直接走原 uiautomator dump/screencap，
+    // 避免每帧重复等待失效的转发端口。
+    if (reason === 'resident_unreachable' || failures >= 2) {
+      this.failResidentChannel(entry, reason);
+    }
+  }
+
+  /** 调用常驻服务 JSON-RPC；错误统一映射为可安全回退的 AutomationError。 */
+  private async residentRpc(
+    entry: ResidentU2Channel,
+    method: string,
+    params: unknown[],
+    ctx: OperationContext,
+  ): Promise<unknown> {
+    if (entry.forwardPort === null || entry.status !== 'ready') {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道未就绪', {
+        retryable: true,
+        details: { reason: 'resident_not_ready' },
+      });
+    }
+    if (ctx.signal.aborted) {
+      throw new AutomationError('CANCELLED', '常驻读通道请求已取消', { retryable: false });
+    }
+    const remaining = ctx.deadline.mono_deadline_ms - this.clock.mono_now_ms();
+    if (!Number.isFinite(remaining) || remaining <= 0) {
+      throw new AutomationError('ACTION_TIMEOUT', '常驻读通道请求超过截止时间', {
+        retryable: true,
+        details: { reason: 'resident_deadline_exceeded' },
+      });
+    }
+    const timeout = Math.max(1, Math.min(this.config.targets.android.default_timeout_ms, remaining));
+    entry.rpcCounter += 1;
+    let response;
+    try {
+      response = await this.process.httpFetch({
+        url: `http://127.0.0.1:${entry.forwardPort}/jsonrpc/0`,
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          connection: 'close',
+        },
+        body: UTF8_ENCODER.encode(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: `dsh-adb-${entry.rpcCounter}`,
+            method,
+            params,
+          }),
+        ),
+        signal: ctx.signal,
+        timeout_ms: timeout,
+      });
+    } catch (error) {
+      if (ctx.signal.aborted) {
+        throw new AutomationError('CANCELLED', '常驻读通道请求已取消', { retryable: false });
+      }
+      const name = error instanceof Error ? error.name : 'unknown';
+      const timeoutLike = name === 'AbortError' || name === 'TimeoutError';
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道请求失败', {
+        retryable: true,
+        details: { reason: timeoutLike ? 'resident_timeout' : 'resident_unreachable' },
+        cause_code: name,
+      });
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道 HTTP 状态异常', {
+        retryable: true,
+        details: { reason: 'resident_http_status', status: response.status },
+      });
+    }
+    let message: unknown;
+    try {
+      message = JSON.parse(decodeUtf8(response.body));
+    } catch {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道响应无法解析', {
+        retryable: true,
+        details: { reason: 'resident_invalid_response' },
+      });
+    }
+    if (message === null || typeof message !== 'object' || Array.isArray(message)) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道响应格式非法', {
+        retryable: true,
+        details: { reason: 'resident_invalid_response' },
+      });
+    }
+    const record = message as Record<string, unknown>;
+    if (record.error !== undefined && record.error !== null) {
+      const errorRecord =
+        typeof record.error === 'object' && record.error !== null
+          ? (record.error as Record<string, unknown>)
+          : {};
+      const rpcCode = typeof errorRecord.code === 'number' ? errorRecord.code : -1;
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道 RPC 返回错误', {
+        retryable: true,
+        details: { reason: 'resident_rpc_error', rpc_code: rpcCode },
+      });
+    }
+    if (!('result' in record)) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道响应缺少 result', {
+        retryable: true,
+        details: { reason: 'resident_invalid_response' },
+      });
+    }
+    return record.result;
+  }
+
+  /**
+   * 通过常驻服务取 UI 层级 XML：与 uiautomator dump 输出同格式，解析与配对指纹口径
+   * 不变。调用失败返回 null 让调用方回退原 uiautomator dump；取消继续向上抛出。
+   */
+  private async fetchResidentUiXml(entry: ResidentU2Channel, ctx: OperationContext): Promise<string | null> {
+    try {
+      const result = await this.residentRpc(entry, 'dumpWindowHierarchy', [false, 50], ctx);
+      // 与旧路径一致：空/非 XML 结果视为本次读取失败，由调用方回退原 uiautomator dump。
+      if (
+        typeof result !== 'string' ||
+        result.trimStart().length === 0 ||
+        !result.trimStart().startsWith('<')
+      ) {
+        throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道返回空层级', {
+          retryable: true,
+          details: { reason: 'resident_empty_hierarchy' },
+        });
+      }
+      if (Buffer.byteLength(result, 'utf8') > MAX_RAW_TREE_BYTES) {
+        throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道层级超过输出上限', {
+          retryable: true,
+          details: { reason: 'resident_tree_too_large' },
+        });
+      }
+      entry.treeFailures = 0;
+      return result;
+    } catch (error) {
+      if (error instanceof AutomationError && error.safe.code === 'CANCELLED') throw error;
+      if (isAbortError(error) || ctx.signal.aborted) {
+        throw new AutomationError('CANCELLED', '常驻读通道取树已取消', { retryable: false });
+      }
+      const reason =
+        error instanceof AutomationError && typeof error.safe.details?.reason === 'string'
+          ? error.safe.details.reason
+          : 'resident_dump_failed';
+      this.noteResidentFailure(entry, 'tree', reason);
+      return null;
+    }
+  }
+
+  /** 通过常驻服务 takeScreenshot(scale,quality) 取回设备侧压缩的 JPEG 截图。 */
+  private async captureScreenshotResident(
+    entry: ResidentU2Channel,
+    ctx: OperationContext,
+    maxImageBytes: number,
+  ): Promise<AdbScreenshotResult> {
+    const result = await this.residentRpc(
+      entry,
+      'takeScreenshot',
+      [RESIDENT_U2_SCREENSHOT_SCALE, RESIDENT_U2_SCREENSHOT_QUALITY],
+      ctx,
+    );
+    if (typeof result !== 'string' || result.length === 0) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道截图为空', {
+        retryable: true,
+        details: { reason: 'resident_empty_screenshot' },
+      });
+    }
+    // 先按 base64 长度做粗略上限保护，避免异常响应在解码前就占用过多内存。
+    if (result.length > Math.ceil((maxImageBytes * 4) / 3) + 16) {
+      throw new AutomationError('RESOURCE_LIMIT', '截图输出超过 frame.max_image_bytes 上限', {
+        retryable: false,
+        details: { reason: 'image_too_large', limit_bytes: maxImageBytes },
+      });
+    }
+    const bytes = asUint8ArrayView(Buffer.from(result, 'base64'));
+    if (bytes.byteLength === 0) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道截图为空', {
+        retryable: true,
+        details: { reason: 'resident_empty_screenshot' },
+      });
+    }
+    if (bytes.byteLength > maxImageBytes) {
+      throw new AutomationError('RESOURCE_LIMIT', '截图输出超过 frame.max_image_bytes 上限', {
+        retryable: false,
+        details: { reason: 'image_too_large', limit_bytes: maxImageBytes },
+      });
+    }
+    const dims = imageDimensions(bytes);
+    if (dims === null) {
+      throw new AutomationError('ADAPTER_UNAVAILABLE', '常驻读通道截图格式非法', {
+        retryable: true,
+        details: { reason: 'resident_screenshot_protocol_error' },
+      });
+    }
+    if (dims.width * dims.height > MAX_CAPTURE_PIXELS) {
+      throw new AutomationError('RESOURCE_LIMIT', '截图像素数超过上限', {
+        retryable: false,
+        details: { reason: 'image_pixel_limit', max_pixels: MAX_CAPTURE_PIXELS },
+      });
+    }
+    entry.screenshotFailures = 0;
+    return {
+      pngBytes: bytes,
+      imageDims: {
+        width: dims.width,
+        height: dims.height,
+        mime: dims.mime === 'image/jpeg' ? 'image/jpeg' : 'image/png',
+      },
+      imageFailure: null,
+    };
+  }
+
+  /** 关闭单个常驻通道：终止本适配器启动的进程（外部服务不终止）并移除端口转发。 */
+  private async closeResidentEntry(entry: ResidentU2Channel): Promise<void> {
+    entry.status = 'closed';
+    entry.resolveReady(false);
+    if (this.residents.get(entry.serial) === entry) this.residents.delete(entry.serial);
+    await this.cleanupResidentResources(entry);
+  }
+
+  /** 释放常驻通道占用的进程与端口转发；不修改通道状态，供失败标记与关闭流程共用。 */
+  private async cleanupResidentResources(entry: ResidentU2Channel): Promise<void> {
+    const tasks: Array<Promise<void>> = [];
+    const handle = entry.handle;
+    entry.handle = null;
+    // 仅终止本适配器启动的设备端服务；外部已在运行的服务只移除本适配器的端口转发。
+    if (handle !== null && entry.ownedProcess) {
+      for (const tracked of [...this.globalProcesses]) {
+        if (tracked.handle === handle) {
+          tracked.state = 'exited';
+          this.globalProcesses.delete(tracked);
+          tasks.push(
+            tracked.kill().catch(() => {
+              // 进程可能已退出。
+            }),
+          );
+        }
+      }
+    }
+    const forwardPort = entry.forwardPort;
+    entry.forwardPort = null;
+    if (forwardPort !== null) tasks.push(this.removeResidentForward(entry.serial, forwardPort));
+    if (tasks.length > 0) {
+      await Promise.race([Promise.allSettled(tasks).then(() => undefined), realDelay(500)]);
+    }
+  }
+
+  /** 移除 adb forward 端口映射；失败不抛出（adb server 退出时会自行清理）。 */
+  private async removeResidentForward(serial: string, port: number): Promise<void> {
+    try {
+      const scratch = this.scratchContext(CLEANUP_TIMEOUT_MS);
+      await this.runAdbText({ serial }, ['forward', '--remove', `tcp:${port}`], scratch, {
+        timeout_ms: CLEANUP_TIMEOUT_MS,
+      });
+    } catch {
+      // 转发清理为 best effort。
+    }
+  }
+
+  /** 会话释放时检查同设备是否还有活动会话；最后一个会话关闭后才回收常驻服务。 */
+  private async releaseResidentIfUnused(serial: string): Promise<void> {
+    const entry = this.residents.get(serial);
+    if (entry === undefined) return;
+    for (const state of this.sessions.values()) {
+      // 同一设备仍有活动会话（多会话共享同一常驻服务）时不关闭。
+      if (!state.closed && !state.suspended && state.serial === serial) return;
+    }
+    await this.closeResidentEntry(entry);
+  }
+
   /** 执行 uiautomator dump → exec-out cat → 清理；任何内容/格式失败返回 null。 */
   private async fetchUiXml(state: SessionState, ctx: OperationContext): Promise<string | null> {
     const previous = this.dumpTail;
@@ -1256,6 +1923,17 @@ export class AdbAdapter implements AdapterPort {
     this.dumpTail = previous.then(() => mine);
     await previous;
     try {
+      // 新方案：常驻 uiautomator2 服务的 dumpWindowHierarchy RPC 免去每次拉起
+      // Instrumentation 的固定启动开销；返回的是同一 Accessibility XML 格式，
+      // 解析与配对指纹口径不变。服务不可用/调用失败时回退原 uiautomator dump。
+      const resident = await this.residentChannelForRead(state, ctx);
+      if (resident !== null) {
+        const xml = await this.fetchResidentUiXml(resident, ctx);
+        if (xml !== null) return xml;
+        if (ctx.signal.aborted) {
+          throw this.toAutomationError(new AdbRunFailure('cancelled'), 'capture_cancelled');
+        }
+      }
       return await this.fetchUiXmlUnlocked(state, ctx);
     } finally {
       release();
@@ -1564,8 +2242,15 @@ export class AdbAdapter implements AdapterPort {
     const live = await this.liveResolve(state, ctx, target, 'click');
     if (!live.ok) return live.outcome;
     const bounds = live.node.bounds;
-    const x = Math.floor(bounds.x + bounds.w / 2);
-    const y = Math.floor(bounds.y + bounds.h / 2);
+    // 人工化点击：在元素范围内随机落点（保留边距），避免每次都点正中心。
+    const point = this.config.humanize
+      ? humanizeClickPoint(bounds, {
+          seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
+          screen: { width: geometry.width, height: geometry.height },
+        })
+      : { x: Math.floor(bounds.x + bounds.w / 2), y: Math.floor(bounds.y + bounds.h / 2) };
+    const x = point.x;
+    const y = point.y;
     if (x < 0 || y < 0 || x >= geometry.width || y >= geometry.height) {
       return this.notAppliedError('COORDINATE_UNAVAILABLE', '目标中心超出当前捕获空间', {
         reason: 'target_out_of_screen',
@@ -1639,6 +2324,74 @@ export class AdbAdapter implements AdapterPort {
     } else {
       const fresh = await this.checkForegroundFreshness(state, ctx, foregroundPrefetch);
       if (!fresh.ok) return fresh.outcome;
+    }
+    const screen = { width: geometry.width, height: geometry.height };
+    if (this.config.humanize) {
+      // 常驻 uiautomator2 服务的 swipePoints 支持多段折线手势：把人工化弧线采样为
+      // 一列坐标交给设备端按段注入触摸事件，实现非直线滑动。不可用/被拒绝时
+      // 落到下方原 `input swipe` 直线路径，保证动作仍可执行。
+      const resident = await this.residentChannelForRead(state, ctx);
+      if (resident !== null) {
+        try {
+          const fromPoint = { x: from.x as number, y: from.y as number };
+          const toPoint = { x: to.x as number, y: to.y as number };
+          // 按目标时长与距离选择分段数/每段步数：既增加实际派发点，又让设备端
+          // 手势总耗时贴近 duration_ms（旧公式按 5ms/步会把手势拉长数倍）。
+          const denseSegments = humanizeSwipeSegmentCount(fromPoint, toPoint, { screen });
+          const plan = planU2Swipe(duration, denseSegments);
+          const path = humanizeSwipePath(fromPoint, toPoint, {
+            seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),
+            screen,
+            segments: plan.segments,
+          });
+          const rounded: Array<{ x: number; y: number }> = [];
+          for (const point of path) {
+            const x = Math.min(geometry.width - 1, Math.max(0, Math.round(point.x)));
+            const y = Math.min(geometry.height - 1, Math.max(0, Math.round(point.y)));
+            const previous = rounded[rounded.length - 1];
+            if (previous === undefined || previous.x !== x || previous.y !== y) rounded.push({ x, y });
+          }
+          if (rounded.length >= 2) {
+            const flat: number[] = [];
+            for (const point of rounded) flat.push(point.x, point.y);
+            // 去重后点数变化时重新选择步数，避免仍用旧分段方案导致时长偏差。
+            const steps =
+              rounded.length === plan.segments + 1
+                ? plan.segmentSteps
+                : u2SwipeSegmentSteps(duration, rounded.length);
+            const result = await this.residentRpc(resident, 'swipePoints', [flat, steps], ctx);
+            if (result === true) {
+              return {
+                outcome: 'applied',
+                detail: { humanized: true, points: rounded.length, duration_ms: duration },
+                // 回传实际注入的捕获空间轨迹点，供证据叠加层按真实路径绘制。
+                swipe_path_capture: rounded,
+              };
+            }
+          }
+        } catch (error) {
+          // 取消/超时沿用原错误语义。
+          if (
+            isAbortError(error) ||
+            ctx.signal.aborted ||
+            (error instanceof AutomationError && error.safe.code === 'CANCELLED')
+          ) {
+            return error instanceof AutomationError
+              ? { outcome: 'not_applied', error: error.safe }
+              : this.preflightFailure(error, 'swipe_cancelled');
+          }
+          const reason =
+            error instanceof AutomationError && typeof error.safe.details?.reason === 'string'
+              ? error.safe.details.reason
+              : '';
+          // 旧版常驻服务不认识 swipePoints（resident_rpc_error）属于明确拒绝且未注入手势，
+          // 回退下方原直线 swipe；网络/超时/响应异常可能发生在手势已派发之后，保守记为不确定。
+          if (reason !== 'resident_rpc_error') {
+            return this.uncertain('swipe', 'resident_swipe_uncertain');
+          }
+        }
+      }
+      // 纯 ADB 的 input 命令仅支持直线 swipe，无多点能力时保持原方案。
     }
     const args = [
       'shell',
@@ -1730,10 +2483,16 @@ export class AdbAdapter implements AdapterPort {
       const live = await this.liveResolve(state, ctx, target, 'input');
       if (!live.ok) return live.outcome;
       liveNode = live.node;
-      liveCenter = {
-        x: Math.floor(live.node.bounds.x + live.node.bounds.w / 2),
-        y: Math.floor(live.node.bounds.y + live.node.bounds.h / 2),
-      };
+      // 输入聚焦点击同样在输入框范围内随机落点，避免固定点中心。
+      liveCenter = this.config.humanize
+        ? humanizeClickPoint(live.node.bounds, {
+            seed: humanizeSeed(cmd.cmd_id, 'input-focus', target.node_id ?? ''),
+            screen: { width: geometry.width, height: geometry.height },
+          })
+        : {
+            x: Math.floor(live.node.bounds.x + live.node.bounds.w / 2),
+            y: Math.floor(live.node.bounds.y + live.node.bounds.h / 2),
+          };
       if (
         liveCenter.x < 0 ||
         liveCenter.y < 0 ||
@@ -2810,6 +3569,12 @@ export class AdbAdapter implements AdapterPort {
       state.closed = true;
       this.closedSessionIds.add(state.sessionId);
     }
+    // 常驻读通道跨会话共享：dispose 时统一终止本适配器启动的设备端服务并移除
+    // 端口转发，外部已有的 uiautomator2 服务不在此处终止。
+    const residentCleanup = Promise.allSettled(
+      [...this.residents.values()].map((entry) => this.closeResidentEntry(entry)),
+    );
+    this.residents.clear();
     const kills: Array<Promise<void>> = [];
     for (const tracked of [...this.globalProcesses]) {
       tracked.state = 'exited';
@@ -2845,6 +3610,7 @@ export class AdbAdapter implements AdapterPort {
       await Promise.race([Promise.allSettled(kills).then(() => undefined), realDelay(1_000)]);
     }
     await cleanupPromise;
+    await residentCleanup;
     this.globalProcesses.clear();
   }
 

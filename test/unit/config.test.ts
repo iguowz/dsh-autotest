@@ -28,6 +28,7 @@ describe('validateConfig defaults and freezing', () => {
   it('fills documented defaults for an empty configuration', () => {
     const cfg = validateConfig({});
     expect(cfg.tool_prefix).toBe('auto_');
+    expect(cfg.humanize).toBe(true);
     expect(cfg.schema_version).toBe(1);
     expect(cfg.session).toEqual({
       idle_timeout_ms: 300_000,
@@ -39,6 +40,7 @@ describe('validateConfig defaults and freezing', () => {
       default_timeout_ms: 10_000,
       screenrecord: false,
       webview_cdp: true,
+      uiautomator2_resident: true,
       non_ascii_input: 'none',
       appium_url: 'http://127.0.0.1:4723',
     });
@@ -94,6 +96,7 @@ describe('validateConfig defaults and freezing', () => {
       }).targets.uiautomator2,
     ).toEqual({ enabled: true, device_port: 9_009, default_timeout_ms: 8_000 });
     configError({ targets: { uiautomator2: { device_port: 0 } } }, '/targets/uiautomator2/device_port');
+    configError({ humanize: 'yes' }, '/humanize');
     // 启用慢适配器且未显式配置时放宽配对跨度默认；显式 stricter 配置不覆盖。
     expect(validateConfig({ targets: { uiautodev: { enabled: true } } }).frame.pair_max_span_ms).toBe(10_000);
     expect(validateConfig({ targets: { uiautomator2: { enabled: true } } }).frame.pair_max_span_ms).toBe(

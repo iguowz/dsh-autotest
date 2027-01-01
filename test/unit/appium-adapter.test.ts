@@ -389,6 +389,7 @@ function setup(
     wda.install();
   }
   const config = validateConfig({
+    humanize: false,
     targets: { ios: { enabled: opts.enabled ?? true, ...(opts.ios ?? {}) } },
     ...(opts.frame !== undefined ? { frame: opts.frame } : {}),
   });

@@ -99,6 +99,7 @@ function makeConfig(
   } = {},
 ): ResolvedConfig {
   return validateConfig({
+    humanize: false,
     targets: {
       android: {
         adb_path: 'adb',

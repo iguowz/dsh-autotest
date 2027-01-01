@@ -310,6 +310,7 @@ runAdapterContractSuite({
       process: backend,
     };
     const config = validateConfig({
+      humanize: false,
       targets: { android: { adb_path: 'adb', default_timeout_ms: 5_000, webview_cdp: true } },
       safety: { allowed_packages: [PKG], allowed_origins: [ORIGIN] },
     });

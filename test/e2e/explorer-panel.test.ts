@@ -340,6 +340,23 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
 
     // 第二个用例专门验证操作前截图上的点击落点/滑动路径叠加；使用真实
     // CaseService 执行并写入真实证据，UI 只读取服务端投影的 image_px 几何。
+    // 滑动步骤模拟适配器回传真实多点轨迹，验证详情页按实际点绘制曲线。
+    const originalAct = h.adapter.act.bind(h.adapter);
+    h.adapter.act = async (cmd, ctx) => {
+      if (cmd.action === 'swipe') {
+        return {
+          outcome: 'applied',
+          detail: { action: 'swipe' },
+          swipe_path_capture: [
+            { x: 10, y: 20 },
+            { x: 20, y: 25 },
+            { x: 35, y: 45 },
+            { x: 50, y: 70 },
+          ],
+        };
+      }
+      return originalAct(cmd, ctx);
+    };
     const overlayCaseResult = await h.engine.cases.run(
       'parent-user',
       {
@@ -362,6 +379,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       },
       new AbortController().signal,
     );
+    h.adapter.act = originalAct;
     assert.equal(overlayCaseResult.status, 'passed');
 
     const vendor = readFileSync(path.resolve('.client-build', 'harness', 'vendor.js'));
@@ -979,9 +997,67 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       // 界面元素同样可复制文本、Resource ID 与 XPath，并同步结构树选中。
       await page.getByRole('tab', { name: /界面元素/ }).click();
       await page.waitForSelector('.autotest-element', { timeout: 10_000 });
+      // 元素方框默认勾选；界面元素列表直接展示可点击/可输入标签。
+      assert.equal(await page.getByTestId('autotest-toggle-ref-boxes').isChecked(), true);
+      // 操作模式/取色检查/显示元素方框位于预览头部最左侧。
+      assert.equal(
+        await page.evaluate(
+          () =>
+            document
+              .querySelector('.autotest-viewerSummary')
+              ?.firstElementChild?.classList.contains('autotest-modeSwitch') === true,
+        ),
+        true,
+      );
+      const loginElement = page.locator('.autotest-element').filter({ hasText: '登录按钮' });
+      assert.equal(await loginElement.locator('[data-flag="clickable"]').count(), 1);
+      assert.equal(await loginElement.locator('[data-flag="inputable"]').count(), 0);
+      const usernameElement = page.locator('.autotest-element').filter({ hasText: '用户名' });
+      assert.equal(await usernameElement.locator('[data-flag="inputable"]').count(), 1);
+      // 界面元素筛选：可点击、可输入、含标签。
+      await page.getByTestId('autotest-element-filter-clickable').check();
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('.autotest-element').length > 0 &&
+          [...document.querySelectorAll('.autotest-element')].every(
+            (element) => element.getAttribute('data-clickable') === 'true',
+          ),
+      );
+      await page.getByTestId('autotest-element-filter-inputable').check();
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll('.autotest-element').length > 0 &&
+          [...document.querySelectorAll('.autotest-element')].every(
+            (element) => element.getAttribute('data-inputable') === 'true',
+          ),
+      );
+      assert.equal(await page.locator('.autotest-element').filter({ hasText: '登录按钮' }).count(), 0);
+      await page.getByTestId('autotest-element-filter-has-label').check();
+      assert.equal(await page.getByTestId('autotest-element-filter-has-label').isChecked(), true);
+      // 取消筛选恢复完整列表，继续后面的选择与复制验证。
+      await page.getByTestId('autotest-element-filter-clickable').uncheck();
+      await page.getByTestId('autotest-element-filter-inputable').uncheck();
+      await page.getByTestId('autotest-element-filter-has-label').uncheck();
+      await page.waitForFunction(() => document.querySelectorAll('.autotest-element').length > 0);
       await page.locator('.autotest-element').filter({ hasText: '用户名' }).click();
       await page.waitForSelector('[data-testid="autotest-element-copy"]');
       const elementCopy = page.locator('[data-testid="autotest-element-copy"]');
+      // 可复制定位信息位于界面检查模块顶部（元素列表之前）。
+      assert.equal(
+        await page.evaluate(() => {
+          const panel = document.querySelector('.autotest-inspectorPanel');
+          const copy = panel?.querySelector('[data-testid="autotest-element-copy"]');
+          const list = panel?.querySelector('.autotest-elementList');
+          return (
+            copy !== null &&
+            copy !== undefined &&
+            list !== null &&
+            list !== undefined &&
+            (copy.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+          );
+        }),
+        true,
+      );
       await elementCopy.locator('[data-copy-field="resource_id"]').click();
       await page.waitForFunction(() =>
         document
@@ -1296,9 +1372,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
         return originalMotionCapture(req, ctx);
       };
       try {
-        await page.waitForSelector('[data-testid="autotest-live-elements-executable"]', {
-          timeout: 15_000,
-        });
+        // 顶部不再显示“稳定元素可执行”提示标签：直接等待可执行实时元素的方框出现。
         await page.waitForFunction(() => document.querySelectorAll('.autotest-box').length > 0, null, {
           timeout: 10_000,
         });
@@ -2056,7 +2130,7 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       assert.equal(await page.locator('.autotest-lightbox .autotest-actionOverlay').count(), 1);
       await page.locator('.autotest-lightboxClose').click();
       await page.waitForSelector('.autotest-lightbox', { state: 'detached' });
-      // 滑动步骤：显示起点、终点与时长，并绘制线段和箭头。
+      // 滑动步骤：显示起点、终点与时长，并按实际多点轨迹绘制折线与采样点。
       await page
         .locator('.autotest-timelineItem[data-timeline-step="3"][data-timeline-phase="before"]')
         .click();
@@ -2076,13 +2150,30 @@ describe.skipIf(!enabled)('AutoTest workbench browser panel (gated DSH_AUTO_E2E=
       const swipeGeometry = await page
         .locator('.autotest-evidenceImageStage .autotest-actionOverlay')
         .evaluate((svg) => ({
-          line: [...svg.querySelectorAll('line')].map((line) => ({
-            x1: Number(line.getAttribute('x1')),
-            y1: Number(line.getAttribute('y1')),
+          polylines: [...svg.querySelectorAll('polyline')].map(
+            (polyline) => polyline.getAttribute('points') ?? '',
+          ),
+          circles: [...svg.querySelectorAll('circle')].map((circle) => ({
+            cx: Number(circle.getAttribute('cx')),
+            cy: Number(circle.getAttribute('cy')),
           })),
           arrow: svg.querySelector('polygon')?.getAttribute('points') ?? '',
         }));
-      assert.ok(swipeGeometry.line.some((line) => line.x1 === 10 && line.y1 === 20));
+      assert.ok(swipeGeometry.polylines.length >= 1);
+      assert.ok(
+        swipeGeometry.polylines.every((points) => points === '10,20 20,25 35,45 50,70'),
+        `polylines=${JSON.stringify(swipeGeometry.polylines)}`,
+      );
+      for (const point of [
+        { x: 10, y: 20 },
+        { x: 20, y: 25 },
+        { x: 35, y: 45 },
+      ]) {
+        assert.ok(
+          swipeGeometry.circles.some((circle) => circle.cx === point.x && circle.cy === point.y),
+          `missing circle ${JSON.stringify(point)} circles=${JSON.stringify(swipeGeometry.circles)}`,
+        );
+      }
       assert.ok(swipeGeometry.arrow.startsWith('50,70'));
       // 操作后截图不得显示上一动作的叠加层。
       await page

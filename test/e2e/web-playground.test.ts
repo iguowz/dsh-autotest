@@ -138,6 +138,27 @@ describe.skipIf(!enabled)('browser DSL cases against the offline playground (rea
       expect(swipeOverlay!.swipe!.from.y / swipeOverlay!.image_height).toBeCloseTo(0.5, 2);
       expect(swipeOverlay!.swipe!.to.x / swipeOverlay!.image_width).toBeCloseTo(0.25, 2);
       expect(swipeOverlay!.swipe!.to.y / swipeOverlay!.image_height).toBeCloseTo(0.5, 2);
+      // 人工化滑动把实际派发的多点轨迹映射到截图空间：首尾对齐且中间点偏离直线。
+      const swipePoints = swipeOverlay!.swipe!.points;
+      expect(swipePoints).toBeDefined();
+      expect(swipePoints!.length).toBeGreaterThan(2);
+      expect(swipePoints![0]).toEqual(swipeOverlay!.swipe!.from);
+      expect(swipePoints![swipePoints!.length - 1]).toEqual(swipeOverlay!.swipe!.to);
+      const straightDx = swipeOverlay!.swipe!.to.x - swipeOverlay!.swipe!.from.x;
+      const straightDy = swipeOverlay!.swipe!.to.y - swipeOverlay!.swipe!.from.y;
+      const straightLength = Math.hypot(straightDx, straightDy);
+      const maxDeviation = Math.max(
+        ...swipePoints!
+          .slice(1, -1)
+          .map(
+            (point) =>
+              Math.abs(
+                (point.x - swipeOverlay!.swipe!.from.x) * straightDy -
+                  (point.y - swipeOverlay!.swipe!.from.y) * straightDx,
+              ) / straightLength,
+          ),
+      );
+      expect(maxDeviation).toBeGreaterThan(0.5);
       expect(overlayCase.steps[3]!.status).toBe('passed');
 
       const overlayEvidence = await runtime.engine.evidence.getEvidence(

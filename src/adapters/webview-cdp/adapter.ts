@@ -42,6 +42,7 @@ import type {
 import { sha256Hex } from '../../core/canonical.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
 import { imageDimensions } from '../../core/image-codec.js';
+import { humanizeClickPoint, humanizeSeed, humanizeSwipePath } from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import type { HostPorts } from '../../ports/core.js';
 import {
@@ -460,6 +461,28 @@ export class WebViewCdpAdapter implements AdapterPort {
 
   private remainingMs(ctx: OperationContext): number {
     return Math.max(0, ctx.deadline.mono_deadline_ms - this.host.clock.mono_now_ms());
+  }
+
+  /** 等待到指定单调时刻；取消信号触发时提前结束，由调用方按取消语义收尾。 */
+  private waitUntilMono(targetMono: number, ctx: OperationContext): Promise<void> {
+    const delay = targetMono - this.host.clock.mono_now_ms();
+    if (delay <= 0 || ctx.signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: { cancel: () => void } | null = null;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        ctx.signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = (): void => {
+        timer?.cancel();
+        finish();
+      };
+      ctx.signal.addEventListener('abort', onAbort, { once: true });
+      timer = this.host.clock.setTimeout(() => finish(), delay);
+    });
   }
 
   private throwIfAborted(ctx: OperationContext): void {
@@ -2682,13 +2705,21 @@ export class WebViewCdpAdapter implements AdapterPort {
     return this.unknownFrom({ ...error.safe, details });
   }
 
-  private captureCenterCss(context: CaptureContext, bounds: Rect): { x: number; y: number } | null {
-    const cx = bounds.x + bounds.w / 2;
-    const cy = bounds.y + bounds.h / 2;
+  /** 元素点击/输入聚焦的 CSS 坐标：按配置在元素范围内随机落点，并校验在视口内。 */
+  private captureClickCss(
+    context: CaptureContext,
+    bounds: Rect,
+    seed: string,
+  ): { x: number; y: number } | null {
     if (!(bounds.w > 0) || !(bounds.h > 0)) return null;
-    if (cx < 0 || cy < 0 || cx >= context.captureWidth || cy >= context.captureHeight) return null;
-    const x = cx / context.scaleX;
-    const y = cy / context.scaleY;
+    const point = this.config.humanize
+      ? humanizeClickPoint(bounds, {
+          seed,
+          screen: { width: context.captureWidth, height: context.captureHeight },
+        })
+      : { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 };
+    const x = point.x / context.scaleX;
+    const y = point.y / context.scaleY;
     if (!(x >= 0) || !(y >= 0) || x >= context.cssWidth || y >= context.cssHeight) return null;
     return { x, y };
   }
@@ -2770,21 +2801,36 @@ export class WebViewCdpAdapter implements AdapterPort {
       if (!geo.ok) return geo.outcome;
       const resolved = this.resolveLiveElement(session, geo.live, geo.context, cmd, 'click');
       if (!resolved.ok) return resolved.outcome;
-      const center = this.captureCenterCss(geo.context, resolved.node.bounds);
-      if (!center) {
+      const capturePoint = this.config.humanize
+        ? humanizeClickPoint(resolved.node.bounds, {
+            seed: humanizeSeed(cmd.cmd_id, 'click', cmd.target.node_id ?? ''),
+            screen: { width: geo.context.captureWidth, height: geo.context.captureHeight },
+          })
+        : {
+            x: resolved.node.bounds.x + resolved.node.bounds.w / 2,
+            y: resolved.node.bounds.y + resolved.node.bounds.h / 2,
+          };
+      const center = {
+        x: capturePoint.x / geo.context.scaleX,
+        y: capturePoint.y / geo.context.scaleY,
+      };
+      if (
+        !(resolved.node.bounds.w > 0) ||
+        !(resolved.node.bounds.h > 0) ||
+        !(center.x >= 0) ||
+        !(center.y >= 0) ||
+        center.x >= geo.context.cssWidth ||
+        center.y >= geo.context.cssHeight
+      ) {
         return this.notApplied('COORDINATE_UNAVAILABLE', '目标元素当前不在可点击范围内', {
           reason: 'point_out_of_bounds',
         });
       }
       if (!geo.context.actionAvailable) {
-        const captureCenter = {
-          x: resolved.node.bounds.x + resolved.node.bounds.w / 2,
-          y: resolved.node.bounds.y + resolved.node.bounds.h / 2,
-        };
         const fallback = await this.tryAdbClickFallback(
           session,
           geo.context,
-          captureCenter,
+          capturePoint,
           button,
           count,
           ctx,
@@ -2946,8 +2992,25 @@ export class WebViewCdpAdapter implements AdapterPort {
         reason: 'capture_scale_mismatch',
       });
     }
-    const start = { x: fromX / context.scaleX, y: fromY / context.scaleY };
-    const end = { x: toX / context.scaleX, y: toY / context.scaleY };
+    const swipePath = this.config.humanize
+      ? humanizeSwipePath(
+          { x: fromX, y: fromY },
+          { x: toX, y: toY },
+          {
+            seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),
+            screen: { width: context.captureWidth, height: context.captureHeight },
+          },
+        )
+      : [
+          { x: fromX, y: fromY },
+          { x: toX, y: toY },
+        ];
+    const pathCss = swipePath.map((point) => ({
+      x: Math.min(Math.max(0, point.x / context.scaleX), Math.max(0, context.cssWidth - 0.001)),
+      y: Math.min(Math.max(0, point.y / context.scaleY), Math.max(0, context.cssHeight - 0.001)),
+    }));
+    const start = pathCss[0]!;
+    const end = pathCss[pathCss.length - 1]!;
     const inside = (p: { x: number; y: number }): boolean =>
       p.x >= 0 && p.y >= 0 && p.x < context.cssWidth && p.y < context.cssHeight;
     if (!inside(start) || !inside(end)) {
@@ -2986,22 +3049,48 @@ export class WebViewCdpAdapter implements AdapterPort {
       state,
     );
     if (!down.ok) return this.dispatchFailure(down.error, state);
-    for (let step = 1; step <= steps; step += 1) {
-      const fraction = step / steps;
-      const move = await this.dispatchCdp(
-        session,
-        'Input.dispatchMouseEvent',
-        {
-          type: 'mouseMoved',
-          x: start.x + (end.x - start.x) * fraction,
-          y: start.y + (end.y - start.y) * fraction,
-          button: 'left',
-          buttons: 1,
-        },
-        ctx,
-        state,
-      );
-      if (!move.ok) return this.dispatchFailure(move.error, state);
+    if (pathCss.length > 2) {
+      // 人工化弧线：按采样出的曲线点依次派发 mouseMoved，并按绝对目标时刻节拍
+      // 等待，避免旧实现瞬间派发完（总耗时远短于 duration_ms），也避免多点累积超时。
+      const gestureStartMono = this.nowMono();
+      const moves = pathCss.length - 1;
+      for (let index = 1; index < pathCss.length; index += 1) {
+        const due = gestureStartMono + Math.round((durationMs * index) / moves);
+        await this.waitUntilMono(due, ctx);
+        const point = pathCss[index]!;
+        const move = await this.dispatchCdp(
+          session,
+          'Input.dispatchMouseEvent',
+          {
+            type: 'mouseMoved',
+            x: point.x,
+            y: point.y,
+            button: 'left',
+            buttons: 1,
+          },
+          ctx,
+          state,
+        );
+        if (!move.ok) return this.dispatchFailure(move.error, state);
+      }
+    } else {
+      for (let step = 1; step <= steps; step += 1) {
+        const fraction = step / steps;
+        const move = await this.dispatchCdp(
+          session,
+          'Input.dispatchMouseEvent',
+          {
+            type: 'mouseMoved',
+            x: start.x + (end.x - start.x) * fraction,
+            y: start.y + (end.y - start.y) * fraction,
+            button: 'left',
+            buttons: 1,
+          },
+          ctx,
+          state,
+        );
+        if (!move.ok) return this.dispatchFailure(move.error, state);
+      }
     }
     const up = await this.dispatchCdp(
       session,
@@ -3018,7 +3107,12 @@ export class WebViewCdpAdapter implements AdapterPort {
       state,
     );
     if (!up.ok) return this.dispatchFailure(up.error, state);
-    return { outcome: 'applied', detail: { steps, duration_ms: durationMs, space: 'cdp.input' } };
+    return {
+      outcome: 'applied',
+      detail: { steps, duration_ms: durationMs, space: 'cdp.input' },
+      // 人工化多点滑动回传实际捕获空间轨迹；直线回退不带 points 保持旧叠加行为。
+      ...(pathCss.length > 2 ? { swipe_path_capture: swipePath } : {}),
+    };
   }
 
   private async focusByClick(
@@ -3049,7 +3143,11 @@ export class WebViewCdpAdapter implements AdapterPort {
       if (!geo.ok) return geo.outcome;
       const resolved = this.resolveLiveElement(session, geo.live, geo.context, cmd, 'input');
       if (!resolved.ok) return resolved.outcome;
-      const center = this.captureCenterCss(geo.context, resolved.node.bounds);
+      const center = this.captureClickCss(
+        geo.context,
+        resolved.node.bounds,
+        humanizeSeed(cmd.cmd_id, 'input-focus', cmd.target.node_id ?? ''),
+      );
       if (!center)
         return this.notApplied('COORDINATE_UNAVAILABLE', '目标输入框当前不在可点击范围内', {
           reason: 'point_out_of_bounds',
@@ -3153,7 +3251,11 @@ export class WebViewCdpAdapter implements AdapterPort {
     if (!geo.ok) return geo.outcome;
     const resolved = this.resolveLiveElement(session, geo.live, geo.context, cmd, 'input');
     if (!resolved.ok) return resolved.outcome;
-    const center = this.captureCenterCss(geo.context, resolved.node.bounds);
+    const center = this.captureClickCss(
+      geo.context,
+      resolved.node.bounds,
+      humanizeSeed(cmd.cmd_id, 'input-focus', cmd.target.node_id ?? ''),
+    );
     if (!center)
       return this.notApplied('COORDINATE_UNAVAILABLE', '目标输入框当前不在可点击范围内', {
         reason: 'point_out_of_bounds',

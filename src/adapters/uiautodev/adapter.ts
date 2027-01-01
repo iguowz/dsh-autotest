@@ -27,6 +27,7 @@ import type {
 import type { HostPorts } from '../../ports/core.js';
 import { sha256, sha256Hex } from '../../core/canonical.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
+import { humanizeClickPoint, humanizeSeed } from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import { MAX_CAPTURE_PIXELS } from '../../contracts/constants.js';
 import { imageDimensions } from '../../core/image-codec.js';
@@ -1370,7 +1371,11 @@ export class UIAutodevAdapter {
     }
   }
 
-  private centerOfTarget(cmd: ActionCommandDispatch): { x: number; y: number } | null {
+  private centerOfTarget(
+    cmd: ActionCommandDispatch,
+    geometry: { width: number; height: number },
+    purpose: 'click' | 'input-focus' = 'click',
+  ): { x: number; y: number } | null {
     if (cmd.target.kind === 'point') {
       const locator = cmd.target.locator;
       if (locator && locator.type === 'point' && Number.isFinite(locator.x) && Number.isFinite(locator.y)) {
@@ -1380,6 +1385,13 @@ export class UIAutodevAdapter {
     }
     const bounds = cmd.target.bounds_capture;
     if (!bounds || bounds.w <= 0 || bounds.h <= 0) return null;
+    if (this.config.humanize) {
+      // 人工化点击：元素范围内随机落点。
+      return humanizeClickPoint(bounds, {
+        seed: humanizeSeed(cmd.cmd_id, purpose, cmd.target.node_id ?? ''),
+        screen: geometry,
+      });
+    }
     return {
       x: Math.floor(bounds.x + bounds.w / 2),
       y: Math.floor(bounds.y + bounds.h / 2),
@@ -1668,7 +1680,7 @@ export class UIAutodevAdapter {
 
     switch (action) {
       case 'click': {
-        const point = this.centerOfTarget(cmd);
+        const point = this.centerOfTarget(cmd, geometry, 'click');
         if (!point) {
           return this.notApplied('COORDINATE_UNAVAILABLE', '缺少有效的点击目标', { reason: 'point_missing' });
         }
@@ -1738,7 +1750,7 @@ export class UIAutodevAdapter {
       case 'set_text': {
         const text = String(cmd.params.text);
         const elementTarget = cmd.target.kind === 'element';
-        const point = elementTarget ? this.centerOfTarget(cmd) : null;
+        const point = elementTarget ? this.centerOfTarget(cmd, geometry, 'input-focus') : null;
         if (elementTarget && !point) {
           return this.notApplied('COORDINATE_UNAVAILABLE', '缺少有效的输入目标坐标', {
             reason: 'point_missing',

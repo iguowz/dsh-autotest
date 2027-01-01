@@ -40,9 +40,6 @@ const ROLE_BY_CLASS: Readonly<Record<string, string>> = {
   Progress: 'progressbar',
 };
 
-/** 按钮类控件即使 focusable && clickable 也不是文本输入目标。 */
-const NON_INPUT_ROLES = new Set(['button', 'checkbox', 'switch', 'radio', 'image', 'slider', 'combobox']);
-
 /** 仅保留白名单布尔/枚举属性；绝不复制 text、content-desc、hint 等原始内容。 */
 const SAFE_ATTRIBUTE_KEYS = [
   'class',
@@ -392,7 +389,6 @@ export function parseUiAutomatorXml(xml: string, options: { max_nodes?: number }
     const attrs = info.element.attrs;
     const role = roleForUiClass(info.className);
     const clickable = booleanAttr(attrs, 'clickable', false);
-    const focusable = booleanAttr(attrs, 'focusable', false);
     const enabled = booleanAttr(attrs, 'enabled', true);
     const visibleToUser = booleanAttr(attrs, 'visible-to-user', true);
     const bounds = info.bounds;
@@ -401,8 +397,11 @@ export function parseUiAutomatorXml(xml: string, options: { max_nodes?: number }
     const name = stringAttr(attrs, 'content-desc');
     const sensitive = isSensitiveNode(info.className, attrs, info.resourceId, name);
     const isTextInput = isTextInputClass(info.className);
-    // EditText 一定是输入目标；其它 focusable+clickable 的非按钮控件按输入控件处理。
-    const inputable = isTextInput || (focusable && clickable && !NON_INPUT_ROLES.has(role));
+    // 可输入只认文本输入类控件（EditText/自定义 *EditText、HarmonyOS TextInput/TextArea、
+    // Search 搜索框等）。旧逻辑把任意 focusable+clickable 的非按钮容器都当成输入框，
+    // 真机实测会把按钮/标签/列表项（ViewGroup、FrameLayout、TextView…）大量误标为可输入，
+    // 进而污染元素列表标签与 input/set_text 的交互目标筛选；这里不再用该兜底猜测。
+    const inputable = isTextInput || role === 'textbox' || role === 'searchbox';
 
     let locator: RawNode['locator'];
     if (info.accessibilityId !== undefined && accessibilityCounts.get(info.accessibilityId) === 1) {

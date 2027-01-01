@@ -180,6 +180,7 @@ describe('UIAutodevAdapter over the uiautodev HTTP API', () => {
     const dataDir = path.join(root, 'data');
     const evidenceDir = path.join(root, 'evidence');
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: {
           enabled: true,
@@ -402,6 +403,7 @@ describe('UIAutodevAdapter over the uiautodev HTTP API', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const port = (server.address() as AddressInfo).port;
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: { enabled: true, endpoint: `http://127.0.0.1:${port}`, default_timeout_ms: 5_000 },
       },
@@ -507,6 +509,7 @@ describe('UIAutodevAdapter over the uiautodev HTTP API', () => {
       process: new NodeProcessPort(),
     };
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: {
           enabled: true,
@@ -627,6 +630,7 @@ describe('UIAutodevAdapter non-paired capture concurrency', () => {
       process: new NodeProcessPort(),
     };
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautodev: {
           enabled: true,

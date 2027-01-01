@@ -31,6 +31,7 @@ import type {
 import type { HostPorts, LoggerPort } from '../../ports/core.js';
 import { sha256, sha256Hex } from '../../core/canonical.js';
 import { decodeImage } from '../../core/image-codec.js';
+import { humanizeClickPoint, humanizeSeed } from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import {
   buildIphoneCoordinateModel,
@@ -1501,10 +1502,15 @@ export class IphoneControlAdapter implements AdapterPort {
     } else {
       const live = await this.liveResolve(state, ctx, target, 'click', geometry);
       if (!live.ok) return live.outcome;
-      capturePoint = {
-        x: live.node.bounds.x + live.node.bounds.w / 2,
-        y: live.node.bounds.y + live.node.bounds.h / 2,
-      };
+      capturePoint = this.config.humanize
+        ? humanizeClickPoint(live.node.bounds, {
+            seed: humanizeSeed(cmd.cmd_id, 'click', target.node_id ?? ''),
+            screen: { width: geometry.width, height: geometry.height },
+          })
+        : {
+            x: live.node.bounds.x + live.node.bounds.w / 2,
+            y: live.node.bounds.y + live.node.bounds.h / 2,
+          };
       if (
         capturePoint.x < 0 ||
         capturePoint.y < 0 ||
@@ -1589,10 +1595,15 @@ export class IphoneControlAdapter implements AdapterPort {
           reason: 'geometry_unavailable',
         });
       }
-      const center = {
-        x: live.node.bounds.x + live.node.bounds.w / 2,
-        y: live.node.bounds.y + live.node.bounds.h / 2,
-      };
+      const center = this.config.humanize
+        ? humanizeClickPoint(live.node.bounds, {
+            seed: humanizeSeed(cmd.cmd_id, 'input-focus', cmd.target.node_id ?? ''),
+            screen: { width: geometry.width, height: geometry.height },
+          })
+        : {
+            x: live.node.bounds.x + live.node.bounds.w / 2,
+            y: live.node.bounds.y + live.node.bounds.h / 2,
+          };
       mappedTarget = mapIphoneCapturePointToPoint(geometry, center);
       if (mappedTarget === null) {
         return this.notApplied('COORDINATE_UNAVAILABLE', '输入元素中心超出可映射范围', {

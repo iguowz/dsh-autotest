@@ -63,6 +63,7 @@ async function openEnv(
     process: new NodeProcessPort(),
   };
   const config = validateConfig({
+    humanize: false,
     targets: {
       iphone_control: {
         enabled: true,

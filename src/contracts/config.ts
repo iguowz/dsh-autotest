@@ -2,6 +2,11 @@ import type { ErrorCode } from './errors.js';
 
 export interface ResolvedConfig {
   tool_prefix: string;
+  /**
+   * 人工化输入：元素点击在控件范围内随机抖动，滑动使用带弧度的多点路径
+   * （仅支持多点手势的通道；纯 ADB 等只能直线滑动的通道保持原样）。
+   */
+  humanize: boolean;
   session: {
     idle_timeout_ms: number;
     max_attach_per_target: number;
@@ -13,6 +18,11 @@ export interface ResolvedConfig {
       default_timeout_ms: number;
       screenrecord: boolean;
       webview_cdp: boolean;
+      /**
+       * 优先复用设备端 uiautomator2 常驻服务（/data/local/tmp/u2.apk 或已安装的
+       * com.github.uiautomator2）执行 JSON-RPC 取树与 JPEG 截图；不可用时回退纯 ADB。
+       */
+      uiautomator2_resident: boolean;
       non_ascii_input: 'none' | 'adb_keyboard' | 'appium_uiautomator2';
       appium_url: string;
     };

@@ -38,7 +38,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 
 | 渠道 | kind / transport | 接入要点 | 常用操控 | 明确限制 |
 |---|---|---|---|---|
-| Android ADB | `android` / `adb` | `adb devices` 已授权；`targets.android.adb_path`；前台包在 `safety.allowed_packages`（白名单为空=无限制，黑名单优先；配置白名单后仅清单内条目允许） | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch`/`install`/`uninstall` | `install` 需 `allow_install`、`allowed_apk_dirs` 且仅 `.apk`，白名单内/无限制时可直接安装；`uninstall` 需 `allow_uninstall`，按相同白名单策略；纯 ADB 输入仅 ASCII，`set_text` 需配置增强输入通道 |
+| Android ADB | `android` / `adb` | `adb devices` 已授权；`targets.android.adb_path`；前台包在 `safety.allowed_packages`（白名单为空=无限制，黑名单优先；配置白名单后仅清单内条目允许） | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch`/`install`/`uninstall` | `install` 需 `allow_install`、`allowed_apk_dirs` 且仅 `.apk`，白名单内/无限制时可直接安装；`uninstall` 需 `allow_uninstall`，按相同白名单策略；纯 ADB 输入仅 ASCII，`set_text` 需配置增强输入通道；默认自动探测设备端 uiautomator2 常驻服务加速取树/截图（`targets.android.uiautomator2_resident`），不可用时自动回退纯 ADB |
 | Android uiautodev | `android` / `uiautodev` | `targets.uiautodev.enabled=true`；`backend:auto` 优先 yadb、失败回退 a11y；同一设备可能与 ADB 合并，仍需某通道时显式 `transport` | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch` | 不支持 `install`/`uninstall`/`navigate`/`switch_context`；慢树优先 `backend:auto`，找元素先用 `auto_find_element` 避免拉全树；uiautodev 1.26+ 的昵称/presence/`session_id` 会话握手自动适配，detach 后 idle 自动释放设备占用 |
 | Android uiautomator2 | `android` / `uiautomator2` | `targets.uiautomator2.enabled=true`，设备上的 uiautomator2 服务可达 | `click`/`swipe`/`input`/`set_text`/`key`/`home`/`back`/`launch` | 不支持 `install`/`uninstall`/`navigate`/`switch_context` |
 | iOS Appium/WDA（或 uiautodev iOS 平台） | `ios` / `appium`（或 `uiautodev`） | `targets.ios.enabled=true`；外部 Appium/WDA 服务；`allowed_packages` 填 bundle id；`/status` 实测能力决定 `key_events`/`launch` 是否可用；Appium 默认目标无 bundle scope：iOS 白名单仅一项时自动绑定，多白名单或配置黑名单时 attach 用 selector `{"kind":"ios","app":"<bundleId>"}` 显式绑定（白名单为空且无黑名单时可不绑定） | `click`/`swipe`/`input`/`set_text`；`key`（`enter`/`delete`/`tab`/`escape`）与 `launch` 仅在 probe 声明后可用 | 不支持 `home`/`back`/`install`/`uninstall`/`navigate`/`switch_context`；能力未声明时不要重试或伪造成功，报告实际能力；不要在 `selector.app` 与 `selector.package` 给出冲突的 bundle id |
@@ -50,7 +50,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 - 应用包/bundle/包名必须满足 `safety.allowed_packages`（及其终端黑白名单）：**白名单为空时视为无限制，黑名单仍优先**；配置了白名单则只放行清单内且未被黑名单覆盖的条目。Web 同理：`allowed_origins` 白名单为空=无限制，黑名单优先。系统键与导航键 `key`/`home`/`back` 默认启用（`safety.allow_system_keys=true`，可显式设为 false 关闭）；被拒绝时用 `auto_authorize` 向用户申请授权，不要改参数绕过。
 - `install`/`uninstall` 只属于 Android ADB 通道；在同一设备同时有 ADB 与 uiautodev 时，可用 `auto_targets(transport="adb")` 或 `alternate_transports` 选择正确通道，不要把 uiautodev 目标当成可安装。
 - HarmonyOS 与 iOS 真机能力差异大：先以 `auto_targets` 的 `capabilities`、`auto_state` 结果与实际返回码为准；不要向模型或用户声称未声明/未实测的能力已可用。
-- 性能建议：慢通道（uiautodev 大页面、iOS）优先 `auto_find_element`/`compact=true` 限定范围，避免重复拉全树；等待页面变化用合理 `timeout_ms`，视频/动画页不要强制等待整页静止。原生通道的智能等待快速采样已并行获取图像与 UI 树/窗口信息，并在剩余静默窗口不足以完成下一帧时停止重复采集；动作后等待耗时主要来自设备单帧采集（如 ADB 的 `uiautomator dump`、iphone-control 的元素读+截图往返），`quiet_ms` 宜保持 150–300ms 的小值。各通道默认超时按 transport 读取配置（`targets.uiautodev.default_timeout_ms`、`targets.uiautomator2.default_timeout_ms`、`targets.iphone_control.default_timeout_ms`、`targets.android/web/ios.default_timeout_ms`）。
+- 性能建议：慢通道（uiautodev 大页面、iOS）优先 `auto_find_element`/`compact=true` 限定范围，避免重复拉全树；等待页面变化用合理 `timeout_ms`，视频/动画页不要强制等待整页静止。原生通道的智能等待快速采样已并行获取图像与 UI 树/窗口信息，并在剩余静默窗口不足以完成下一帧时停止重复采集；动作后等待耗时主要来自设备单帧采集（如 ADB 的 `uiautomator dump`、iphone-control 的元素读+截图往返），`quiet_ms` 宜保持 150–300ms 的小值。Android ADB 会优先复用设备端 uiautomator2 常驻服务（JSON-RPC 取树 + 设备侧 JPEG 截图），设备没有 u2.apk 或服务不可用时自动回退原 `uiautomator dump`/`screencap`；如确认不需要该加速可设 `targets.android.uiautomator2_resident=false`。各通道默认超时按 transport 读取配置（`targets.uiautodev.default_timeout_ms`、`targets.uiautomator2.default_timeout_ms`、`targets.iphone_control.default_timeout_ms`、`targets.android/web/ios.default_timeout_ms`）。顶层 `humanize` 默认 `true`：元素点击在控件范围内随机落点、滑动走带弧度的密集多点路径（默认 11–25 个实际派发点；ADB 常驻 u2 `swipePoints`、uiautomator2、Appium/WDA、Playwright、WebView CDP 支持多点；uiautodev 与 iphone-control 仅支持端点手势时保留原直线）；滑动总时长按 `duration_ms` 校准（ADB/u2 按设备实测每步开销模型选择点数与每段步数，Playwright/WebView 按绝对目标时刻节拍等待，Appium 用 W3C 分段 duration 之和）；需要原始精确坐标/直线滑动时可设 `humanize:false`。
 
 ## 低 token 工作流
 
@@ -107,6 +107,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 ```
 
 - 坐标点击使用 `by: {"type":"point","x":540,"y":750}`（`x`/`y` 为 `capture_px` 数值）；point 定位器不接受 `value: "540,750"` 形式。
+- 默认开启人工化输入（`humanize:true`）：元素点击落点在元素范围内随机抖动（点坐标点击仍精确），滑动采用小弧度密集多点轨迹（11–25 个实际派发点），总手势时长贴近请求的 `duration_ms`（ADB/u2 会按实测每步开销降点数/调步数，Web/WebView 按目标时刻节拍发送）；在报告里仍按 `action_overlay.swipe.points` 的真实派发点描述轨迹，不要把叠加里的起止点当作实际唯一轨迹。需要可复现的精确坐标/直线行为时显式配置 `humanize:false`。
 
 - `cmd_id` 在重试同一命令时保持不变以获得幂等回放；参数变化必须用新 cmd_id。**不确定结果永不自动重放**，先观察页面/命令账本再人工决定。
 - 输入文本不会回显或进入证据；不要把密码或验证码写进 `memory_key`、用例名称或日志。
@@ -117,7 +118,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 用例为线性 DSL v1：只允许 `steps`，无变量、条件、循环、脚本。
 
 1. 先以只读断言开始；写操作必须已有用户授权，并在用例内使用稳定定位器或 `memory_key`。
-2. 动作步骤自带**步骤内智能等待**：`click/input/set_text/swipe/key/navigate/launch` 等在 `wait.stable=true` 时立即触发非配对快速采样，检测到界面变化并静默 `quiet_ms` 即结束；无变化动作在一次动作后采样后收敛，不再空等整个 `timeout_ms`。通常只需设置较小的 `quiet_ms`（静态页面 150–300ms）与足够 `timeout_ms` 兜底（慢设备可到 30000–35000ms）；**用例中显式设置的 `wait_stable` 等等待步骤保持原样并照常执行，不要删除或合并用户写的显式等待**。需要强制等待配对静止帧（如特殊 ref 绑定、独立只读检查或验证稳定状态）时仍可使用 `wait_stable`；视频/动画页可显式 `wait.stable:false` 或依赖后续具体断言。
+2. 动作步骤自带**步骤内智能等待**：`click/input/set_text/swipe/key/navigate/launch` 等在 `wait.stable=true` 时立即触发非配对快速采样，检测到界面变化并静默 `quiet_ms` 即结束；无变化动作在一次动作后采样后收敛，不再空等整个 `timeout_ms`。通常只需设置较小的 `quiet_ms`（静态页面 150–300ms）与足够 `timeout_ms` 兜底（慢设备可到 30000–35000ms）；**用例中显式设置的 `wait_stable` 等等待步骤保持原样并照常执行，不要删除或合并用户写的显式等待**。需要强制等待配对静止帧（如特殊 ref 绑定、独立只读检查或验证稳定状态）时仍可使用 `wait_stable`；视频/动画页可显式 `wait.stable:false` 或依赖后续具体断言。滑动操作默认走人工化曲线路径，其 after 截图在滑动完成且跨页/惯性动画基本稳定后采集：动作返回后暂停后台配对采集并补采新样本，直到连续两帧基本稳定（允许 ≤2% 像素变化与 ≤5% 安全树节点结构差异，如时钟/计数/小动画，不要求哈希完全一致；时间预算耗尽取最新帧），不会把滑动动画进行中的画面当作 after。
 3. 持久化选择器优先顺序：`test_id`/资源 `id` > `accessibility_id` > 稳定 role+name > 短文本；坐标、ref、xpath/css 不作为记忆或长期定位器。
 4. 证据建议 `screenshots:"each_step"`（关键流程）、`structures:"on_failure"`、`metrics:true`；只读/短流程可关闭截图以减 token 与磁盘。
 5. 运行前先校验 DSL；失败时读 `failed_step`、步骤 `error`、断言 `reason`、`memory` 与证据修正，不盲目重跑写步骤。
@@ -131,7 +132,7 @@ description: 使用 dsh-autotest MCP 驱动 Android、iOS、HarmonyOS、Web 或 
 ### 6. 证据与汇报
 
 - 用 `auto_evidence(case_id, limit)` 读取完整性校验后的脱敏证据；不要整包重复转述日志/截图或输出原始安全树。
-- `auto_evidence` 时间线中带 `action_overlay` 的操作前截图表示该步骤确认执行过点击/滑动：`coordinate_space:"image_px"` 的坐标已映射到 `image_width`×`image_height`；Android、Web（Playwright）与 WebView 使用同一契约，工作台证据查看器与灯箱会直接叠加落点/路径，旧证据没有该字段时按原始截图展示。已执行动作即使动作后稳定等待超时也会补齐操作后截图；`frame_seq_after` 为 null 不代表动作没有执行或没有 after 证据。
+- `auto_evidence` 时间线中带 `action_overlay` 的操作前截图表示该步骤确认执行过点击/滑动：`coordinate_space:"image_px"` 的坐标已映射到 `image_width`×`image_height`；滑动叠加的 `swipe.points` 是适配器实际派发的轨迹点（人工化曲线会包含中间采样点），旧证据缺省 `points` 时按 from→to 直线展示。Android、Web（Playwright）与 WebView 使用同一契约，工作台证据查看器与灯箱会直接叠加落点/路径与采样点，旧证据没有该字段时按原始截图展示。已执行动作的 after 截图只取动作派发完成之后采集的帧；滑动会持续补采直到连续两帧基本稳定（不要求像素/树哈希完全一致，允许小范围时钟/计数/节点变化），避免截到滑动或跨页动画中的画面；`frame_seq_after` 为 null 不代表动作没有执行或没有 after 证据。
 - 通过本插件/MCP 的受控动作与用例会自动留痕：`auto_act`/Explorer 动作写入命令账本并追加 `command.accepted`、`command.applied`/`failed`/`uncertain`/`cancelled_before_dispatch` 审计；`auto_case`/工作台任务写入 `case_runs`、证据文件，并追加 `case.started`、`case.finished`、`evidence.completed`/`incomplete` 审计。Android 设备终端与内嵌浏览器调试动作也分别以 `action:"terminal"`、`browser_debug.*` 记录。通道（Android ADB/uiautodev/uiautomator2、iOS Appium/uiautodev/iphone-control、HarmonyOS uiautodev、Web/WebView）都经过同一核心，不因 transport 不同而漏记。
 - 留痕落在插件 StateStore（缺省为 `~/.dsh/data/dsh-autotest/automation/state.sqlite3`；进程设置 `DSH_PROFILE_DIR` 时为 `$DSH_PROFILE_DIR/data/dsh-autotest`，`DSH_AUTOTEST_DATA_DIR` 优先级最高，`DSH_HOME` 影响默认根；以 `auto_doctor` 输出的 `config.data_dir` 为准，`commands`/`case_runs`/`audit_records` 三张表承载记录）与用例证据根目录（DSH 工作台默认 workspace 的 `automation-evidence/<case_id>/`）。只用于隔离测试的临时 `--data-dir`/`--evidence-root` 在执行后删除时，工作台自然不会出现这些报告；真实运行请使用默认数据目录并保留证据根。审计写入失败会把健康标记为 `AUDIT_DEGRADED` 而不回滚已发生的动作/报告。
 - 向用户汇报：目标与范围、关键步骤结果、失败码/原因、可恢复建议、租约是否已释放、是否还有未运行步骤。避免只贴大段 JSON。

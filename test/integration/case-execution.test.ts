@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { AutomationError } from '../../src/contracts/errors.js';
 import type { CaseResult } from '../../src/contracts/types.js';
+import { decodeImage } from '../../src/core/image-codec.js';
 import { createTestHarness, settle, type Harness } from '../support/engine-harness.js';
 
 async function driveCase(
@@ -755,6 +756,210 @@ describe('CaseRunner DSL execution and evidence modes', () => {
       const afterItem = evidence.timeline?.find((item) => item.artifact_path === 'steps/002_after.jpg');
       expect(afterItem).toMatchObject({ step: 2, phase: 'after', kind: 'image' });
       expect(afterItem?.action_overlay).toBeUndefined();
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('uses only post-dispatch frames for swipe after evidence and captures a fresh settled frame', async () => {
+    const h = await createTestHarness();
+    try {
+      const originalAct = h.adapter.act.bind(h.adapter);
+      h.adapter.act = async (cmd, ctx) => {
+        if (cmd.action === 'swipe') {
+          const runtime = h.engine.core.runtimes.get('android-fake-1')!;
+          // 模拟动作进行中已采集到一张实时帧（旧实现会把它当作 after 截图）。
+          h.engine.core.requestLiveObservation(runtime);
+          await settle(8);
+          await new Promise<void>((resolve) => setTimeout(resolve, 30));
+          h.clock.advance(100);
+          // 手势结束后界面才真正更新为新画面。
+          h.adapter.emitChange({ color: [200, 10, 10] });
+          return { outcome: 'applied', detail: { action: 'swipe' } };
+        }
+        return originalAct(cmd, ctx);
+      };
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '滑动后截图时序',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'each_step' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'swipe',
+                  action: 'swipe',
+                  from: { x: 10, y: 20 },
+                  to: { x: 50, y: 70 },
+                  duration_ms: 200,
+                  wait: { stable: false },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(result.steps[1]!.status).toBe('passed');
+      expect(result.steps[1]!.action_overlay).toMatchObject({ action: 'swipe' });
+      const read = await h.artifacts.readCase(result.case_id);
+      const before = read.manifest.files.find((file) => file.path === 'steps/002_before.jpg');
+      const after = read.manifest.files.find((file) => file.path === 'steps/002_after.jpg');
+      expect(before).toBeDefined();
+      expect(after).toBeDefined();
+      const beforeBytes = (await h.artifacts.read(before!.uri)).bytes;
+      const afterBytes = (await h.artifacts.read(after!.uri)).bytes;
+      // after 必须是滑动结束并更新后的新画面（颜色已变），而非动作前/动作中的帧。
+      expect(Buffer.from(afterBytes).equals(Buffer.from(beforeBytes))).toBe(false);
+      expect(after?.action_overlay).toBeUndefined();
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('keeps sampling swipe after evidence until two consecutive frames match', async () => {
+    const h = await createTestHarness();
+    try {
+      const originalAct = h.adapter.act.bind(h.adapter);
+      const originalCapture = h.adapter.capture.bind(h.adapter);
+      let animating = false;
+      let realtimeCaptures = 0;
+      h.adapter.act = async (cmd, ctx) => {
+        if (cmd.action === 'swipe') {
+          // 触摸事件注入结束瞬间页面仍处于跨页/惯性动画第一帧（黄色）。
+          h.adapter.emitChange({ color: [240, 240, 10] });
+          animating = true;
+          return { outcome: 'applied', detail: { action: 'swipe' } };
+        }
+        return originalAct(cmd, ctx);
+      };
+      h.adapter.capture = async (req, ctx) => {
+        const raw = await originalCapture(req, ctx);
+        if (animating && req.need.pair === false) {
+          realtimeCaptures += 1;
+          // 每次补采后动画继续推进：黄 -> 绿 -> 红 -> 稳定红。
+          if (realtimeCaptures === 1) h.adapter.emitChange({ color: [10, 240, 10] });
+          else if (realtimeCaptures === 2) h.adapter.emitChange({ color: [240, 10, 10] });
+        }
+        return raw;
+      };
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '滑动动画稳定后取证',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'on_failure' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'swipe',
+                  action: 'swipe',
+                  from: { x: 10, y: 20 },
+                  to: { x: 50, y: 70 },
+                  duration_ms: 200,
+                  // 智能等待在动画早期即超时，模拟慢采集通道只采到单帧的情况。
+                  wait: { stable: true, quiet_ms: 5000, timeout_ms: 200 },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      expect(realtimeCaptures).toBeGreaterThanOrEqual(3);
+      const read = await h.artifacts.readCase(result.case_id);
+      const before = read.manifest.files.find((file) => file.path === 'steps/002_before.jpg');
+      const after = read.manifest.files.find((file) => file.path === 'steps/002_after.jpg');
+      expect(before).toBeDefined();
+      expect(after).toBeDefined();
+      const beforePixels = decodeImage((await h.artifacts.read(before!.uri)).bytes);
+      const afterPixels = decodeImage((await h.artifacts.read(after!.uri)).bytes);
+      const center = (pixels: typeof afterPixels) => {
+        const index = (Math.floor(pixels.height / 2) * pixels.width + Math.floor(pixels.width / 2)) * 4;
+        return [pixels.rgba[index]!, pixels.rgba[index + 1]!, pixels.rgba[index + 2]!];
+      };
+      const settledColor = center(afterPixels);
+      // after 必须是动画结束后的稳定红色，而不是中间的黄/绿帧或动作前画面。
+      expect(settledColor[0]).toBeGreaterThan(180);
+      expect(settledColor[1]).toBeLessThan(80);
+      expect(settledColor[2]).toBeLessThan(80);
+      expect(center(beforePixels)).not.toEqual(settledColor);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('accepts small tree differences when confirming swipe after stability', async () => {
+    const h = await createTestHarness();
+    try {
+      const originalAct = h.adapter.act.bind(h.adapter);
+      const originalCapture = h.adapter.capture.bind(h.adapter);
+      let animating = false;
+      let realtimeCaptures = 0;
+      h.adapter.act = async (cmd, ctx) => {
+        if (cmd.action === 'swipe') {
+          h.adapter.emitChange({ color: [240, 10, 10] });
+          animating = true;
+          return { outcome: 'applied', detail: { action: 'swipe' } };
+        }
+        return originalAct(cmd, ctx);
+      };
+      h.adapter.capture = async (req, ctx) => {
+        const raw = await originalCapture(req, ctx);
+        if (animating && req.need.pair === false) {
+          realtimeCaptures += 1;
+          // 每次补采后仅一个文本节点变化（类似时钟/计数跳动），画面不变。
+          h.adapter.emitChange({ text: `时钟 ${realtimeCaptures}` });
+        }
+        return raw;
+      };
+      const result = await driveCase(
+        h,
+        h.engine.cases.run(
+          'parent',
+          {
+            case: {
+              dsl_version: 1,
+              name: '滑动稳定放宽比较',
+              target: 'android-fake-1',
+              evidence: { screenshots: 'each_step', structures: 'on_failure' },
+              steps: [
+                { id: 'wait', action: 'wait_stable', quiet_ms: 0 },
+                {
+                  id: 'swipe',
+                  action: 'swipe',
+                  from: { x: 10, y: 20 },
+                  to: { x: 50, y: 70 },
+                  duration_ms: 200,
+                  wait: { stable: false },
+                },
+              ],
+            },
+          },
+          new AbortController().signal,
+        ),
+      );
+      expect(result.status).toBe('passed');
+      // 放宽后两帧（画面相同、文本节点略变）即可判定稳定，不要求哈希完全一致。
+      expect(realtimeCaptures).toBe(2);
+      const read = await h.artifacts.readCase(result.case_id);
+      const after = read.manifest.files.find((file) => file.path === 'steps/002_after.jpg');
+      expect(after).toBeDefined();
+      const pixels = decodeImage((await h.artifacts.read(after!.uri)).bytes);
+      const offset = (Math.floor(pixels.height / 2) * pixels.width + Math.floor(pixels.width / 2)) * 4;
+      expect(pixels.rgba[offset]!).toBeGreaterThan(180);
+      expect(pixels.rgba[offset + 1]!).toBeLessThan(80);
     } finally {
       await h.close();
     }

@@ -178,6 +178,7 @@ describe('UIAutomator2Adapter over ADB-forwarded uiautomator2 JSON-RPC', () => {
     const dataDir = path.join(root, 'data');
     const evidenceDir = path.join(root, 'evidence');
     const config = validateConfig({
+      humanize: false,
       targets: {
         uiautomator2: { enabled: true, device_port: 9008, default_timeout_ms: 5_000 },
       },
@@ -409,6 +410,7 @@ describe('UIAutomator2Adapter over ADB-forwarded uiautomator2 JSON-RPC', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'dsh-uiautomator2-recover-'));
     const dataDir = path.join(root, 'data');
     const config = validateConfig({
+      humanize: false,
       targets: { uiautomator2: { enabled: true, device_port: 9008, default_timeout_ms: 3_000 } },
       evidence: { root_dir: path.join(root, 'evidence') },
       safety: { allowed_packages: [APP] },

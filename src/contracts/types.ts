@@ -837,6 +837,11 @@ export interface ActionOverlay {
     from: ActionOverlayPoint;
     to: ActionOverlayPoint;
     duration_ms?: number;
+    /**
+     * 实际派发的多点滑动路径（已映射到截图 image_px）；旧数据缺省时前端按
+     * from→to 画直线，存在时按真实轨迹点绘制曲线。
+     */
+    points?: ActionOverlayPoint[];
   };
 }
 

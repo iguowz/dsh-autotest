@@ -9,6 +9,8 @@ type RawConfig = Record<string, unknown>;
 
 const DEFAULTS: RawConfig = {
   tool_prefix: 'auto_',
+  // 默认模拟人工操作：元素点击在范围内随机落点、滑动走曲线路径；测试可关闭。
+  humanize: true,
   session: { idle_timeout_ms: 300_000, max_attach_per_target: 32, preview_ttl_ms: 60_000 },
   targets: {
     android: {
@@ -16,6 +18,10 @@ const DEFAULTS: RawConfig = {
       default_timeout_ms: 10_000,
       screenrecord: false,
       webview_cdp: true,
+      // 真机实测 uiautomator dump 每次重启 Instrumentation 约 1.7s、screencap PNG
+      // 约 2.1s；设备已有 uiautomator2 常驻服务时走 JSON-RPC 取树约 0.2~0.4s、
+      // JPEG 截图约 0.2s。默认自动探测，不可用时无感回退纯 ADB。
+      uiautomator2_resident: true,
       non_ascii_input: 'none',
       appium_url: 'http://127.0.0.1:4723',
     },
@@ -308,6 +314,7 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
   if (!VALID_TOOL_PREFIX.test(prefix))
     fail(['tool_prefix'], 'tool_prefix 必须匹配 ^[a-z][a-z0-9_]*_$ 且长度不超过 24');
   merged.tool_prefix = prefix;
+  cfg.humanize = bool(cfg.humanize, ['humanize']);
 
   cfg.session.idle_timeout_ms = int(
     cfg.session.idle_timeout_ms,
@@ -334,6 +341,7 @@ export function validateConfig(rawInput: unknown): ResolvedConfig {
   );
   a.screenrecord = bool(a.screenrecord, ['targets', 'android', 'screenrecord']);
   a.webview_cdp = bool(a.webview_cdp, ['targets', 'android', 'webview_cdp']);
+  a.uiautomator2_resident = bool(a.uiautomator2_resident, ['targets', 'android', 'uiautomator2_resident']);
   if (!['none', 'adb_keyboard', 'appium_uiautomator2'].includes(a.non_ascii_input)) {
     fail(['targets', 'android', 'non_ascii_input'], 'non_ascii_input 枚举非法');
   }

@@ -27,7 +27,8 @@ import type {
 } from '../../src/ports/core.js';
 import { createOperationContext } from '../../src/core/async.js';
 import { jcs, sha256, sha256Hex, sha256Jcs } from '../../src/core/canonical.js';
-import { encodePng } from '../../src/core/image-codec.js';
+import { encodeJpeg, encodePng } from '../../src/core/image-codec.js';
+import { humanizeClickPoint, humanizeSeed } from '../../src/core/humanize.js';
 import { Redactor } from '../../src/core/redactor.js';
 import {
   ADB_ADAPTER_ID,
@@ -468,12 +469,18 @@ function makeConfig(
     pair_max_span_ms?: number;
     screenrecord?: boolean;
     appium_url?: string;
+    uiautomator2_resident?: boolean;
+    humanize?: boolean;
   } = {},
 ): ResolvedConfig {
   const cfg = structuredClone(defaultConfig()) as ResolvedConfig;
   cfg.targets.android.non_ascii_input = overrides.non_ascii_input ?? 'none';
   cfg.targets.android.default_timeout_ms = overrides.timeout_ms ?? 1_500;
   cfg.targets.android.screenrecord = overrides.screenrecord ?? false;
+  // 既有用例按纯 ADB 脚本校验命令序列；常驻 uiautomator2 快路径由专门用例显式开启。
+  cfg.targets.android.uiautomator2_resident = overrides.uiautomator2_resident ?? false;
+  // 既有用例断言精确坐标与直线 swipe；人工化行为由专门用例显式开启验证。
+  cfg.humanize = overrides.humanize ?? false;
   if (overrides.appium_url !== undefined) cfg.targets.android.appium_url = overrides.appium_url;
   cfg.frame.max_image_bytes = overrides.max_image_bytes ?? 2_000_000;
   cfg.frame.pair_max_span_ms = overrides.pair_max_span_ms ?? 1_500;
@@ -568,6 +575,7 @@ async function setup(
     open?: boolean;
     timeout_ms?: number;
     logger?: LoggerPort;
+    configurePort?: (port: ScriptedProcessPort, screen: ScreenState) => void;
   } = {},
 ): Promise<Harness> {
   const clock = new TestClock();
@@ -575,6 +583,7 @@ async function setup(
   const screen = opts.screen ?? makeScreen();
   const port = new ScriptedProcessPort();
   installDefaults(port, screen);
+  opts.configurePort?.(port, screen);
   const adapter = new AdbAdapter({
     config,
     process: port,
@@ -907,6 +916,43 @@ describe('parseUiAutomatorXml', () => {
     expect(title!.text).toBe('欢迎 & 你好');
     expect(title!.locator).toEqual({ type: 'id', value: 'com.example.app:id/title' });
     expect(title!.visible).toBe(true);
+  });
+
+  it('marks only text input controls as inputable while clickable containers stay clickable', () => {
+    const xml = uiXml([
+      rootNode(108, 240),
+      nodeXml({
+        class: 'android.view.ViewGroup',
+        'content-desc': '登录，按钮',
+        clickable: 'true',
+        focusable: 'true',
+        bounds: '[0,0][50,20]',
+      }),
+      nodeXml({
+        class: 'android.widget.TextView',
+        text: '标签',
+        clickable: 'true',
+        focusable: 'true',
+        bounds: '[0,20][50,40]',
+      }),
+      nodeXml({
+        class: 'android.widget.EditText',
+        clickable: 'false',
+        focusable: 'false',
+        bounds: '[0,40][50,60]',
+      }),
+      nodeXml({ class: 'com.example.CustomEditText', bounds: '[0,60][50,80]' }),
+      nodeXml({ class: 'Search', clickable: 'true', bounds: '[0,80][50,100]' }),
+    ]);
+    const nodes = parseUiAutomatorXml(xml).nodes;
+    // 可点击但非文本控件的容器/文本不再被误判为可输入。
+    expect(nodes[1]).toMatchObject({ role: 'viewgroup', clickable: true, inputable: false });
+    expect(nodes[2]).toMatchObject({ role: 'text', clickable: true, inputable: false });
+    // 文本输入控件即使没有 clickable/focusable 声明仍是输入目标。
+    expect(nodes[3]).toMatchObject({ role: 'textbox', clickable: false, inputable: true });
+    expect(nodes[4]).toMatchObject({ inputable: true });
+    // HarmonyOS Search 组件归一化为 searchbox，可按输入控件处理。
+    expect(nodes[5]).toMatchObject({ role: 'searchbox', inputable: true });
   });
 
   it('decodes XML entities and numeric entities in attributes', () => {
@@ -1515,6 +1561,342 @@ describe('AdbAdapter capture', () => {
 // session, coordinate model, capabilities
 // ===========================================================================
 
+function jpegFor(width: number, height: number): Uint8Array {
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = 30;
+    rgba[i + 1] = 120;
+    rgba[i + 2] = 200;
+    rgba[i + 3] = 255;
+  }
+  return encodeJpeg(rgba, width, height, 85);
+}
+
+function installResidentHandlers(
+  port: ScriptedProcessPort,
+  screen: ScreenState,
+  opts: { external?: boolean; failDump?: () => boolean } = {},
+): {
+  rpcMethods: string[];
+  swipeCalls: unknown[];
+  launchCount: () => number;
+  setUp: (value: boolean) => void;
+} {
+  const dims = effectiveDims(screen);
+  const shot = jpegFor(dims.width, dims.height);
+  const rpcMethods: string[] = [];
+  const swipeCalls: unknown[] = [];
+  let launchCount = 0;
+  // 外部服务复用场景：ping 直接成功，不应触发 app_process 启动。
+  let up = opts.external === true;
+  port.on(/^shell test -f \/data\/local\/tmp\/u2\.apk$/, () => ({ stdout: '', code: 0 }));
+  port.on(/^forward tcp:0 tcp:9008$/, () => ({ stdout: '43123\n' }));
+  port.on(
+    /^shell CLASSPATH='\/data\/local\/tmp\/u2\.apk' app_process \/ com\.github\.uiautomator2\.Console -p 9008$/,
+    () => {
+      launchCount += 1;
+      up = true;
+      return { hang: true, tag: 'u2-server' };
+    },
+  );
+  port.on(/^forward --remove tcp:43123$/, () => ({ stdout: '' }));
+  port.onHttp((req) => {
+    if (req.method === 'GET' && req.url.endsWith('/ping')) {
+      if (!up) throw new Error('resident server not ready');
+      return { status: 200, headers: {}, body: new TextEncoder().encode('pong') };
+    }
+    if (req.method === 'POST' && req.url.endsWith('/jsonrpc/0')) {
+      const message = JSON.parse(req.bodyText) as {
+        id: string;
+        method: string;
+        params: unknown[];
+      };
+      rpcMethods.push(message.method);
+      if (message.method === 'dumpWindowHierarchy') {
+        if (opts.failDump?.() === true) {
+          return jsonResponse(200, {
+            jsonrpc: '2.0',
+            id: message.id,
+            error: { code: -32000, message: 'temporary dump failure' },
+          });
+        }
+        return jsonResponse(200, { jsonrpc: '2.0', id: message.id, result: screen.xml });
+      }
+      if (message.method === 'takeScreenshot') {
+        return jsonResponse(200, {
+          jsonrpc: '2.0',
+          id: message.id,
+          result: Buffer.from(shot).toString('base64'),
+        });
+      }
+      if (message.method === 'swipePoints') {
+        swipeCalls.push(message.params);
+        return jsonResponse(200, { jsonrpc: '2.0', id: message.id, result: true });
+      }
+    }
+    throw new Error(`unexpected http request ${req.method} ${req.url}`);
+  });
+  return {
+    rpcMethods,
+    swipeCalls,
+    launchCount: () => launchCount,
+    setUp: (value: boolean) => {
+      up = value;
+    },
+  };
+}
+
+describe('AdbAdapter resident uiautomator2 fast path', () => {
+  function jpegFor(width: number, height: number): Uint8Array {
+    const rgba = new Uint8Array(width * height * 4);
+    for (let i = 0; i < rgba.length; i += 4) {
+      rgba[i] = 30;
+      rgba[i + 1] = 120;
+      rgba[i + 2] = 200;
+      rgba[i + 3] = 255;
+    }
+    return encodeJpeg(rgba, width, height, 85);
+  }
+
+  function installResidentHandlers(
+    port: ScriptedProcessPort,
+    screen: ScreenState,
+    opts: { external?: boolean; failDump?: () => boolean } = {},
+  ): {
+    rpcMethods: string[];
+    swipeCalls: unknown[];
+    launchCount: () => number;
+    setUp: (value: boolean) => void;
+  } {
+    const dims = effectiveDims(screen);
+    const shot = jpegFor(dims.width, dims.height);
+    const rpcMethods: string[] = [];
+    const swipeCalls: unknown[] = [];
+    let launchCount = 0;
+    // 外部服务复用场景：ping 直接成功，不应触发 app_process 启动。
+    let up = opts.external === true;
+    port.on(/^shell test -f \/data\/local\/tmp\/u2\.apk$/, () => ({ stdout: '', code: 0 }));
+    port.on(/^forward tcp:0 tcp:9008$/, () => ({ stdout: '43123\n' }));
+    port.on(
+      /^shell CLASSPATH='\/data\/local\/tmp\/u2\.apk' app_process \/ com\.github\.uiautomator2\.Console -p 9008$/,
+      () => {
+        launchCount += 1;
+        up = true;
+        return { hang: true, tag: 'u2-server' };
+      },
+    );
+    port.on(/^forward --remove tcp:43123$/, () => ({ stdout: '' }));
+    port.onHttp((req) => {
+      if (req.method === 'GET' && req.url.endsWith('/ping')) {
+        if (!up) throw new Error('resident server not ready');
+        return { status: 200, headers: {}, body: new TextEncoder().encode('pong') };
+      }
+      if (req.method === 'POST' && req.url.endsWith('/jsonrpc/0')) {
+        const message = JSON.parse(req.bodyText) as {
+          id: string;
+          method: string;
+          params: unknown[];
+        };
+        rpcMethods.push(message.method);
+        if (message.method === 'dumpWindowHierarchy') {
+          if (opts.failDump?.() === true) {
+            return jsonResponse(200, {
+              jsonrpc: '2.0',
+              id: message.id,
+              error: { code: -32000, message: 'temporary dump failure' },
+            });
+          }
+          return jsonResponse(200, { jsonrpc: '2.0', id: message.id, result: screen.xml });
+        }
+        if (message.method === 'takeScreenshot') {
+          return jsonResponse(200, {
+            jsonrpc: '2.0',
+            id: message.id,
+            result: Buffer.from(shot).toString('base64'),
+          });
+        }
+        if (message.method === 'swipePoints') {
+          swipeCalls.push(message.params);
+          return jsonResponse(200, { jsonrpc: '2.0', id: message.id, result: true });
+        }
+      }
+      throw new Error(`unexpected http request ${req.method} ${req.url}`);
+    });
+    return {
+      rpcMethods,
+      swipeCalls,
+      launchCount: () => launchCount,
+      setUp: (value: boolean) => {
+        up = value;
+      },
+    };
+  }
+
+  it('serves hierarchy and JPEG screenshots through the resident RPC and cleans up on close', async () => {
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, pair_max_span_ms: 5_000, timeout_ms: 3_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen);
+      },
+    });
+    try {
+      expect(resident.launchCount()).toBe(1);
+      expect(h.port.httpCalls.some((call) => call.method === 'GET' && call.url.endsWith('/ping'))).toBe(true);
+      // 配对采集：前后两次取树 + 截图全部走常驻 RPC，配对证明仍按前后树指纹校验。
+      const paired = await h.adapter.capture(
+        captureReq({ seq: 1, need: { image: true, structure: true, pair: true } }),
+        h.ops.ctx,
+      );
+      expect(paired.structure?.nodes).toHaveLength(5);
+      expect(paired.image).not.toBeNull();
+      expect(paired.image?.mime).toBe('image/jpeg');
+      expect(paired.image?.width).toBe(108);
+      expect(paired.image?.height).toBe(240);
+      expect(paired.pair.kind).toBe('verified');
+      expect(paired.pair).toMatchObject({ kind: 'verified', verifier: 'uiautomator-redump' });
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(2);
+      expect(resident.rpcMethods.filter((method) => method === 'takeScreenshot')).toHaveLength(1);
+      const calls = restCalls(h.port).map((args) => args.join(' '));
+      expect(calls.some((call) => call.startsWith('shell uiautomator dump '))).toBe(false);
+      expect(calls.some((call) => call === 'exec-out screencap -p')).toBe(false);
+      // 非配对快速采样（智能等待/预览路径）同样走常驻 RPC。
+      const fast = await h.adapter.capture(
+        captureReq({ seq: 2, need: { image: true, structure: true, pair: false } }),
+        h.ops.ctx,
+      );
+      expect(fast.structure?.nodes).toHaveLength(5);
+      expect(fast.image?.mime).toBe('image/jpeg');
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(3);
+      expect(resident.rpcMethods.filter((method) => method === 'takeScreenshot')).toHaveLength(2);
+      await h.adapter.closeSession(h.session, 'idle_timeout', h.ops.ctx);
+      // 最后一个会话关闭：终止本适配器启动的设备端服务并移除转发。
+      expect(h.port.handles.find((handle) => handle.tag === 'u2-server')?.killed).toBe(true);
+      expect(restCalls(h.port)).toContainEqual(['forward', '--remove', 'tcp:43123']);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('reuses an already running external server and only removes its own forward', async () => {
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen, { external: true });
+      },
+    });
+    try {
+      // 外部已运行的 uiautomator2 服务被直接复用，不重复启动 app_process。
+      expect(resident.launchCount()).toBe(0);
+      const capture = await h.adapter.capture(captureReq(), h.ops.ctx);
+      expect(capture.structure?.nodes).toHaveLength(5);
+      expect(capture.image?.mime).toBe('image/jpeg');
+      await h.adapter.closeSession(h.session, 'idle_timeout', h.ops.ctx);
+      expect(restCalls(h.port)).toContainEqual(['forward', '--remove', 'tcp:43123']);
+      expect(resident.launchCount()).toBe(0);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('releases the resident channel on idle suspend and lazily restarts it on resume', async () => {
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen);
+      },
+    });
+    try {
+      const first = await h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx);
+      expect(first.structure?.nodes).toHaveLength(5);
+      expect(resident.launchCount()).toBe(1);
+      // 空闲挂起：终止本适配器启动的常驻服务并移除转发，空闲期间不占用设备 UiAutomation。
+      await h.adapter.suspend(h.session, h.ops.ctx);
+      expect(h.port.handles.find((handle) => handle.tag === 'u2-server')?.killed).toBe(true);
+      expect(restCalls(h.port)).toContainEqual(['forward', '--remove', 'tcp:43123']);
+      // 恢复后的首次读取按需重建常驻通道（模拟服务已随挂起停止）。
+      resident.setUp(false);
+      const second = await h.adapter.capture(captureReq({ seq: 2 }), h.ops.ctx);
+      expect(second.structure?.nodes).toHaveLength(5);
+      expect(resident.launchCount()).toBe(2);
+      const forwards = restCalls(h.port).filter(
+        (args) => args[0] === 'forward' && (args[1] ?? '').startsWith('tcp:0'),
+      );
+      expect(forwards).toHaveLength(2);
+      await h.adapter.closeSession(h.session, 'idle_timeout', h.ops.ctx);
+      const serverHandles = h.port.handles.filter((handle) => handle.tag === 'u2-server');
+      expect(serverHandles).toHaveLength(2);
+      expect(serverHandles.every((handle) => handle.killed)).toBe(true);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('falls back to uiautomator dump and screencap when the device has no u2 apk', async () => {
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port) => {
+        port.on(/^shell test -f /, () => ({ stdout: '', code: 1 }));
+        port.on(/^shell pm path /, () => ({ stdout: '', code: 1 }));
+      },
+    });
+    try {
+      expect(h.port.httpCalls).toHaveLength(0);
+      const capture = await h.adapter.capture(captureReq(), h.ops.ctx);
+      expect(capture.structure?.nodes).toHaveLength(5);
+      expect(capture.image).not.toBeNull();
+      expect(capture.image?.mime).toBe('image/png');
+      expect(restCalls(h.port).some((args) => args[1] === 'uiautomator' && args[2] === 'dump')).toBe(true);
+      expect(restCalls(h.port).some((args) => args[0] === 'exec-out' && args[1] === 'screencap')).toBe(true);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+
+  it('falls back on RPC failure and disables the resident channel after repeated failures', async () => {
+    let failDump = true;
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen, { failDump: () => failDump });
+      },
+    });
+    try {
+      // 第一次取树 RPC 返回错误：该次采集回退原 uiautomator dump，截图仍可由常驻服务提供。
+      const first = await h.adapter.capture(captureReq({ seq: 1 }), h.ops.ctx);
+      expect(first.structure?.nodes).toHaveLength(5);
+      expect(restCalls(h.port).some((args) => args[1] === 'uiautomator' && args[2] === 'dump')).toBe(true);
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(1);
+      // 第二次取树 RPC 仍失败：达到连续失败阈值，常驻通道停用并清理。
+      const second = await h.adapter.capture(captureReq({ seq: 2 }), h.ops.ctx);
+      expect(second.structure?.nodes).toHaveLength(5);
+      expect(resident.rpcMethods.filter((method) => method === 'dumpWindowHierarchy')).toHaveLength(2);
+      // 第三次采集：不再访问常驻 RPC，取树与截图都回退纯 ADB。
+      const httpBeforeThird = h.port.httpCalls.length;
+      const third = await h.adapter.capture(captureReq({ seq: 3 }), h.ops.ctx);
+      expect(third.structure?.nodes).toHaveLength(5);
+      expect(third.image?.mime).toBe('image/png');
+      expect(h.port.httpCalls.length).toBe(httpBeforeThird);
+      expect(restCalls(h.port)).toContainEqual(['forward', '--remove', 'tcp:43123']);
+      // 原方案保留：即使常驻通道被停用，纯 ADB 采集仍正常。
+      failDump = true;
+      const fourth = await h.adapter.capture(captureReq({ seq: 4 }), h.ops.ctx);
+      expect(fourth.structure?.nodes).toHaveLength(5);
+      expect(fourth.image).not.toBeNull();
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
+  });
+});
+
 describe('AdbAdapter session lifecycle and coordinate model', () => {
   it('opens idempotently, reports capabilities, closes idempotently and rejects reuse', async () => {
     const h = await setup({ open: false });
@@ -1760,6 +2142,83 @@ describe('AdbAdapter act: click & swipe', () => {
     const ok3 = await h.adapter.act(makeCmd(h, { action: 'click', target: byXpath }), h.ops.ctx);
     expect(ok3.outcome).toBe('applied');
     expect(tapCalls(h.port)).toHaveLength(3);
+  });
+
+  it('humanizes element clicks to deterministic in-bounds jittered points and curves resident swipes', async () => {
+    let resident!: ReturnType<typeof installResidentHandlers>;
+    const h = await setup({
+      config: { humanize: true, uiautomator2_resident: true, timeout_ms: 2_000 },
+      configurePort: (port, screen) => {
+        resident = installResidentHandlers(port, screen);
+      },
+    });
+    try {
+      const target = await pressedButtonTarget();
+      const bounds = { x: 10, y: 20, w: 80, h: 40 };
+      const expected = humanizeClickPoint(bounds, {
+        seed: humanizeSeed('cmd-human-click', 'click', ''),
+        screen: { width: 108, height: 240 },
+      });
+      const click = await h.adapter.act(
+        makeCmd(h, {
+          cmd_id: 'cmd-human-click',
+          action: 'click',
+          target,
+          params: { button: 'left', count: 1 },
+        }),
+        h.ops.ctx,
+      );
+      expect(click).toEqual({ outcome: 'applied', detail: { count: 1 } });
+      const taps = tapCalls(h.port);
+      expect(taps).toHaveLength(1);
+      expect(taps[0]).toEqual(['shell', 'input', 'tap', String(expected.x), String(expected.y)]);
+      expect(expected.x).toBeGreaterThan(bounds.x);
+      expect(expected.x).toBeLessThan(bounds.x + bounds.w - 1);
+      expect(expected.y).toBeGreaterThan(bounds.y);
+      expect(expected.y).toBeLessThan(bounds.y + bounds.h - 1);
+
+      // 人工化滑动走常驻 u2 服务的 swipePoints 多点手势；路径有偏离直线的中间点。
+      const swipe = await h.adapter.act(
+        makeCmd(h, {
+          cmd_id: 'cmd-human-swipe',
+          action: 'swipe',
+          params: { from: { x: 20, y: 180 }, to: { x: 80, y: 60 }, duration_ms: 300 },
+        }),
+        h.ops.ctx,
+      );
+      expect(swipe).toMatchObject({ outcome: 'applied', detail: { humanized: true } });
+      expect(resident.swipeCalls).toHaveLength(1);
+      const params = resident.swipeCalls[0] as [number[], number];
+      const flat = params[0];
+      expect(Array.isArray(flat)).toBe(true);
+      expect(flat.length).toBeGreaterThanOrEqual(6);
+      expect(params[1]).toBeGreaterThanOrEqual(1);
+      const points: Array<{ x: number; y: number }> = [];
+      for (let index = 0; index < flat.length; index += 2) {
+        points.push({ x: flat[index]!, y: flat[index + 1]! });
+      }
+      expect(points[0]).toEqual({ x: 20, y: 180 });
+      expect(points[points.length - 1]).toEqual({ x: 80, y: 60 });
+      // 回传的实际派发轨迹与设备端收到的手势点一致，供证据叠加层按真实路径绘制。
+      if (swipe.outcome === 'applied') {
+        expect(swipe.swipe_path_capture).toEqual(points);
+      }
+      const dx = 80 - 20;
+      const dy = 60 - 180;
+      const distance = Math.hypot(dx, dy);
+      const maxDeviation = Math.max(
+        ...points
+          .slice(1, -1)
+          .map((point) => Math.abs((point.x - 20) * dy - (point.y - 180) * dx) / distance),
+      );
+      expect(maxDeviation).toBeGreaterThan(1);
+      expect(
+        restCalls(h.port).some((args) => args[0] === 'shell' && args[1] === 'input' && args[2] === 'swipe'),
+      ).toBe(false);
+    } finally {
+      await h.adapter.dispose();
+      h.ops.dispose();
+    }
   });
 
   it('accepts bounds exactly at tolerance and rejects a moved element without tapping', async () => {

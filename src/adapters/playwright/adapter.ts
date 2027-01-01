@@ -33,6 +33,7 @@ import type {
 } from '../../contracts/types.js';
 import type { HostPorts, TimerHandle } from '../../ports/core.js';
 import { originOf, sha256, sha256Jcs } from '../../core/canonical.js';
+import { humanizeClickPoint, humanizeSeed, humanizeSwipePath } from '../../core/humanize.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
 import { imageDimensions } from '../../core/image-codec.js';
 import { Redactor } from '../../core/redactor.js';
@@ -248,7 +249,15 @@ interface CaptureAttemptResult {
 type PreparedAction =
   | { kind: 'click_element'; cssX: number; cssY: number; button: 'left' | 'right' | 'middle'; count: 1 | 2 }
   | { kind: 'click_point'; cssX: number; cssY: number; button: 'left' | 'right' | 'middle'; count: 1 | 2 }
-  | { kind: 'swipe'; fromCss: Point2D; toCss: Point2D; durationMs: number; steps: number }
+  | {
+      kind: 'swipe';
+      fromCss: Point2D;
+      toCss: Point2D;
+      pointsCss: Point2D[];
+      capturePoints: Point2D[];
+      durationMs: number;
+      steps: number;
+    }
   | { kind: 'key'; keyName: string; pressKey: string }
   | { kind: 'input_element'; locator: any; text: string }
   | { kind: 'input_focus'; text: string }
@@ -2256,8 +2265,17 @@ export class PlaywrightAdapter implements AdapterPort {
           });
         }
         const element = await this.validateLiveElement(state, cmd, live, capture, ctx);
-        const cssX = (element.clipped.x + element.clipped.w / 2) / capture.scaleX;
-        const cssY = (element.clipped.y + element.clipped.h / 2) / capture.scaleY;
+        const clickCapture = this.config.humanize
+          ? humanizeClickPoint(element.clipped, {
+              seed: humanizeSeed(cmd.cmd_id, 'click', cmd.target.node_id ?? ''),
+              screen: { width: capture.width, height: capture.height },
+            })
+          : {
+              x: element.clipped.x + element.clipped.w / 2,
+              y: element.clipped.y + element.clipped.h / 2,
+            };
+        const cssX = clickCapture.x / capture.scaleX;
+        const cssY = clickCapture.y / capture.scaleY;
         if (!PlaywrightAdapter.insideViewport({ x: cssX, y: cssY }, mouseSpace.bounds)) {
           throw new AutomationError('COORDINATE_UNAVAILABLE', '点击点超出视口', {
             details: { reason: 'point_out_of_bounds' },
@@ -2280,10 +2298,19 @@ export class PlaywrightAdapter implements AdapterPort {
             details: { reason: 'invalid_swipe_coordinates' },
           });
         }
-        const swipePoints: Point2D[] = [
-          { x: from.x as number, y: from.y as number },
-          { x: to.x as number, y: to.y as number },
-        ];
+        const swipePoints: Point2D[] = this.config.humanize
+          ? humanizeSwipePath(
+              { x: from.x as number, y: from.y as number },
+              { x: to.x as number, y: to.y as number },
+              {
+                seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),
+                screen: { width: capture.width, height: capture.height },
+              },
+            )
+          : [
+              { x: from.x as number, y: from.y as number },
+              { x: to.x as number, y: to.y as number },
+            ];
         for (const point of swipePoints) {
           if (point.x < 0 || point.y < 0 || point.x >= capture.width || point.y >= capture.height) {
             throw new AutomationError('COORDINATE_UNAVAILABLE', 'swipe 坐标超出捕获空间', {
@@ -2298,8 +2325,17 @@ export class PlaywrightAdapter implements AdapterPort {
             details: { reason: 'invalid_duration' },
           });
         }
-        const fromCss = applyAffine(mouseCaptureToAction, { x: from.x, y: from.y });
-        const toCss = applyAffine(mouseCaptureToAction, { x: to.x, y: to.y });
+        const pointsCss = swipePoints.map((point) => {
+          const mapped = applyAffine(mouseCaptureToAction, point);
+          if (mouseSpace.bounds === undefined) return mapped;
+          // 曲线中间点可能贴近屏幕边缘：限制在动作视口内，端点本身已通过越界校验。
+          return {
+            x: Math.min(Math.max(0, mapped.x), Math.max(0, mouseSpace.bounds.width - 0.001)),
+            y: Math.min(Math.max(0, mapped.y), Math.max(0, mouseSpace.bounds.height - 0.001)),
+          };
+        });
+        const fromCss = pointsCss[0]!;
+        const toCss = pointsCss[pointsCss.length - 1]!;
         if (
           !PlaywrightAdapter.insideViewport(fromCss, mouseSpace.bounds) ||
           !PlaywrightAdapter.insideViewport(toCss, mouseSpace.bounds)
@@ -2321,7 +2357,7 @@ export class PlaywrightAdapter implements AdapterPort {
             },
           );
         }
-        return { kind: 'swipe', fromCss, toCss, durationMs, steps };
+        return { kind: 'swipe', fromCss, toCss, pointsCss, capturePoints: swipePoints, durationMs, steps };
       }
       case 'input': {
         const text = params.text;
@@ -2510,16 +2546,33 @@ export class PlaywrightAdapter implements AdapterPort {
         await mouse.move(prepared.fromCss.x, prepared.fromCss.y);
         if (ctx.signal.aborted) return notApplied(cancelledError());
         markDispatched();
+        const gestureStartMono = this.host.clock.mono_now_ms();
         await mouse.down();
         let moveError: unknown = null;
         try {
-          const delayMs = prepared.durationMs > 0 ? Math.floor(prepared.durationMs / prepared.steps) : 0;
-          for (let step = 1; step <= prepared.steps; step += 1) {
-            const t = step / prepared.steps;
-            const x = prepared.fromCss.x + (prepared.toCss.x - prepared.fromCss.x) * t;
-            const y = prepared.fromCss.y + (prepared.toCss.y - prepared.fromCss.y) * t;
-            await mouse.move(x, y, { steps: 1 });
-            if (step < prepared.steps && delayMs > 0 && waitForTimeout) await waitForTimeout(delayMs);
+          if (prepared.pointsCss.length > 2) {
+            // 人工化弧线：逐点发送已采样的曲线路径。
+            const moves = prepared.pointsCss.length - 1;
+            for (let index = 1; index < prepared.pointsCss.length; index += 1) {
+              const point = prepared.pointsCss[index]!;
+              await mouse.move(point.x, point.y, { steps: 1 });
+              // 按目标时刻节拍等待而不是每次固定 sleep：增加采样点后，前面各步
+              // 的协议耗时会被自动扣除，整段手势总时长仍贴近 duration_ms。
+              if (waitForTimeout && prepared.durationMs > 0) {
+                const due = gestureStartMono + Math.round((prepared.durationMs * index) / moves);
+                const remaining = due - this.host.clock.mono_now_ms();
+                if (remaining > 0) await waitForTimeout(remaining);
+              }
+            }
+          } else {
+            const delayMs = prepared.durationMs > 0 ? Math.floor(prepared.durationMs / prepared.steps) : 0;
+            for (let step = 1; step <= prepared.steps; step += 1) {
+              const t = step / prepared.steps;
+              const x = prepared.fromCss.x + (prepared.toCss.x - prepared.fromCss.x) * t;
+              const y = prepared.fromCss.y + (prepared.toCss.y - prepared.fromCss.y) * t;
+              await mouse.move(x, y, { steps: 1 });
+              if (step < prepared.steps && delayMs > 0 && waitForTimeout) await waitForTimeout(delayMs);
+            }
           }
         } catch (error) {
           moveError = error;
@@ -2530,7 +2583,12 @@ export class PlaywrightAdapter implements AdapterPort {
           if (!moveError) moveError = error;
         }
         if (moveError) throw moveError;
-        return { outcome: 'applied', detail: { duration_ms: prepared.durationMs, steps: prepared.steps } };
+        return {
+          outcome: 'applied',
+          detail: { duration_ms: prepared.durationMs, steps: prepared.steps },
+          // 人工化多点轨迹回传实际派发的捕获空间坐标，供证据按真实曲线绘制。
+          ...(prepared.capturePoints.length > 2 ? { swipe_path_capture: prepared.capturePoints } : {}),
+        };
       }
       case 'key': {
         markDispatched();
@@ -2667,6 +2725,7 @@ export class PlaywrightAdapter implements AdapterPort {
     });
     // touchStart 是第一个真实副作用；之后任何失败都可能已经让页面收到部分手势，故先标记已派发。
     markDispatched();
+    const gestureStartMono = this.host.clock.mono_now_ms();
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
       touchPoints: [touchPoint(prepared.fromCss.x, prepared.fromCss.y)],
@@ -2675,20 +2734,46 @@ export class PlaywrightAdapter implements AdapterPort {
     let aborted = false;
     try {
       const delayMs = prepared.durationMs > 0 ? Math.floor(prepared.durationMs / prepared.steps) : 0;
-      for (let step = 1; step <= prepared.steps; step += 1) {
-        // 每步发送前检查取消，避免取消后继续产生 touchMove。
-        if (ctx.signal.aborted) {
-          aborted = true;
-          break;
+      if (prepared.pointsCss.length > 2) {
+        // 人工化弧线：沿多点路径发送 touchMove。
+        const moves = prepared.pointsCss.length - 1;
+        for (let index = 1; index < prepared.pointsCss.length; index += 1) {
+          if (ctx.signal.aborted) {
+            aborted = true;
+            break;
+          }
+          // 按绝对目标时刻等待，CDP 往返耗时计入节拍，保持总手势时长接近目标。
+          if (waitForTimeout && prepared.durationMs > 0) {
+            const due = gestureStartMono + Math.round((prepared.durationMs * index) / moves);
+            const remaining = due - this.host.clock.mono_now_ms();
+            if (remaining > 0) await waitForTimeout(remaining);
+          }
+          if (ctx.signal.aborted) {
+            aborted = true;
+            break;
+          }
+          const point = prepared.pointsCss[index]!;
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [touchPoint(point.x, point.y)],
+          });
         }
-        const t = step / prepared.steps;
-        const x = prepared.fromCss.x + (prepared.toCss.x - prepared.fromCss.x) * t;
-        const y = prepared.fromCss.y + (prepared.toCss.y - prepared.fromCss.y) * t;
-        await cdp.send('Input.dispatchTouchEvent', {
-          type: 'touchMove',
-          touchPoints: [touchPoint(x, y)],
-        });
-        if (step < prepared.steps && delayMs > 0 && waitForTimeout) await waitForTimeout(delayMs);
+      } else {
+        for (let step = 1; step <= prepared.steps; step += 1) {
+          // 每步发送前检查取消，避免取消后继续产生 touchMove。
+          if (ctx.signal.aborted) {
+            aborted = true;
+            break;
+          }
+          const t = step / prepared.steps;
+          const x = prepared.fromCss.x + (prepared.toCss.x - prepared.fromCss.x) * t;
+          const y = prepared.fromCss.y + (prepared.toCss.y - prepared.fromCss.y) * t;
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [touchPoint(x, y)],
+          });
+          if (step < prepared.steps && delayMs > 0 && waitForTimeout) await waitForTimeout(delayMs);
+        }
       }
     } catch (error) {
       gestureError = error;
@@ -2702,7 +2787,12 @@ export class PlaywrightAdapter implements AdapterPort {
     if (gestureError) throw gestureError;
     // 已派发 touchStart 后才被取消：手势只完成一部分，既不能声称 applied 也不能声称 not_applied。
     if (aborted) return uncertainOutcome('touch_swipe_aborted');
-    return { outcome: 'applied', detail: { duration_ms: prepared.durationMs, steps: prepared.steps } };
+    return {
+      outcome: 'applied',
+      detail: { duration_ms: prepared.durationMs, steps: prepared.steps },
+      // 触摸人工化多点路径同样回传实际捕获坐标，证据叠加层按真实曲线绘制。
+      ...(prepared.capturePoints.length > 2 ? { swipe_path_capture: prepared.capturePoints } : {}),
+    };
   }
 
   // ----------------------------- metrics ----------------------------------

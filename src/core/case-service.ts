@@ -43,6 +43,7 @@ import type { ObservabilityService } from './observability-service.js';
 import type { StaticFrameRecord } from './element-resolver.js';
 import { buildEvidenceTimeline } from '../optional/explorer/evidence-timeline.js';
 import { parseActionOverlay } from './action-overlay.js';
+import { decodeImage } from './image-codec.js';
 
 /** 可选的用例进度观测回调：只报告真实已开始/已落定步骤，不参与控制与证据裁决。 */
 export interface CaseProgressEvent {
@@ -274,11 +275,16 @@ export class CaseService {
     if (frame) candidates.push({ step, phase, frame });
   }
 
-  private liveEvidenceSnapshot(runtime: TargetRuntime, stepStartMono: number): LiveEvidenceSnapshot | null {
+  private liveEvidenceSnapshot(runtime: TargetRuntime, sinceMono: number): LiveEvidenceSnapshot | null {
     const live = runtime.gate.latestLive();
-    // 只接受本步骤开始后采集到的完整脱敏样本，避免把动作前的旧画面
-    // 当作操作后截图；实时帧不进入静态序号，仅补齐 after 图像/安全树。
-    if (live === null || live.observedAtMonoMs < stepStartMono) return null;
+    // 只接受指定时刻（after 证据用动作派发完成时刻）之后采集并处理的完整脱敏
+    // 样本；同时校验采集开始时刻，避免动作前启动、动作后才完成的在途采集
+    // 被当作操作后截图。实时帧不进入静态序号，仅补齐 after 图像/安全树。
+    if (live === null || live.observedAtMonoMs < sinceMono || live.capturedAtMonoMs < sinceMono) {
+      return null;
+    }
+    const observedStart = runtime.lastObservedCaptureStartedMonoMs;
+    if (observedStart !== undefined && observedStart < sinceMono) return null;
     return this.toLiveEvidenceSnapshot(live);
   }
 
@@ -312,6 +318,134 @@ export class CaseService {
   ): Promise<LiveEvidenceSnapshot | null> {
     const live = await this.core.captureLiveNow(runtime, signal, timeoutMs);
     return live === null ? null : this.toLiveEvidenceSnapshot(live);
+  }
+
+  /** 判断两张实时证据是否已基本稳定：画面允许小比例像素变化，安全树允许少量
+   * 文本/计数/节点差异；大面积画面运动或结构大比例变化仍视为动画进行中。 */
+  private liveEvidenceSettled(previous: LiveEvidenceSnapshot, current: LiveEvidenceSnapshot): boolean {
+    if (previous.imageSha256 === current.imageSha256 && previous.treeHash === current.treeHash) {
+      return true;
+    }
+    return (
+      this.evidenceImagesMostlySimilar(previous.imageBytes, current.imageBytes) &&
+      this.evidenceTreesMostlySimilar(previous.safeTree, current.safeTree)
+    );
+  }
+
+  /** 逐像素比较两张安全截图：变化像素占比不超过 2% 视为基本同一画面。 */
+  private evidenceImagesMostlySimilar(previousBytes: Uint8Array, currentBytes: Uint8Array): boolean {
+    try {
+      const previous = decodeImage(previousBytes, {
+        maxPixels: 4_000_000,
+        maxBytes: 16 * 1024 * 1024,
+      });
+      const current = decodeImage(currentBytes, {
+        maxPixels: 4_000_000,
+        maxBytes: 16 * 1024 * 1024,
+      });
+      if (previous.width !== current.width || previous.height !== current.height) return false;
+      const total = previous.width * previous.height;
+      if (total <= 0) return true;
+      let changed = 0;
+      for (let index = 0; index < total; index += 1) {
+        const offset = index * 4;
+        const delta =
+          Math.abs(previous.rgba[offset]! - current.rgba[offset]!) +
+          Math.abs(previous.rgba[offset + 1]! - current.rgba[offset + 1]!) +
+          Math.abs(previous.rgba[offset + 2]! - current.rgba[offset + 2]!);
+        if (delta > 48) changed += 1;
+      }
+      return changed / total <= 0.02;
+    } catch {
+      // 任一帧无法解码时退回严格比较（哈希已不相等），避免误判为已稳定。
+      return false;
+    }
+  }
+
+  /** 安全树结构比较：允许文本/名称/状态变化与少量节点增删，要求结构匹配率 ≥95%。 */
+  private evidenceTreesMostlySimilar(previous: SafeTree, current: SafeTree): boolean {
+    if (previous.tree_hash === current.tree_hash) return true;
+    const a = previous.nodes;
+    const b = current.nodes;
+    const maxCount = Math.max(a.length, b.length);
+    if (maxCount === 0) return true;
+    if (Math.abs(a.length - b.length) > Math.max(1, Math.floor(maxCount * 0.02))) return false;
+    const count = Math.min(a.length, b.length);
+    let matched = 0;
+    for (let index = 0; index < count; index += 1) {
+      const left = a[index]!;
+      const right = b[index]!;
+      const samePath =
+        left.frame_path.length === right.frame_path.length &&
+        left.frame_path.every((part, partIndex) => part === right.frame_path[partIndex]);
+      if (
+        samePath &&
+        left.role === right.role &&
+        left.bounds_rounded.x === right.bounds_rounded.x &&
+        left.bounds_rounded.y === right.bounds_rounded.y &&
+        left.bounds_rounded.w === right.bounds_rounded.w &&
+        left.bounds_rounded.h === right.bounds_rounded.h &&
+        left.enabled === right.enabled &&
+        left.visible === right.visible &&
+        left.clickable === right.clickable &&
+        left.inputable === right.inputable &&
+        left.selected === right.selected &&
+        left.checked === right.checked
+      ) {
+        matched += 1;
+      }
+    }
+    return matched / maxCount >= 0.95;
+  }
+
+  /**
+   * 滑动后的稳定取证：动作派发返回只代表触摸事件注入结束，页面惯性滚动/
+   * 跨页切换动画可能仍在进行。静默等待后反复补采新的实时样本，直到连续两帧
+   * 基本稳定（允许时钟/计数等小范围差异，不要求哈希完全一致）或时间预算耗尽，
+   * 返回最后一帧作为 after；首个基线复用动作后已采集的实时帧，通常只需再补采
+   * 1~2 帧。
+   */
+  private async settleSwipeEvidence(
+    runtime: TargetRuntime,
+    options: {
+      sinceMono: number;
+      quietMs: number;
+      maxWaitMs: number;
+      signal: AbortSignal;
+    },
+  ): Promise<LiveEvidenceSnapshot | null> {
+    let previous = this.liveEvidenceSnapshot(runtime, options.sinceMono);
+    let latest = previous;
+    const deadline = this.core.clock.mono_now_ms() + Math.max(0, options.maxWaitMs);
+    // 两次确认采样之间至少间隔静默窗口；给 180ms 下限避免极短间隔把动画中的
+    // 两个相邻帧误判为稳定，上限 500ms 控制额外耗时。
+    const quiet = Math.min(500, Math.max(180, options.quietMs));
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const remaining = deadline - this.core.clock.mono_now_ms();
+      if (remaining < 150 || options.signal.aborted) break;
+      if (previous !== null) {
+        try {
+          await sleep(
+            this.core.clock,
+            Math.min(quiet, Math.max(0, deadline - this.core.clock.mono_now_ms())),
+            options.signal,
+          );
+        } catch {
+          // 取消/超时只停止继续补采，不影响已经 applied 的动作判定。
+          break;
+        }
+      }
+      const left = deadline - this.core.clock.mono_now_ms();
+      if (left < 150 || options.signal.aborted) break;
+      const captured = await this.captureLiveEvidence(runtime, Math.min(3000, left), options.signal);
+      if (captured === null) break;
+      latest = captured;
+      if (previous !== null && this.liveEvidenceSettled(previous, captured)) {
+        return captured;
+      }
+      previous = captured;
+    }
+    return latest;
   }
 
   private safeCaseName(name: string): string {
@@ -787,6 +921,7 @@ export class CaseService {
           let beforeLive: LiveEvidenceSnapshot | null = this.liveSnapshotForFrame(runtime, beforeFrame);
           let afterFrame: StaticFrameRecord | null = null;
           let afterLive: LiveEvidenceSnapshot | null = null;
+          let stepActionCompletedMono: number | null = null;
           let stepPassed = false;
           let stepError: AutomationError | null = null;
           let stepFinishReason: CaseResult['finish_reason'] | null = null;
@@ -895,6 +1030,13 @@ export class CaseService {
                     timeout_ms: Math.max(1000, Math.min(600_000, Math.floor(remainingStep))),
                   };
                   const result = await this.actions.act(casePrincipal, reqForAttempt, attemptLink.signal);
+                  // 适配器派发动作真正返回的单调时刻（ActionService 不把它持久化）；
+                  // after 证据只接受该时刻之后启动采集的样本，旧协议回放时退回步骤起点。
+                  const actionCompletedMono =
+                    typeof result.action_completed_at_mono_ms === 'number'
+                      ? result.action_completed_at_mono_ms
+                      : stepStartMono;
+                  stepActionCompletedMono = actionCompletedMono;
                   if (result.memory !== undefined && result.memory !== null) {
                     stepResult.memory = result.memory as ElementMemoryOutcome;
                   }
@@ -913,17 +1055,64 @@ export class CaseService {
                   stepResult.frame_seq_before = beforeFrame?.seq ?? null;
                   stepResult.frame_seq_after = typeof afterMark?.seq === 'number' ? afterMark.seq : null;
                   afterFrame = this.frameBySeq(runtime, stepResult.frame_seq_after);
+                  // wait.stable=false 时 ActionService 会直接返回当前仍有效的静止帧，
+                  // 它可能是动作前那一帧；同序号且未发生稳定等待的旧帧不能当 after。
+                  if (
+                    afterFrame !== null &&
+                    beforeFrame !== null &&
+                    afterFrame.seq === beforeFrame.seq &&
+                    postWait?.stable !== true &&
+                    afterFrame.publishedAtMonoMs < actionCompletedMono
+                  ) {
+                    afterFrame = null;
+                  }
                   if (afterFrame === null) {
-                    // 智能等待成功或超时但尚无静止帧时，优先复用动作后刚采集的
-                    // 安全实时帧；过期/缺失时再立即补采一帧快速非配对样本。
-                    afterLive = this.liveEvidenceSnapshot(runtime, stepStartMono);
+                    // 智能等待成功或超时但尚无静止帧时，只复用动作完成之后采集的
+                    // 安全实时帧；动作前的旧帧/滑动进行中的在途采集一律拒绝。
+                    afterLive = this.liveEvidenceSnapshot(runtime, actionCompletedMono);
                     const remainingForShot = stepDeadline - this.core.clock.mono_now_ms();
-                    if (afterLive === null && remainingForShot >= 250) {
+                    // 滑动由下方 settleSwipeEvidence 统一做“连续两帧一致”的稳定
+                    // 取证，避免把动画进行中的单帧当作 after；其它动作缺图时补采。
+                    if (step.action !== 'swipe' && afterLive === null && remainingForShot >= 250) {
                       afterLive = await this.captureLiveEvidence(
                         runtime,
                         Math.min(3000, remainingForShot - 100),
                         attemptLink.signal,
                       );
+                    }
+                  }
+                  if (step.action === 'swipe') {
+                    const remainingForSettle = stepDeadline - this.core.clock.mono_now_ms();
+                    if (remainingForSettle >= 300 && !attemptLink.signal.aborted) {
+                      const configuredQuiet =
+                        typeof postWait?.quiet_ms === 'number'
+                          ? postWait.quiet_ms
+                          : typeof step.wait?.quiet_ms === 'number'
+                            ? step.wait.quiet_ms
+                            : this.core.config.frame.static_quiet_ms;
+                      // 动作终态后后台会立即恢复配对采集；稳定取证期间先暂停后台
+                      // 轮询并抢占在途慢采集，避免每次补采都排在配对采集之后拖长耗时。
+                      this.core.preemptCaptureForAction(runtime);
+                      let settled: LiveEvidenceSnapshot | null = null;
+                      try {
+                        settled = await this.settleSwipeEvidence(runtime, {
+                          sinceMono: actionCompletedMono,
+                          quietMs: configuredQuiet,
+                          maxWaitMs: Math.min(3500, remainingForSettle - 100),
+                          signal: attemptLink.signal,
+                        });
+                      } finally {
+                        this.core.resumeCaptureAfterAction(runtime);
+                      }
+                      if (settled !== null) {
+                        // 已有静止 after 帧且内容与稳定实时帧一致则保留静止帧；
+                        // 否则用已确认稳定的实时帧替换，并清掉可能指向动画中帧的序号。
+                        if (afterFrame === null || afterFrame.imageSha !== settled.imageSha256) {
+                          afterFrame = null;
+                          stepResult.frame_seq_after = null;
+                          afterLive = settled;
+                        }
+                      }
                     }
                   }
                   if (step.action === 'input' || step.action === 'set_text') {
@@ -1136,7 +1325,9 @@ export class CaseService {
             // wait.stable 超时或实时界面仍在动画时没有 afterFrame；用动作期间
             // 已采集的最新脱敏实时帧补齐操作后截图，避免成功动作缺少 after 证据。
             if (afterFrame === null && isAction) {
-              if (afterLive === null) afterLive = this.liveEvidenceSnapshot(runtime, stepStartMono);
+              if (afterLive === null) {
+                afterLive = this.liveEvidenceSnapshot(runtime, stepActionCompletedMono ?? stepStartMono);
+              }
             }
             if (beforeLive !== null) {
               staged.push({ step: i + 1, phase: 'before', frame: null, live: beforeLive });

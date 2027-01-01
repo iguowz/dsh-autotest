@@ -73,6 +73,48 @@ describe('action overlay geometry', () => {
     });
   });
 
+  it('renders actual dispatched swipe points mapped into screenshot pixels', () => {
+    const overlay = actionOverlayFor({
+      action: 'swipe',
+      params: { from: { x: 100, y: 200 }, to: { x: 900, y: 1000 }, duration_ms: 400 },
+      resolved: null,
+      frame: frame(1000, 2000, 500, 1000),
+      swipePath: [
+        { x: 100, y: 200 },
+        { x: 500, y: 300 },
+        { x: 700, y: 600 },
+        { x: 900, y: 1000 },
+      ],
+    });
+    expect(overlay?.swipe).toEqual({
+      from: { x: 50, y: 100 },
+      to: { x: 450, y: 500 },
+      duration_ms: 400,
+      points: [
+        { x: 50, y: 100 },
+        { x: 250, y: 150 },
+        { x: 350, y: 300 },
+        { x: 450, y: 500 },
+      ],
+    });
+    // 轨迹点越界时回退起止点直线，不生成带坏点的叠加。
+    const fallback = actionOverlayFor({
+      action: 'swipe',
+      params: { from: { x: 100, y: 200 }, to: { x: 900, y: 1000 } },
+      resolved: null,
+      frame: frame(1000, 2000, 500, 1000),
+      swipePath: [
+        { x: 100, y: 200 },
+        { x: -5, y: 300 },
+        { x: 900, y: 1000 },
+      ],
+    });
+    expect(fallback?.swipe).toEqual({
+      from: { x: 50, y: 100 },
+      to: { x: 450, y: 500 },
+    });
+  });
+
   it('omits overlays for non-geometric actions, missing frames and invalid geometry', () => {
     expect(
       actionOverlayFor({ action: 'input', params: {}, resolved: pointTarget, frame: frame(100, 100) }),
@@ -131,6 +173,28 @@ describe('action overlay parser', () => {
       swipe: { from: { x: 0, y: 0 }, to: { x: 100, y: 200 }, duration_ms: 300 },
     };
     expect(parseActionOverlay(swipe)).toEqual(swipe);
+    const curved = {
+      ...swipe,
+      swipe: {
+        ...swipe.swipe,
+        points: [
+          { x: 0, y: 0 },
+          { x: 40.555, y: 120.126 },
+          { x: 100, y: 200 },
+        ],
+      },
+    };
+    expect(parseActionOverlay(curved)).toEqual({
+      ...curved,
+      swipe: {
+        ...curved.swipe,
+        points: [
+          { x: 0, y: 0 },
+          { x: 40.56, y: 120.13 },
+          { x: 100, y: 200 },
+        ],
+      },
+    });
   });
 
   it('rejects malformed, out-of-bounds and untrusted overlay metadata', () => {
@@ -157,6 +221,25 @@ describe('action overlay parser', () => {
         action: 'swipe',
         click: undefined,
         swipe: { from: { x: 0, y: 0 }, to: { x: 10, y: 10 }, duration_ms: 6000 },
+      },
+      {
+        ...click,
+        action: 'swipe',
+        click: undefined,
+        swipe: { from: { x: 0, y: 0 }, to: { x: 100, y: 200 }, points: [{ x: 0, y: 0 }] },
+      },
+      {
+        ...click,
+        action: 'swipe',
+        click: undefined,
+        swipe: {
+          from: { x: 0, y: 0 },
+          to: { x: 100, y: 200 },
+          points: [
+            { x: 0, y: 0 },
+            { x: 600, y: 250 },
+          ],
+        },
       },
     ]) {
       expect(parseActionOverlay(invalid)).toBeNull();

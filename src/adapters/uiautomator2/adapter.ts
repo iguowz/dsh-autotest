@@ -28,6 +28,14 @@ import type {
 import type { HostPorts, ProcessHandle } from '../../ports/core.js';
 import { sha256, sha256Hex } from '../../core/canonical.js';
 import { asUint8ArrayView } from '../../core/byte-view.js';
+import {
+  humanizeClickPoint,
+  humanizeSeed,
+  humanizeSwipeSegmentCount,
+  humanizeSwipePath,
+  planU2Swipe,
+  u2SwipeSegmentSteps,
+} from '../../core/humanize.js';
 import { Redactor } from '../../core/redactor.js';
 import { MAX_CAPTURE_PIXELS } from '../../contracts/constants.js';
 import { imageDimensions } from '../../core/image-codec.js';
@@ -986,7 +994,11 @@ export class UIAutomator2Adapter {
     }
   }
 
-  private centerOfTarget(cmd: ActionCommandDispatch): { x: number; y: number } | null {
+  private centerOfTarget(
+    cmd: ActionCommandDispatch,
+    geometry: { width: number; height: number },
+    purpose: 'click' | 'input-focus' = 'click',
+  ): { x: number; y: number } | null {
     if (cmd.target.kind === 'point') {
       const locator = cmd.target.locator;
       if (locator && locator.type === 'point' && Number.isFinite(locator.x) && Number.isFinite(locator.y)) {
@@ -996,6 +1008,13 @@ export class UIAutomator2Adapter {
     }
     const bounds = cmd.target.bounds_capture as Rect | undefined;
     if (!bounds || bounds.w <= 0 || bounds.h <= 0) return null;
+    if (this.config.humanize) {
+      // 人工化点击：在元素范围内随机落点，保留内边距避免点到边缘。
+      return humanizeClickPoint(bounds, {
+        seed: humanizeSeed(cmd.cmd_id, purpose, cmd.target.node_id ?? ''),
+        screen: geometry,
+      });
+    }
     return {
       x: Math.floor(bounds.x + bounds.w / 2),
       y: Math.floor(bounds.y + bounds.h / 2),
@@ -1207,7 +1226,7 @@ export class UIAutomator2Adapter {
 
     switch (action) {
       case 'click': {
-        const point = this.centerOfTarget(cmd);
+        const point = this.centerOfTarget(cmd, geometry, 'click');
         if (!point) {
           return this.notApplied('COORDINATE_UNAVAILABLE', '缺少有效的点击目标', { reason: 'point_missing' });
         }
@@ -1232,6 +1251,54 @@ export class UIAutomator2Adapter {
           return this.notApplied('COORDINATE_UNAVAILABLE', 'swipe 坐标超出当前捕获空间', {
             reason: 'coordinate_out_of_bounds',
           });
+        }
+        if (this.config.humanize) {
+          // 人工化滑动：用服务端 swipePoints 多点手势注入带弧度的路径；
+          // 旧版服务不支持/拒绝该 RPC 时回退原直线 swipe，保证动作不丢失。
+          const screen = { width: geometry.width, height: geometry.height };
+          // 按目标时长与距离选择分段数/每段步数，增加实际派发点的同时保持
+          // 总耗时接近 duration_ms（设备端每步实际耗时高于 5ms 标称值）。
+          const denseSegments = humanizeSwipeSegmentCount(from, to, { screen });
+          const plan = planU2Swipe(duration, denseSegments);
+          const path = humanizeSwipePath(from, to, {
+            seed: humanizeSeed(cmd.cmd_id, 'swipe', cmd.target?.node_id ?? ''),
+            screen,
+            segments: plan.segments,
+          });
+          const rounded: Array<{ x: number; y: number }> = [];
+          for (const point of path) {
+            const x = Math.min(geometry.width - 1, Math.max(0, Math.round(point.x)));
+            const y = Math.min(geometry.height - 1, Math.max(0, Math.round(point.y)));
+            const previous = rounded[rounded.length - 1];
+            if (previous === undefined || previous.x !== x || previous.y !== y) rounded.push({ x, y });
+          }
+          if (rounded.length >= 2) {
+            const flat: number[] = [];
+            for (const point of rounded) flat.push(point.x, point.y);
+            const segmentSteps =
+              rounded.length === plan.segments + 1
+                ? plan.segmentSteps
+                : u2SwipeSegmentSteps(duration, rounded.length);
+            const humanized = await this.rpcStep(
+              'swipe',
+              state.port,
+              'swipePoints',
+              [flat, segmentSteps],
+              ctx,
+              false,
+            );
+            if (humanized === null) {
+              return {
+                outcome: 'applied',
+                detail: { humanized: true, points: rounded.length, duration_ms: duration },
+                // 回传实际注入的捕获空间轨迹点，供证据叠加层按真实路径绘制。
+                swipe_path_capture: rounded,
+              };
+            }
+            if (humanized.outcome !== 'not_applied' || humanized.error.code !== 'ADAPTER_UNAVAILABLE') {
+              return humanized;
+            }
+          }
         }
         const steps = Math.max(2, Math.floor(duration / 5));
         const step = await this.rpcStep(
@@ -1313,7 +1380,7 @@ export class UIAutomator2Adapter {
       case 'set_text': {
         const text = String(cmd.params.text);
         const elementTarget = cmd.target.kind === 'element';
-        const point = elementTarget ? this.centerOfTarget(cmd) : null;
+        const point = elementTarget ? this.centerOfTarget(cmd, geometry, 'input-focus') : null;
         if (elementTarget && !point) {
           return this.notApplied('COORDINATE_UNAVAILABLE', '缺少有效的输入目标坐标', {
             reason: 'point_missing',
